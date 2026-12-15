@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.4 - 2026-12-15
+
+- **Changed:** Commit graph lanes are more compact when many branches and merges are visible.
+- **Fixed:** Commit Details now remains scrollable in short webviews, and receives more space by default in the stacked layout.
+
 ## 1.3.3 - 2026-11-03
 
 - **Changed:** The extension's display name is now Git Graph Explorer.

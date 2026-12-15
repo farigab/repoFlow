@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 export const GRAPH_ROW_HEIGHT = 46;
-export const GRAPH_LANE_GAP = 20;
+export const GRAPH_LANE_GAP = 16;
 
 const PALETTE = ['#22c55e', '#38bdf8', '#f59e0b', '#fb7185', '#a78bfa', '#14b8a6', '#f97316', '#84cc16'];
 

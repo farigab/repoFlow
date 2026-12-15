@@ -188,7 +188,7 @@ export function App() {
     }, []);
 
     const assets = useMemo(() => window.__REPOFLOW_ASSETS__ ?? {}, []);
-    const { leftPercent, topPercent, containerRef, onDividerMouseDown } = useResizableSplit(62);
+    const { leftPercent, topPercent, containerRef, onDividerMouseDown } = useResizableSplit(62, 45);
     const showSidebar = isUncommittedSelected || isCommitDetailsOpen;
 
     const handleSelectCommit = useCallback((commit: CommitSummary): void => {
