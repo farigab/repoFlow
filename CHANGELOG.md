@@ -8,6 +8,7 @@
 - **Added:** Saved histories can be selected from the repository status banner. Restoring one also saves the current history, so users can switch back.
 - **Changed:** Rebase progress includes the commit subject, and preflight results explain that the check stops at the first conflicting commit.
 - **Added:** Git integration tests now cover multiline reword, squash, fixup, drop, edit/continue, merge preservation, and conflict preflight cleanup.
+- **Commit:** `e120b1e` — `feat: improve rebase recovery guidance`.
 
 ## 1.3.5 - 2026-12-20
 
