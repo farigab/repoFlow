@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.8 - 2026-12-20
+## 1.4.0 - 2026-12-20
 
 - **Changed:** The commit graph now keeps lanes aligned, presents commit metadata in clearer columns, and adapts its layout to narrow panels.
 - **Changed:** Commit details use file-type icons and follow the active VS Code file icon theme for supported image-based icons.
@@ -15,7 +15,7 @@
 - **Changed:** Operation notices use VS Code notification colors and show a themed progress icon. The minimum supported VS Code version is now 1.110.
 - **Changed:** The graph sidebar now prioritizes commit subjects, keeps search and secondary actions usable in narrow panels, and moves remaining actions into its menu.
 
-## Included commits - 1.3.8
+## Included commits - 1.4.0
 
 - [07d72a1](https://github.com/farigab/repoFlow/commit/07d72a1) - fix: use consistent git branch icon
 - [7f73023](https://github.com/farigab/repoFlow/commit/7f73023a5a7b23b92094d57eea9f63cc8fe7d947) - feat: align graph, blame, and file theme icons
