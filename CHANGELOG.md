@@ -4,6 +4,7 @@
 
 - **Changed:** Extension modals now share a consistent fixed-header, scrollable-body, and fixed-footer layout, with responsive layouts for narrow VS Code panels and improved keyboard focus handling.
 - **Changed:** Stash, branch comparison, undo, branch deletion, repository settings, and rebase dialogs now use clearer list sizing, inline guidance, and action placement.
+- **Fixed:** The rebase preview now scrolls inside its panel instead of being clipped by the footer, and changed files stay aligned in readable rows.
 
 ## 1.3.6 - 2026-12-20
 
