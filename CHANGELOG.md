@@ -6,6 +6,7 @@
 - **Changed:** Stash, branch comparison, undo, branch deletion, repository settings, and rebase dialogs now use clearer list sizing, inline guidance, and action placement.
 - **Fixed:** The rebase preview now scrolls inside its panel instead of being clipped by the footer, and changed files stay aligned in readable rows.
 - **Fixed:** The rebase preview content now keeps its height and remains visible while the preview body scrolls.
+- **Changed:** The conflict check stays available beside the commit timeline, even when the preview includes many commits.
 - **Changed:** The rebase planner now gives commit actions a consistent column, clearer spacing, and a more balanced preview pane across wide and narrow panels.
 
 ## 1.3.6 - 2026-12-20

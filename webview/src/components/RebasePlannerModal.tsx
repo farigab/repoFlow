@@ -273,25 +273,27 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                                 </div>
                             ))}
                         </div>
-                        <div className="rebase-preview__summary">
-                            <span><i className="codicon codicon-check" /> <strong>{keptCount}</strong> result commits</span>
-                            <span><i className="codicon codicon-combine" /> <strong>{plan.filter((item) => item.action === 'squash' || item.action === 'fixup').length}</strong> combined</span>
-                            <span><i className="codicon codicon-trash" /> <strong>{plan.filter((item) => item.action === 'drop').length}</strong> dropped</span>
-                        </div>
-                        {hasLocalChanges ? <p className="rebase-planner__notice rebase-planner__notice--warning"><i className="codicon codicon-warning" /> Finish any operation and commit or stash local changes before rebasing.</p> : null}
-                        {mergeCommitCount > 0 ? <p className="rebase-planner__notice"><i className="codicon codicon-info" /> {mergeCommitCount} merge commit{mergeCommitCount > 1 ? 's will be' : ' will be'} preserved. Commit reordering and combining are locked to keep the merge structure intact.</p> : null}
-                        <details className="rebase-preview__files">
-                            <summary><i className="codicon codicon-files" /> {previewFiles.length} changed file{previewFiles.length === 1 ? '' : 's'} in this branch</summary>
-                            {previewFiles.length ? <ul>{previewFiles.map((file) => <li key={`${file.status}:${file.path}`}><span className="rebase-preview__file-status">{file.status}</span><button type="button" className="rebase-preview__file-link" onClick={() => onOpenDiff({ commitHash: 'HEAD', parentHash: baseRef, filePath: file.path, originalPath: file.originalPath })} title={`Compare ${file.path} with ${baseRef} in VS Code`}><i className="codicon codicon-diff" aria-hidden="true" />{file.path}</button><span className="rebase-preview__file-stats">+{file.additions} −{file.deletions}</span></li>)}</ul> : <p>No changed files in the current comparison.</p>}
-                            <small>File changes reflect the current branch compared with the selected base.</small>
-                        </details>
-                        <div className="rebase-preflight">
-                            <button type="button" className="rebase-preflight__button" disabled={busy || !planReady || hasLocalChanges || Boolean(planIssue)} onClick={() => onCheckConflicts(baseRef, plan)}><i className="codicon codicon-shield" /> Check for conflicts</button>
-                            {currentPreflight?.error ? <p className="rebase-preflight__result rebase-preflight__result--error"><i className="codicon codicon-error" /> {currentPreflight.error}</p> : null}
-                            {currentPreflight && !currentPreflight.error && currentPreflight.conflicts.length === 0 ? <p className="rebase-preflight__result"><i className="codicon codicon-check" /> No conflicts found in the temporary replay.</p> : null}
-                            {currentPreflight && currentPreflight.conflicts.length > 0 ? <div className="rebase-preflight__result rebase-preflight__result--warning"><p><i className="codicon codicon-warning" /> First conflict at {currentPreflight.conflictCommit?.subject ?? 'commit'}{currentPreflight.conflictCommit ? ` (${currentPreflight.conflictCommit.hash.slice(0, 8)})` : ''}. Review {currentPreflight.conflicts.length} file{currentPreflight.conflicts.length === 1 ? '' : 's'}:</p>{currentPreflight.conflicts.map((filePath) => <button type="button" key={filePath} onClick={() => onOpenFile(filePath)}><i className="codicon codicon-go-to-file" />{filePath}</button>)}<small>Preflight stops at the first conflicting commit. Resolve it and run the check again to inspect later commits.</small></div> : null}
-                        </div>
-                        <p className="rebase-planner__notice"><i className="codicon codicon-shield" /> Rewriting shared history may require a force-with-lease push.</p>
+                        <section className="rebase-preview__review" aria-label="Rebase review and conflict check">
+                            <div className="rebase-preview__summary">
+                                <span><i className="codicon codicon-check" /> <strong>{keptCount}</strong> result commits</span>
+                                <span><i className="codicon codicon-combine" /> <strong>{plan.filter((item) => item.action === 'squash' || item.action === 'fixup').length}</strong> combined</span>
+                                <span><i className="codicon codicon-trash" /> <strong>{plan.filter((item) => item.action === 'drop').length}</strong> dropped</span>
+                            </div>
+                            {hasLocalChanges ? <p className="rebase-planner__notice rebase-planner__notice--warning"><i className="codicon codicon-warning" /> Finish any operation and commit or stash local changes before rebasing.</p> : null}
+                            {mergeCommitCount > 0 ? <p className="rebase-planner__notice"><i className="codicon codicon-info" /> {mergeCommitCount} merge commit{mergeCommitCount > 1 ? 's will be' : ' will be'} preserved. Commit reordering and combining are locked to keep the merge structure intact.</p> : null}
+                            <details className="rebase-preview__files">
+                                <summary><i className="codicon codicon-files" /> {previewFiles.length} changed file{previewFiles.length === 1 ? '' : 's'} in this branch</summary>
+                                {previewFiles.length ? <ul>{previewFiles.map((file) => <li key={`${file.status}:${file.path}`}><span className="rebase-preview__file-status">{file.status}</span><button type="button" className="rebase-preview__file-link" onClick={() => onOpenDiff({ commitHash: 'HEAD', parentHash: baseRef, filePath: file.path, originalPath: file.originalPath })} title={`Compare ${file.path} with ${baseRef} in VS Code`}><i className="codicon codicon-diff" aria-hidden="true" />{file.path}</button><span className="rebase-preview__file-stats">+{file.additions} −{file.deletions}</span></li>)}</ul> : <p>No changed files in the current comparison.</p>}
+                                <small>File changes reflect the current branch compared with the selected base.</small>
+                            </details>
+                            <div className="rebase-preflight">
+                                <button type="button" className="rebase-preflight__button" disabled={busy || !planReady || hasLocalChanges || Boolean(planIssue)} onClick={() => onCheckConflicts(baseRef, plan)}><i className="codicon codicon-shield" /> Check for conflicts</button>
+                                {currentPreflight?.error ? <p className="rebase-preflight__result rebase-preflight__result--error"><i className="codicon codicon-error" /> {currentPreflight.error}</p> : null}
+                                {currentPreflight && !currentPreflight.error && currentPreflight.conflicts.length === 0 ? <p className="rebase-preflight__result"><i className="codicon codicon-check" /> No conflicts found in the temporary replay.</p> : null}
+                                {currentPreflight && currentPreflight.conflicts.length > 0 ? <div className="rebase-preflight__result rebase-preflight__result--warning"><p><i className="codicon codicon-warning" /> First conflict at {currentPreflight.conflictCommit?.subject ?? 'commit'}{currentPreflight.conflictCommit ? ` (${currentPreflight.conflictCommit.hash.slice(0, 8)})` : ''}. Review {currentPreflight.conflicts.length} file{currentPreflight.conflicts.length === 1 ? '' : 's'}:</p>{currentPreflight.conflicts.map((filePath) => <button type="button" key={filePath} onClick={() => onOpenFile(filePath)}><i className="codicon codicon-go-to-file" />{filePath}</button>)}<small>Preflight stops at the first conflicting commit. Resolve it and run the check again to inspect later commits.</small></div> : null}
+                            </div>
+                            <p className="rebase-planner__notice"><i className="codicon codicon-shield" /> Rewriting shared history may require a force-with-lease push.</p>
+                        </section>
                         </div>
                       </details>
                     </aside>
