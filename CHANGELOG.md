@@ -22,6 +22,12 @@
 - **Changed:** The webview and dialogs follow VS Code theme colors and typography, including hover and disabled button states.
 - **Changed:** Product labels, command titles, icons, and the loading screen now use the Git Graph Explorer name and branding.
 
+## Included commits - 1.3.8
+
+- [7f73023](https://github.com/farigab/repoFlow/commit/7f73023a5a7b23b92094d57eea9f63cc8fe7d947) - feat: align graph, blame, and file theme icons
+- [aa35ac5](https://github.com/farigab/repoFlow/commit/aa35ac531d6d8034f7c7fbb052588099f07743ec) - fix: improve auto-fetch and rebase selection
+- [38bd03a](https://github.com/farigab/repoFlow/commit/38bd03ad9191cd35fb5b91a0dcca825d1e8ad239) - feat: add bulk actions and theme branding
+
 ## 1.3.7 - 2026-12-20
 
 - **Changed:** Extension modals now share a consistent fixed-header, scrollable-body, and fixed-footer layout, with responsive layouts for narrow VS Code panels and improved keyboard focus handling.
@@ -30,6 +36,17 @@
 - **Fixed:** The rebase preview content now keeps its height and remains visible while the preview body scrolls.
 - **Changed:** The conflict check stays available beside the commit timeline, even when the preview includes many commits.
 - **Changed:** The rebase planner now gives commit actions a consistent column, clearer spacing, and a more balanced preview pane across wide and narrow panels.
+
+## Included commits - 1.3.7
+
+- [4c52804](https://github.com/farigab/repoFlow/commit/4c528049123feafe31f3de9000bf3b97b899e66d) - feat: redesign repository dialogs with responsive layouts
+- [a9afb9b](https://github.com/farigab/repoFlow/commit/a9afb9b55cd9fb6733d42121d6f7a58203311317) - chore: release extension 1.3.7
+- [dfc6af2](https://github.com/farigab/repoFlow/commit/dfc6af2d451e71fae4e1e002734a243470ac2b3c) - style: align extension modal layouts
+- [a59a9d7](https://github.com/farigab/repoFlow/commit/a59a9d70ce413f671d1fd1245f8da64e1fcc397a) - fix: prevent rebase preview clipping
+- [31f51fd](https://github.com/farigab/repoFlow/commit/31f51fde068e52cc0dbc91986062d2b461100256) - style: refine rebase planner layout
+- [d85f76c](https://github.com/farigab/repoFlow/commit/d85f76c2592cfb6977083584e21ad1aeeb5fa62f) - style: simplify extension interface
+- [b79cb00](https://github.com/farigab/repoFlow/commit/b79cb00c079fadc841cf57caaf84adc33ce1e146) - fix: restore visible rebase preview
+- [601bb1d](https://github.com/farigab/repoFlow/commit/601bb1d9b3f3a031c9dad7354648084081b23078) - fix: keep rebase conflict check visible
 
 ## 1.3.6 - 2026-12-20
 
