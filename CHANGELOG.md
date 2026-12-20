@@ -8,7 +8,7 @@
 - **Added:** Saved histories can be selected from the repository status banner. Restoring one also saves the current history, so users can switch back.
 - **Changed:** Rebase progress includes the commit subject, and preflight results explain that the check stops at the first conflicting commit.
 - **Added:** Git integration tests now cover multiline reword, squash, fixup, drop, edit/continue, merge preservation, and conflict preflight cleanup.
-- **Commit:** `e120b1e` — `feat: improve rebase recovery guidance`.
+- **Commits:** [Extension `e120b1e`](https://github.com/farigab/repoFlow/commit/e120b1e0c9addc6a7157a38d1937cbce69cbc4fe) · [Desktop app `54d09a1`](https://github.com/farigab/repoflow-app/commit/54d09a1299f9202bb84ec291819009b874a1a9d1) — `feat: improve rebase recovery guidance`.
 
 ## 1.3.5 - 2026-12-20
 
