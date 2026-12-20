@@ -1,9 +1,12 @@
 # Changelog
 
-## 1.3.6 - 2026-12-20
+## 1.3.7 - 2026-12-20
 
 - **Changed:** Extension modals now share a consistent fixed-header, scrollable-body, and fixed-footer layout, with responsive layouts for narrow VS Code panels and improved keyboard focus handling.
 - **Changed:** Stash, branch comparison, undo, branch deletion, repository settings, and rebase dialogs now use clearer list sizing, inline guidance, and action placement.
+
+## 1.3.6 - 2026-12-20
+
 - **Added:** Rebase changed files open in VS Code's native side-by-side diff view against the selected base.
 - **Added:** Rebase plans can be checked for conflicts in a disposable worktree before rewriting the current branch. The check reports conflicting paths and leaves the original branch untouched.
 - **Changed:** Edit pauses now include an **Amend commit** terminal action alongside Continue, and preflight checks continue through Edit pauses to inspect later commits.
