@@ -67,6 +67,9 @@ export class RepoMessageHandlers {
       stageFile: async (payload) => this.handleStageFile(payload),
       unstageFile: async (payload) => this.handleUnstageFile(payload),
       discardFile: async (payload) => this.handleDiscardFile(payload),
+      stageAllFiles: async (payload) => this.handleStageAllFiles(payload),
+      unstageAllFiles: async (payload) => this.handleUnstageAllFiles(payload),
+      discardAllFiles: async (payload) => this.handleDiscardAllFiles(payload),
       commitChangesPrompt: async (payload) => this.handleCommitChangesPrompt(payload),
       setGitUserName: async (payload) => this.handleSetGitUserName(payload),
       setGitUserEmail: async (payload) => this.handleSetGitUserEmail(payload),
@@ -375,7 +378,7 @@ export class RepoMessageHandlers {
     );
     const backupRef = typeof backup === 'string' ? backup : backup?.ref;
     if (!backupRef) return;
-    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
+    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid Git Graph Explorer rebase backup reference.');
     const confirmed = await vscode.window.showWarningMessage(
       `Restore the saved history (${backupRef.split('/').at(-1)}). The current history will also be saved so you can switch back. Uncommitted changes will be discarded.`,
       { modal: true },
@@ -393,7 +396,7 @@ export class RepoMessageHandlers {
     const selected = backups.find((entry) => entry.ref === payload.backupRef);
     if (!selected) throw new Error('That saved history snapshot no longer exists. Refresh the backup list and try again.');
     const confirmed = await vscode.window.showWarningMessage(
-      `Delete saved history “${selected.subject}” from ${selected.branch}? This snapshot cannot be restored from RepoFlow after deletion.`,
+      `Delete saved history “${selected.subject}” from ${selected.branch}? This snapshot cannot be restored from Git Graph Explorer after deletion.`,
       { modal: true },
       'Delete Backup'
     );
@@ -452,7 +455,7 @@ export class RepoMessageHandlers {
   private async handleOpenInTerminal(payload: PayloadFor<'openInTerminal'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const hash = assertCommitHash(payload.commitHash);
-    const terminal = vscode.window.createTerminal({ cwd: repoRoot, name: 'RepoFlow' });
+    const terminal = vscode.window.createTerminal({ cwd: repoRoot, name: 'Git Graph Explorer' });
     terminal.show();
     terminal.sendText(`git show --stat ${hash}`, true);
   }
@@ -487,6 +490,51 @@ export class RepoMessageHandlers {
     const stagedAddition = payload.file.indexStatus === 'A';
     await this.options.host.executeRepositoryAction('Discarding changes...', async () => {
       await this.options.repository.discardFile(repoRoot, filePath, tracked, stagedAddition);
+    });
+  }
+
+  private async handleStageAllFiles(payload: PayloadFor<'stageAllFiles'>): Promise<void> {
+    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    const status = await this.options.repository.getLocalChanges(repoRoot);
+    const conflicts = new Set(status.conflicted.map((file) => file.path));
+    const files = status.unstaged.filter((file) => !conflicts.has(file.path));
+    if (files.length === 0) return;
+    await this.options.host.executeRepositoryAction('Staging all changes...', async () => {
+      for (const file of files) await this.options.repository.stageFile(repoRoot, assertSafeRelativeGitPath(file.path));
+    });
+  }
+
+  private async handleUnstageAllFiles(payload: PayloadFor<'unstageAllFiles'>): Promise<void> {
+    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    const status = await this.options.repository.getLocalChanges(repoRoot);
+    if (status.staged.length === 0) return;
+    await this.options.host.executeRepositoryAction('Unstaging all changes...', async () => {
+      for (const file of status.staged) await this.options.repository.unstageFile(repoRoot, assertSafeRelativeGitPath(file.path));
+    });
+  }
+
+  private async handleDiscardAllFiles(payload: PayloadFor<'discardAllFiles'>): Promise<void> {
+    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    const status = await this.options.repository.getLocalChanges(repoRoot);
+    const filesByPath = new Map<string, (typeof status.staged)[number]>();
+    for (const file of [...status.staged, ...status.unstaged, ...status.conflicted]) filesByPath.set(file.path, file);
+    const files = [...filesByPath.values()];
+    if (files.length === 0) return;
+
+    const confirmed = await this.options.host.confirmTyped({
+      title: 'Discard All Changes',
+      prompt: `Discard all changes in ${files.length} file${files.length === 1 ? '' : 's'}? This cannot be undone.`,
+      expected: 'DISCARD ALL',
+      actionLabel: 'discard all changes'
+    });
+    if (!confirmed) return;
+
+    await this.options.host.executeRepositoryAction('Discarding all changes...', async () => {
+      for (const file of files) {
+        const filePath = assertSafeRelativeGitPath(file.path);
+        const tracked = file.indexStatus !== '?' && file.workTreeStatus !== '?';
+        await this.options.repository.discardFile(repoRoot, filePath, tracked, file.indexStatus === 'A');
+      }
     });
   }
 
@@ -658,7 +706,7 @@ export class RepoMessageHandlers {
 
   private async handleOpenRepoTerminal(payload: PayloadFor<'openRepoTerminal'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
-    const terminal = vscode.window.createTerminal({ cwd: repoRoot, name: 'RepoFlow: Amend commit' });
+    const terminal = vscode.window.createTerminal({ cwd: repoRoot, name: 'Git Graph Explorer: Amend commit' });
     terminal.show(true);
     terminal.sendText('git commit --amend');
   }

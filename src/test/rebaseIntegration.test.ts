@@ -15,7 +15,7 @@ const output = { appendLine: () => undefined };
 async function git(repo: string, args: string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<string> {
   const result = await execFileAsync('git', ['-C', repo, ...args], {
     encoding: 'utf8',
-    env: { ...process.env, GIT_AUTHOR_NAME: 'RepoFlow Test', GIT_AUTHOR_EMAIL: 'repoflow@example.com', GIT_COMMITTER_NAME: 'RepoFlow Test', GIT_COMMITTER_EMAIL: 'repoflow@example.com', ...extraEnv }
+    env: { ...process.env, GIT_AUTHOR_NAME: 'Git Graph Explorer Test', GIT_AUTHOR_EMAIL: 'repoflow@example.com', GIT_COMMITTER_NAME: 'Git Graph Explorer Test', GIT_COMMITTER_EMAIL: 'repoflow@example.com', ...extraEnv }
   });
   return result.stdout.trimEnd();
 }
@@ -23,7 +23,7 @@ async function git(repo: string, args: string[], extraEnv: NodeJS.ProcessEnv = {
 async function makeRepo(): Promise<{ root: string; base: string }> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'repoflow-rebase-test-'));
   await git(root, ['init', '-b', 'main']);
-  await git(root, ['config', 'user.name', 'RepoFlow Test']);
+  await git(root, ['config', 'user.name', 'Git Graph Explorer Test']);
   await git(root, ['config', 'user.email', 'repoflow@example.com']);
   await fs.writeFile(path.join(root, 'base.txt'), 'base\n');
   await git(root, ['add', '.']);

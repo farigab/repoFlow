@@ -1,8 +1,8 @@
-# RepoFlow
+# Git Graph Explorer
 
-**RepoFlow** is a Visual Studio Code extension that brings an interactive Git history graph directly into your editor — with native diff integration, worktree manager and Git actions built in, so you never have to leave VS Code.
+**Git Graph Explorer** is a Visual Studio Code extension that brings an interactive Git history graph directly into your editor — with native diff integration, worktree manager and Git actions built in, so you never have to leave VS Code.
 
-![RepoFlow in action](https://raw.githubusercontent.com/farigab/repoFlow/main/media/repoFlow.gif)
+![Git Graph Explorer in action](https://raw.githubusercontent.com/farigab/repoFlow/main/media/repoFlow.gif)
 
 ## Features
 
@@ -10,7 +10,7 @@
 
 Visualize your entire commit history as a branching graph. Each node shows the commit hash, author, date and refs (local branches, remote branches and tags).
 
-If the opened workspace contains multiple Git repositories, RepoFlow asks which repository to show when you open the graph.
+If the opened workspace contains multiple Git repositories, Git Graph Explorer asks which repository to show when you open the graph.
 
 ### Native Diff Integration
 
@@ -26,7 +26,7 @@ Create, delete, checkout and merge branches directly from the graph — no termi
 
 ### Remote Actions
 
-Fetch, pull and push directly from the RepoFlow panel or using the Command Palette.
+Fetch, pull and push directly from the Git Graph Explorer panel or using the Command Palette.
 
 ### Working Tree Panel
 
@@ -49,7 +49,7 @@ Filter the graph by commit message, hash, author, branch or date range.
 
 Right-click any commit to: checkout, cherry-pick, create a branch from it, open the interactive rebase planner with that commit as the base, copy the hash or open it in the terminal.
 
-The interactive rebase planner is also available from the graph's **More Actions** menu. It supports reordering commits, squash, fixup, reword, edit and drop, with a live history preview. Changed files open in VS Code's native side-by-side diff against the selected base. Run **Check for conflicts** to replay the plan in a disposable worktree before changing the current branch; it identifies the first conflicting commit and files, then can be run again after resolution. RepoFlow saves local history snapshots before rewriting or restoring history. Use **Restore saved history** in the repository status banner to choose a snapshot; each restore also saves the current history so you can switch back. Active replays show the current commit subject and progress. Edit pauses the rebase with an **Amend commit** terminal action and Continue in the repository status banner.
+The interactive rebase planner is also available from the graph's **More Actions** menu. It supports reordering commits, squash, fixup, reword, edit and drop, with a live history preview. Changed files open in VS Code's native side-by-side diff against the selected base. Run **Check for conflicts** to replay the plan in a disposable worktree before changing the current branch; it identifies the first conflicting commit and files, then can be run again after resolution. Git Graph Explorer saves local history snapshots before rewriting or restoring history. Use **Restore saved history** in the repository status banner to choose a snapshot; each restore also saves the current history so you can switch back. Active replays show the current commit subject and progress. Edit pauses the rebase with an **Amend commit** terminal action and Continue in the repository status banner.
 
 ---
 
@@ -64,13 +64,13 @@ The interactive rebase planner is also available from the graph's **More Actions
 
 | Command | Description |
 | --- | --- |
-| `RepoFlow: Open Graph` | Opens the RepoFlow panel |
-| `RepoFlow: Refresh` | Reloads the graph |
-| `RepoFlow: Fetch` | Fetches from remote |
-| `RepoFlow: Pull` | Pulls from remote |
-| `RepoFlow: Push` | Pushes to remote |
-| `RepoFlow: Create Branch` | Creates a new branch |
-| `RepoFlow: Commit Changes` | Commits staged changes |
+| `Git Graph Explorer: Open Graph` | Opens the Git Graph Explorer panel |
+| `Git Graph Explorer: Refresh` | Reloads the graph |
+| `Git Graph Explorer: Fetch` | Fetches from remote |
+| `Git Graph Explorer: Pull` | Pulls from remote |
+| `Git Graph Explorer: Push` | Pushes to remote |
+| `Git Graph Explorer: Create Branch` | Creates a new branch |
+| `Git Graph Explorer: Commit Changes` | Commits staged changes |
 
 All commands are also accessible from the Command Palette (`Ctrl+Shift+P`).
 
@@ -79,11 +79,11 @@ All commands are also accessible from the Command Palette (`Ctrl+Shift+P`).
 ## Getting Started
 
 1. Open a Git repository in VS Code.
-2. Click the **RepoFlow** icon in the Source Control title bar, or run `RepoFlow: Open Graph` from the Command Palette.
+2. Click the **Git Graph Explorer** icon in the Source Control title bar, or run `Git Graph Explorer: Open Graph` from the Command Palette.
 3. Browse commits, click to see details, and use the toolbar for branch and remote actions.
 
 ---
 
 ## Privacy
 
-RepoFlow uses the local Git CLI only. No data is sent to any remote service and no credentials are stored or read by the extension.
+Git Graph Explorer uses the local Git CLI only. No data is sent to any remote service and no credentials are stored or read by the extension.

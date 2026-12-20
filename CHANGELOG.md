@@ -6,6 +6,10 @@
 - **Changed:** Commit details use file-type icons and follow the active VS Code file icon theme for supported image-based icons.
 - **Changed:** Git Blame inline annotations and hovers present commit, author, date, and change statistics more clearly.
 - **Fixed:** Automatic fetch now checks every Git repository in a multi-repository workspace and continues when one repository's fetch fails.
+- **Added:** Local changes can be staged, unstaged, or discarded in bulk, with typed confirmation before discarding all changes.
+- **Changed:** File details now include path filtering and controls to expand or collapse folders in bulk.
+- **Changed:** The webview and dialogs follow VS Code theme colors and typography, including hover and disabled button states.
+- **Changed:** Product labels, command titles, icons, and the loading screen now use the Git Graph Explorer name and branding.
 
 ## 1.3.7 - 2026-12-20
 

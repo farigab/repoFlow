@@ -1,30 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
-    <!-- Background -->
-    <rect width="128" height="128" rx="22" fill="#0D1117" />
-
-    <!-- Main branch vertical line -->
-    <line x1="38" y1="22" x2="38" y2="106" stroke="#388BFD" stroke-width="5.5"
-        stroke-linecap="round" />
-
-    <!-- Feature branch: diverge at y=50, node at x=90 y=78, merge at y=106 -->
-    <path d="M38 50 C38 66 90 62 90 78" stroke="#3FB950" stroke-width="5.5" stroke-linecap="round"
-        fill="none" />
-    <path d="M90 78 C90 94 38 90 38 106" stroke="#3FB950" stroke-width="5.5" stroke-linecap="round"
-        fill="none" />
-
-    <!-- Top commit (main) -->
-    <circle cx="38" cy="22" r="9" fill="#388BFD" />
-    <circle cx="38" cy="22" r="4.5" fill="#0D1117" />
-
-    <!-- Diverge commit (main) -->
-    <circle cx="38" cy="50" r="9" fill="#388BFD" />
-    <circle cx="38" cy="50" r="4.5" fill="#0D1117" />
-
-    <!-- Feature branch commit -->
-    <circle cx="90" cy="78" r="9" fill="#3FB950" />
-    <circle cx="90" cy="78" r="4.5" fill="#0D1117" />
-
-    <!-- Merge commit (purple) -->
-    <circle cx="38" cy="106" r="9" fill="#8957E5" />
-    <circle cx="38" cy="106" r="4.5" fill="#0D1117" />
+  <defs>
+    <linearGradient id="main" x1="38" y1="15" x2="38" y2="111" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#67D5FF"/><stop offset="1" stop-color="#4B8DFF"/>
+    </linearGradient>
+    <linearGradient id="branch" x1="41" y1="43" x2="99" y2="89" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#63E6BE"/><stop offset="1" stop-color="#B18CFF"/>
+    </linearGradient>
+    <linearGradient id="node" x1="25" y1="16" x2="52" y2="43" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#B9DFFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="29" fill="#101B2B"/>
+  <rect x="1" y="1" width="126" height="126" rx="28" stroke="#FFFFFF" stroke-opacity=".08" stroke-width="2"/>
+  <path d="M38 24V103" stroke="url(#main)" stroke-width="7" stroke-linecap="round"/>
+  <path d="M38 50C38 64 89 58 89 77C89 89 62 88 38 88" stroke="url(#branch)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="38" cy="24" r="12" fill="#101B2B" stroke="url(#node)" stroke-width="5"/>
+  <circle cx="38" cy="50" r="10" fill="#66C8FF" stroke="#101B2B" stroke-width="4"/>
+  <circle cx="89" cy="77" r="10" fill="#8F9DFF" stroke="#101B2B" stroke-width="4"/>
+  <circle cx="38" cy="88" r="8" fill="#72E4B6" stroke="#101B2B" stroke-width="4"/>
+  <circle cx="38" cy="103" r="10" fill="#4B8DFF" stroke="#101B2B" stroke-width="4"/>
 </svg>

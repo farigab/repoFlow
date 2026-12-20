@@ -645,7 +645,7 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async restoreRebaseBackup(repoRoot: string, backupRef: string): Promise<void> {
-    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-(?:[a-z0-9._-]+-)?[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
+    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-(?:[a-z0-9._-]+-)?[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid Git Graph Explorer rebase backup reference.');
     await this.runGit(repoRoot, ['show-ref', '--verify', '--quiet', backupRef]);
     if ((await this.getLocalChanges(repoRoot)).specialState === 'rebasing') await this.runGit(repoRoot, ['rebase', '--abort']);
     const currentHead = (await this.runGit(repoRoot, ['rev-parse', 'HEAD'])).trim();
@@ -673,7 +673,7 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async deleteRebaseBackup(repoRoot: string, backupRef: string): Promise<void> {
-    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-(?:[a-z0-9._-]+-)?[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
+    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-(?:[a-z0-9._-]+-)?[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid Git Graph Explorer rebase backup reference.');
     await this.runGit(repoRoot, ['show-ref', '--verify', '--quiet', backupRef]);
     await this.runGit(repoRoot, ['update-ref', '-d', backupRef]);
   }

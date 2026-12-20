@@ -324,6 +324,11 @@ export function App() {
         vscode.postMessage({ type: 'discardFile', payload: { repoRoot: snapshot.repoRoot, file } });
     }, [snapshot]);
 
+    const handleBulkChange = useCallback((type: 'stageAllFiles' | 'unstageAllFiles' | 'discardAllFiles'): void => {
+        if (!snapshot) return;
+        vscode.postMessage({ type, payload: { repoRoot: snapshot.repoRoot } });
+    }, [snapshot]);
+
     const handleCommit = useCallback((): void => {
         if (!snapshot) return;
         vscode.postMessage({ type: 'commitChangesPrompt', payload: { repoRoot: snapshot.repoRoot } });
@@ -476,11 +481,15 @@ export function App() {
 
     if (!snapshot) {
         return (
-            <main className="shell shell--loading">
+            <main className="shell shell--loading" role="status" aria-live="polite">
                 <div className="loading-card panel">
-                    {assets.hero ? <img className="loading-card__hero" src={assets.hero} alt="RepoFlow" /> : null}
-                    <h1>RepoFlow</h1>
-                    <p>Loading repository graph...</p>
+                    <span className="loading-card__mark">
+                        {assets.hero ? <img className="loading-card__hero" src={assets.hero} alt="" /> : null}
+                        <span className="loading-card__spinner" aria-hidden="true" />
+                    </span>
+                    <p className="loading-card__eyebrow">Git history</p>
+                    <h1>Git Graph Explorer</h1>
+                    <p>Opening repository history<span className="loading-card__dots" aria-hidden="true">…</span></p>
                 </div>
             </main>
         );
@@ -527,6 +536,9 @@ export function App() {
                                 onStage={handleStageFile}
                                 onUnstage={handleUnstageFile}
                                 onDiscard={handleDiscardFile}
+                                onStageAll={() => handleBulkChange('stageAllFiles')}
+                                onUnstageAll={() => handleBulkChange('unstageAllFiles')}
+                                onDiscardAll={() => handleBulkChange('discardAllFiles')}
                                 onCommit={handleCommit}
                             />
                             : <CommitDetails

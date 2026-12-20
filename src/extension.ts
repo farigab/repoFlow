@@ -15,7 +15,7 @@ import { GitGraphViewProvider } from './presentation/webview/GitGraphViewProvide
 import { EMPTY_TREE } from './shared/constants';
 
 export function activate(context: vscode.ExtensionContext): void {
-  const output = vscode.window.createOutputChannel('RepoFlow');
+  const output = vscode.window.createOutputChannel('Git Graph Explorer');
 
   // Break the circular dependency cleanly: contentProvider is assigned before the
   // diff handler can ever be invoked (it requires a user action on a commit).
@@ -28,8 +28,8 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const repoStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   repoStatusBar.command = 'repoFlow.showRepoActions';
-  repoStatusBar.text = '$(git-branch) RepoFlow';
-  repoStatusBar.tooltip = 'RepoFlow: Click to see repo actions';
+  repoStatusBar.text = '$(git-branch) Git Graph Explorer';
+  repoStatusBar.tooltip = 'Git Graph Explorer: Click to see repo actions';
   repoStatusBar.show();
 
   let refreshCoordinator!: RefreshCoordinator;

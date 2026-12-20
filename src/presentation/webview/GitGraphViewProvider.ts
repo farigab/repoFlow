@@ -143,7 +143,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
         return { label: folderName, description: relativePath ?? root, repoRoot: root };
       });
       const choice = await vscode.window.showQuickPick(items, {
-        title: 'RepoFlow — Choose repository',
+        title: 'Git Graph Explorer — Choose repository',
         placeHolder: 'Select which repository to show in the graph'
       });
       if (!choice) {
@@ -165,7 +165,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
 
     const panel = vscode.window.createWebviewPanel(
       GitGraphViewProvider.viewType,
-      'RepoFlow',
+      'Git Graph Explorer',
       vscode.ViewColumn.One,
       {
         enableScripts: true,
@@ -178,7 +178,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       }
     );
 
-    panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'media', 'icon.svg');
+    panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'media', 'icon.png');
     panel.webview.html = renderHtml(this.extensionUri, panel.webview);
 
     panel.webview.onDidReceiveMessage(

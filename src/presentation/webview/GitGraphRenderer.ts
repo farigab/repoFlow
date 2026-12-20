@@ -21,7 +21,7 @@ export function renderHtml(extensionUri: vscode.Uri, webview: vscode.Webview): s
     <meta http-equiv="Content-Security-Policy" content="${csp}" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="stylesheet" href="${styleUri}" />
-    <title>RepoFlow</title>
+    <title>Git Graph Explorer</title>
   </head>
   <body>
     <div id="root"></div>

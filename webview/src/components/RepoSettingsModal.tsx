@@ -246,7 +246,7 @@ export function RepoSettingsModal({ snapshot, filters, onChangeFilters, onClose 
                         >
                             Open hooks folder
                         </button>
-                        <small>RepoFlow creates the folder if it doesn’t exist.</small>
+                        <small>Git Graph Explorer creates the folder if it doesn’t exist.</small>
                     </div>
                 </div>
             </details>

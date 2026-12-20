@@ -43,7 +43,7 @@ export class CommitAnalysisService {
     const response = await model.sendRequest([
       vscode.LanguageModelChatMessage.User(this.buildPrompt(context, mode))
     ], {
-      justification: 'Analyze a Git commit selected by the user in RepoFlow.'
+      justification: 'Analyze a Git commit selected by the user in Git Graph Explorer.'
     }, token);
 
     let content = '';
@@ -91,7 +91,7 @@ export class CommitAnalysisService {
 
     const contextTruncated = patchRaw.length > MAX_PATCH_CHARS;
     const patch = contextTruncated
-      ? `${patchRaw.slice(0, MAX_PATCH_CHARS)}\n\n[diff truncated by RepoFlow]`
+      ? `${patchRaw.slice(0, MAX_PATCH_CHARS)}\n\n[diff truncated by Git Graph Explorer]`
       : patchRaw;
 
     return { detail, patch, contextTruncated };

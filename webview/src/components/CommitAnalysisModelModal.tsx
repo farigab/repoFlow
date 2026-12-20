@@ -80,7 +80,7 @@ export function CommitAnalysisModelModal({ currentSelection, options, onSelect, 
                                 <div className="model-picker-card__header">
                                     <div>
                                         <strong>Auto</strong>
-                                        <span className="model-picker-card__provider">RepoFlow automatic selection</span>
+                                        <span className="model-picker-card__provider">Git Graph Explorer automatic selection</span>
                                     </div>
                                     {currentSelection === 'auto' ? <span className="model-picker-card__current">Current</span> : null}
                                 </div>

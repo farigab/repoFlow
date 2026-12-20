@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { CommitAnalysisMode, CommitAnalysisModelOption, CommitAnalysisResult, CommitDetail, CommitFileChange } from '../../../src/core/models';
 
 type CommitAnalysisViewState =
@@ -72,6 +72,9 @@ interface FolderGroupProps {
     detail: CommitDetail;
     onOpenDiff: (file: CommitFileChange, detail: CommitDetail) => void;
     fileThemeIcons: Record<string, string>;
+    expansionRevision: number;
+    expandFolders: boolean;
+    forceExpanded: boolean;
 }
 
 function compressFolder(labelParts: string[], node: DirNode): { labelParts: string[]; node: DirNode } {
@@ -120,7 +123,7 @@ function renderCommitFile(
             onClick={() => onOpenDiff(file, detail)}
         >
             {themedIcon ? <img className="file-card__theme-icon" src={themedIcon} aria-hidden="true" /> : <i className={`codicon ${getFileIconClass(file.path)}`} aria-hidden="true" />}
-            <span className={`status-badge status-badge--${file.status.toLowerCase()}`}>{file.status}</span>
+            <span className={`status-badge status-badge--${file.status.toLowerCase()}`} title={`${file.status} file`} aria-label={`${file.status} file`}>{file.status}</span>
             <span className="file-card__path">
                 {origFilename ? <span className="file-card__rename">{origFilename} {'->'} </span> : null}
                 <strong>{filename}</strong>
@@ -243,11 +246,15 @@ function highlightAnalysisText(text: string) {
     return parts;
 }
 
-function FolderGroup({ labelParts, node, depth, detail, onOpenDiff, fileThemeIcons }: Readonly<FolderGroupProps>) {
+function FolderGroup({ labelParts, node, depth, detail, onOpenDiff, fileThemeIcons, expansionRevision, expandFolders, forceExpanded }: Readonly<FolderGroupProps>) {
     const compressed = compressFolder(labelParts, node);
     const label = compressed.labelParts.join(' / ');
     const groupClass = depth === 0 ? 'tree-group' : 'tree-subgroup';
     const [expanded, setExpanded] = useState(true);
+
+    useEffect(() => {
+        setExpanded(expandFolders || forceExpanded);
+    }, [expansionRevision, expandFolders, forceExpanded]);
 
     return (
         <div className={groupClass}>
@@ -275,6 +282,9 @@ function FolderGroup({ labelParts, node, depth, detail, onOpenDiff, fileThemeIco
                             detail={detail}
                             onOpenDiff={onOpenDiff}
                             fileThemeIcons={fileThemeIcons}
+                            expansionRevision={expansionRevision}
+                            expandFolders={expandFolders}
+                            forceExpanded={forceExpanded}
                         />
                     ))}
                 </div>
@@ -315,7 +325,17 @@ function getSelectedModelLabel(selection: string, options: CommitAnalysisModelOp
 }
 
 export function CommitDetails({ detail, repoRoot, fileThemeIcons, analysisMode, analysisModelSelection, analysisModelOptions, analysisState, onChangeAnalysisMode, onChooseAnalysisModel, onAnalyze, onCopyAnalysis, onInsertAnalysisNote, onOpenDiff, onClose }: Readonly<CommitDetailsProps>) {
-    const tree = useMemo(() => detail ? buildTree(detail.files) : null, [detail]);
+    const [fileQuery, setFileQuery] = useState('');
+    const [expandFolders, setExpandFolders] = useState(true);
+    const [expansionRevision, setExpansionRevision] = useState(0);
+    const filteredFiles = useMemo(() => {
+        if (!detail) return [];
+        const query = fileQuery.trim().toLowerCase();
+        return query
+            ? detail.files.filter((file) => file.path.toLowerCase().includes(query) || file.originalPath?.toLowerCase().includes(query))
+            : detail.files;
+    }, [detail, fileQuery]);
+    const tree = useMemo(() => detail ? buildTree(filteredFiles) : null, [detail, filteredFiles]);
     const [activeTab, setActiveTab] = useState<'analysis' | 'files'>('files');
 
     if (!detail || !tree) {
@@ -330,6 +350,10 @@ export function CommitDetails({ detail, repoRoot, fileThemeIcons, analysisMode, 
                 ? 'Try Again'
                 : 'Analyze with AI';
     const selectedModelLabel = getSelectedModelLabel(analysisModelSelection, analysisModelOptions);
+    const setAllFoldersExpanded = (expanded: boolean) => {
+        setExpandFolders(expanded);
+        setExpansionRevision((value) => value + 1);
+    };
 
     return (
         <section className="details panel">
@@ -457,6 +481,18 @@ export function CommitDetails({ detail, repoRoot, fileThemeIcons, analysisMode, 
                     </div>
                 ) : (
                     <div id="commit-files-panel" role="tabpanel" className="details__tab-panel details__tab-panel--files">
+                        <div className="details__files-toolbar">
+                            <label className="details__file-filter">
+                                <i className="codicon codicon-search" aria-hidden="true" />
+                                <input type="search" value={fileQuery} onChange={(event) => setFileQuery(event.target.value)} placeholder="Filter changed files" aria-label="Filter changed files" />
+                            </label>
+                            <span className="details__file-filter-count">{filteredFiles.length} / {detail.files.length}</span>
+                            <div className="details__folder-actions">
+                                <button type="button" onClick={() => setAllFoldersExpanded(true)}>Expand all</button>
+                                <button type="button" onClick={() => setAllFoldersExpanded(false)}>Collapse all</button>
+                            </div>
+                        </div>
+                        {filteredFiles.length === 0 ? <p className="details__files-empty">No changed files match this filter.</p> : null}
                         {tree.files.map((file) => renderCommitFile(file, detail, onOpenDiff, fileThemeIcons))}
                         {[...tree.children.entries()].map(([name, child]) => (
                             <FolderGroup
@@ -467,6 +503,9 @@ export function CommitDetails({ detail, repoRoot, fileThemeIcons, analysisMode, 
                                 detail={detail}
                                 onOpenDiff={onOpenDiff}
                                 fileThemeIcons={fileThemeIcons}
+                                expansionRevision={expansionRevision}
+                                expandFolders={expandFolders}
+                                forceExpanded={Boolean(fileQuery.trim())}
                             />
                         ))}
                     </div>

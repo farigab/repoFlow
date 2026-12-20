@@ -31,6 +31,9 @@ export type WebviewToExtensionMessage =
   | { type: 'stageFile'; payload: { repoRoot: string; file: WorkingTreeFile } }
   | { type: 'unstageFile'; payload: { repoRoot: string; file: WorkingTreeFile } }
   | { type: 'discardFile'; payload: { repoRoot: string; file: WorkingTreeFile } }
+  | { type: 'stageAllFiles'; payload: { repoRoot: string } }
+  | { type: 'unstageAllFiles'; payload: { repoRoot: string } }
+  | { type: 'discardAllFiles'; payload: { repoRoot: string } }
   | { type: 'commitChangesPrompt'; payload: { repoRoot: string } }
   | { type: 'setGitUserName'; payload: { repoRoot: string; name: string } }
   | { type: 'setGitUserEmail'; payload: { repoRoot: string; email: string } }

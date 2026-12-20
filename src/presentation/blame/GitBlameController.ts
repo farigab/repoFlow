@@ -131,7 +131,7 @@ export class GitBlameController implements vscode.Disposable {
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           this.output.appendLine(`[blame-diff] ${message}`);
-          void vscode.window.showErrorMessage(`RepoFlow: ${message}`);
+          void vscode.window.showErrorMessage(`Git Graph Explorer: ${message}`);
         }
       }),
       vscode.workspace.onDidSaveTextDocument((doc) => {
@@ -383,7 +383,7 @@ export class GitBlameController implements vscode.Disposable {
     const ghPart = ghUrl ? `[$(link-external) GitHub](${ghUrl})` : '';
 
     const revealArgs = encodeURIComponent(JSON.stringify([entry.commitHash]));
-    const revealPart = `[$(git-branch) RepoFlow](command:repoFlow.revealCommit?${revealArgs})`;
+    const revealPart = `[$(git-branch) Git Graph Explorer](command:repoFlow.revealCommit?${revealArgs})`;
     const diffArgs = encodeURIComponent(JSON.stringify([{
       repoRoot,
       filePath,

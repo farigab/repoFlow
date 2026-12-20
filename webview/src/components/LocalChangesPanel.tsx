@@ -22,6 +22,9 @@ interface LocalChangesPanelProps {
     onStage: (file: WorkingTreeFile) => void;
     onUnstage: (file: WorkingTreeFile) => void;
     onDiscard: (file: WorkingTreeFile) => void;
+    onStageAll: () => void;
+    onUnstageAll: () => void;
+    onDiscardAll: () => void;
     onCommit: () => void;
 }
 
@@ -74,8 +77,10 @@ function FileSection({ title, sectionType, files, onPrimaryAction, primaryLabel,
     );
 }
 
-export function LocalChangesPanel({ status, onStage, onUnstage, onDiscard, onCommit }: LocalChangesPanelProps) {
+export function LocalChangesPanel({ status, onStage, onUnstage, onDiscard, onStageAll, onUnstageAll, onDiscardAll, onCommit }: LocalChangesPanelProps) {
     const totalChanges = status.staged.length + status.unstaged.length + status.conflicted.length;
+    const conflictedPaths = new Set(status.conflicted.map((file) => file.path));
+    const stageableCount = status.unstaged.filter((file) => !conflictedPaths.has(file.path)).length;
 
     return (
         <section className="changes panel">
@@ -111,6 +116,20 @@ export function LocalChangesPanel({ status, onStage, onUnstage, onDiscard, onCom
                     <strong className={status.behind > 0 ? 'changes__stat--behind' : ''}>{status.behind}</strong>
                 </span>
             </div>
+
+            {totalChanges > 0 ? (
+                <div className="changes__bulk-actions" aria-label="Actions for all local changes">
+                    <button type="button" onClick={onStageAll} disabled={stageableCount === 0}>
+                        <i className="codicon codicon-add" aria-hidden="true" /> Stage all
+                    </button>
+                    <button type="button" onClick={onUnstageAll} disabled={status.staged.length === 0}>
+                        <i className="codicon codicon-remove" aria-hidden="true" /> Unstage all
+                    </button>
+                    <button type="button" className="changes__bulk-discard" onClick={onDiscardAll}>
+                        <i className="codicon codicon-trash" aria-hidden="true" /> Discard all
+                    </button>
+                </div>
+            ) : null}
 
             <FileSection title="Conflicts" sectionType="conflicts" files={status.conflicted} onPrimaryAction={onStage} primaryLabel="Stage" onDiscard={onDiscard} />
             <FileSection title="Staged" sectionType="staged" files={status.staged} onPrimaryAction={onUnstage} primaryLabel="Unstage" onDiscard={onDiscard} />

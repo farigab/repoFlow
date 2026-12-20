@@ -15,7 +15,7 @@ async function deleteRemoteBranchFromItem(
 ): Promise<void> {
   const slashIdx = fullBranchName.indexOf('/');
   if (slashIdx === -1) {
-    void vscode.window.showErrorMessage(`RepoFlow: Invalid remote branch name '${fullBranchName}'.`);
+    void vscode.window.showErrorMessage(`Git Graph Explorer: Invalid remote branch name '${fullBranchName}'.`);
     return;
   }
   const remote = fullBranchName.slice(0, slashIdx);
@@ -32,12 +32,12 @@ async function deleteRemoteBranchFromItem(
         void vscode.window.showInformationMessage(`Remote branch '${fullBranchName}' not found; pruned local tracking refs.`);
       } catch (fetchErr) {
         const fetchMsg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
-        void vscode.window.showWarningMessage(`RepoFlow: Failed to prune remote refs: ${fetchMsg}`);
+        void vscode.window.showWarningMessage(`Git Graph Explorer: Failed to prune remote refs: ${fetchMsg}`);
       }
       return;
     }
 
-    void vscode.window.showErrorMessage(`RepoFlow: ${msg}`);
+    void vscode.window.showErrorMessage(`Git Graph Explorer: ${msg}`);
   }
 }
 
@@ -52,7 +52,7 @@ async function deleteLocalBranchWithConfirm(
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     if (!msg.includes('not fully merged')) {
-      void vscode.window.showErrorMessage(`RepoFlow: ${msg}`);
+      void vscode.window.showErrorMessage(`Git Graph Explorer: ${msg}`);
       return;
     }
   }
@@ -68,7 +68,7 @@ async function deleteLocalBranchWithConfirm(
     await repository.deleteBranch(repoRoot, branchName, true);
   } catch (forceError) {
     const forceMsg = forceError instanceof Error ? forceError.message : String(forceError);
-    void vscode.window.showErrorMessage(`RepoFlow: ${forceMsg}`);
+    void vscode.window.showErrorMessage(`Git Graph Explorer: ${forceMsg}`);
   }
 }
 
@@ -100,7 +100,7 @@ export function registerBranchCommands(
         await repository.checkout(repoRoot, refToCheckout);
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
-        void vscode.window.showErrorMessage(`RepoFlow: ${msg}`);
+        void vscode.window.showErrorMessage(`Git Graph Explorer: ${msg}`);
         return;
       }
 
@@ -124,7 +124,7 @@ export function registerBranchCommands(
       try {
         repoRoot = await repository.resolveRepositoryRoot();
       } catch {
-        void vscode.window.showErrorMessage('RepoFlow: No Git repository found.');
+        void vscode.window.showErrorMessage('Git Graph Explorer: No Git repository found.');
         return;
       }
 
@@ -142,7 +142,7 @@ export function registerBranchCommands(
 
       const short = item.branch.shortName?.trim();
       if (!short) {
-        void vscode.window.showErrorMessage('RepoFlow: Invalid branch name.');
+        void vscode.window.showErrorMessage('Git Graph Explorer: Invalid branch name.');
         return;
       }
 
@@ -153,7 +153,7 @@ export function registerBranchCommands(
         await repository.merge(repoRoot, sourceRef);
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
-        void vscode.window.showErrorMessage(`RepoFlow: ${msg}`);
+        void vscode.window.showErrorMessage(`Git Graph Explorer: ${msg}`);
         return;
       }
 
