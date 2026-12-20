@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { buildGraphRows } from '../../application/graph/buildGraphRows';
+import { validateRebasePlan } from '../../core/RebasePlanValidation';
 import type {
   BlameEntry,
   BranchCompareResult,
@@ -317,6 +318,13 @@ export class GitCliRepository implements GitRepository {
 
     const status = parseWorkingTreeStatus(raw);
     status.rebaseBackups = rebaseBackups;
+    if (status.specialState === 'rebasing') {
+      const operationHash = (await this.runGit(repoRoot, ['rev-parse', '-q', '--verify', 'REBASE_HEAD'], { logErrors: false }).catch(() => '')).trim();
+      if (/^[0-9a-f]{7,40}$/i.test(operationHash)) {
+        const subject = (await this.runGit(repoRoot, ['show', '-s', '--format=%s', operationHash], { logErrors: false }).catch(() => '')).trim();
+        status.operationCommit = { hash: operationHash, subject };
+      }
+    }
 
     const gitDir = rawGitDir.trim();
     const resolvedGitDir = path.isAbsolute(gitDir) ? gitDir : path.join(repoRoot, gitDir);
@@ -598,24 +606,12 @@ export class GitCliRepository implements GitRepository {
   ): Promise<string> {
     const baseRef = onto.trim();
     if (!baseRef) throw new Error('Choose a base branch for the rebase.');
-    if (plan.length === 0) throw new Error('The rebase plan has no commits.');
-    if (plan[0].action === 'squash' || plan[0].action === 'fixup') throw new Error('The first commit must be kept with pick.');
+    const currentPlan = await this.getRebaseCommits(repoRoot, baseRef);
+    const validationError = validateRebasePlan(plan, currentPlan.commits);
+    if (validationError) throw new Error(validationError);
     const preserveMerges = plan.some((item) => item.action === 'merge');
-    const allowedActions = new Set(['pick', 'squash', 'fixup', 'reword', 'edit', 'drop', 'merge']);
-    let hasKeptPrevious = false;
-    for (const item of plan) {
-      if (!allowedActions.has(item.action)) throw new Error('Invalid rebase action.');
-      if (item.action === 'reword' && !item.message?.trim()) {
-        throw new Error('Reword commits need a non-empty message.');
-      }
-      if (item.action === 'drop') continue;
-      if (preserveMerges && (item.action === 'squash' || item.action === 'fixup')) throw new Error('Squash and fixup are disabled when preserving merge commits.');
-      if ((item.action === 'squash' || item.action === 'fixup') && !hasKeptPrevious) throw new Error('Squash and fixup need a previous commit to combine with.');
-      if (item.action === 'pick' || item.action === 'reword' || item.action === 'edit') hasKeptPrevious = true;
-    }
 
-    const backupRef = options?.createBackup === false ? '' : `refs/repoflow/rebase-backups/${Date.now()}-${(await this.runGit(repoRoot, ['rev-parse', '--short=8', 'HEAD'])).trim()}`;
-    if (backupRef) await this.runGit(repoRoot, ['update-ref', backupRef, 'HEAD']);
+    const backupRef = options?.createBackup === false ? '' : await this.createRebaseBackup(repoRoot, 'HEAD');
     const progressPath = onProgress ? path.join(os.tmpdir(), `repoflow-rebase-progress-${process.pid}-${Date.now()}.txt`) : undefined;
     const editor = await createRebaseSequenceEditor(plan, progressPath);
     let lastProgress = '';
@@ -649,14 +645,13 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async restoreRebaseBackup(repoRoot: string, backupRef: string): Promise<void> {
-    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
+    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-(?:[a-z0-9._-]+-)?[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
     await this.runGit(repoRoot, ['show-ref', '--verify', '--quiet', backupRef]);
     if ((await this.getLocalChanges(repoRoot)).specialState === 'rebasing') await this.runGit(repoRoot, ['rebase', '--abort']);
     const currentHead = (await this.runGit(repoRoot, ['rev-parse', 'HEAD'])).trim();
     const selectedHead = (await this.runGit(repoRoot, ['rev-parse', backupRef])).trim();
     if (currentHead !== selectedHead) {
-      const snapshotRef = `refs/repoflow/rebase-backups/${Date.now()}-${currentHead.slice(0, 8)}`;
-      await this.runGit(repoRoot, ['update-ref', snapshotRef, currentHead]);
+      await this.createRebaseBackup(repoRoot, currentHead);
       await this.runGit(repoRoot, ['reset', '--hard', backupRef]);
     }
     this.clearGraphCaches();
@@ -665,9 +660,33 @@ export class GitCliRepository implements GitRepository {
   public async listRebaseBackups(repoRoot: string): Promise<import('../../core/models').RebaseBackup[]> {
     const raw = await this.runGit(repoRoot, ['for-each-ref', '--count=10', '--sort=-refname', '--format=%(refname)%1f%(subject)%1f%(committerdate:iso-strict)', 'refs/repoflow/rebase-backups']).catch(() => '');
     return raw.split('\n').filter(Boolean).flatMap((line) => {
-      const [ref, subject, createdAt] = line.split('\x1f');
-      return ref?.startsWith('refs/repoflow/rebase-backups/') ? [{ ref, subject: subject || 'Saved history', createdAt: createdAt ?? '' }] : [];
+      const [ref, subject, commitDate] = line.split('\x1f');
+      if (!ref?.startsWith('refs/repoflow/rebase-backups/')) return [];
+      const name = ref.slice('refs/repoflow/rebase-backups/'.length);
+      const match = name.match(/^([0-9]+)-(.*)-[0-9a-f]{8}$/i);
+      const branch = match?.[2] || 'Older snapshot';
+      const timestamp = Number(match?.[1]);
+      const date = new Date(timestamp);
+      const createdAt = Number.isFinite(timestamp) && timestamp > 0 && Number.isFinite(date.getTime()) ? date.toISOString() : commitDate ?? '';
+      return [{ ref, subject: subject || 'Saved history', branch, createdAt }];
     });
+  }
+
+  public async deleteRebaseBackup(repoRoot: string, backupRef: string): Promise<void> {
+    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-(?:[a-z0-9._-]+-)?[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
+    await this.runGit(repoRoot, ['show-ref', '--verify', '--quiet', backupRef]);
+    await this.runGit(repoRoot, ['update-ref', '-d', backupRef]);
+  }
+
+  private async createRebaseBackup(repoRoot: string, commitRef: string): Promise<string> {
+    const commitHash = (await this.runGit(repoRoot, ['rev-parse', '--short=8', commitRef])).trim();
+    const branchName = (await this.runGit(repoRoot, ['branch', '--show-current'], { logErrors: false }).catch(() => '')).trim() || 'detached';
+    const branchSlug = branchName.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'detached';
+    const backupRef = `refs/repoflow/rebase-backups/${Date.now()}-${branchSlug}-${commitHash}`;
+    await this.runGit(repoRoot, ['update-ref', backupRef, commitRef]);
+    const refs = (await this.runGit(repoRoot, ['for-each-ref', '--sort=-refname', '--format=%(refname)', 'refs/repoflow/rebase-backups'])).split('\n').filter(Boolean);
+    for (const staleRef of refs.slice(10)) await this.runGit(repoRoot, ['update-ref', '-d', staleRef]);
+    return backupRef;
   }
 
   public async preflightRebasePlan(

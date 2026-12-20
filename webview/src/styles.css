@@ -3078,13 +3078,77 @@ select:focus {
 @media (max-width: 760px) {
   .rebase-planner-backdrop { padding: 0.45rem; }
   .rebase-planner { width: 100%; max-height: 98vh; }
-  .rebase-planner__workspace { grid-template-columns: 1fr; }
-  .rebase-planner__preview { border-top: 1px solid var(--panel-border); border-left: 0; }
+  .rebase-planner__workspace { display: flex; flex-direction: column; overflow-y: auto; }
+  .rebase-planner__stack { min-height: 18rem; overflow: visible; padding: 0.9rem; }
+  .rebase-planner__list { max-height: 48vh; }
+  .rebase-planner__preview { min-height: 13rem; max-height: 42vh; overflow: auto; border-top: 1px solid var(--panel-border); border-left: 0; }
+  .rebase-planner__base { flex-wrap: wrap; padding: 0.75rem 0.9rem; }
+  .rebase-planner__base select { min-width: 0; flex: 1; }
+  .rebase-planner__upstream { width: 100%; margin-left: 0; }
   .rebase-commit { flex-wrap: wrap; }
   .rebase-commit__controls { width: 100%; padding-left: 2rem; }
   .rebase-commit__controls select { flex: 1; max-width: none; }
   .rebase-planner__footer { align-items: flex-start; flex-direction: column; }
   .rebase-planner__footer > div { align-self: flex-end; }
+}
+
+@media (max-width: 460px) {
+  .rebase-planner__header { padding: 0.9rem; }
+  .rebase-planner__heading p { max-width: 32ch; }
+  .rebase-planner__section-heading { align-items: flex-start; flex-direction: column; gap: 0.5rem; }
+  .rebase-planner__order { align-self: flex-start; }
+  .rebase-commit__controls { padding-left: 0; }
+  .rebase-commit__extra { margin-left: 0; }
+  .rebase-planner__footer { padding: 0.7rem 0.9rem; }
+  .rebase-planner__footer > span { max-height: 5em; overflow: auto; }
+  .rebase-planner__footer > div { align-self: stretch; justify-content: flex-end; flex-wrap: wrap; }
+}
+
+@media (max-height: 620px) {
+  .rebase-planner-backdrop { padding-block: 0.35rem; }
+  .rebase-planner { max-height: 99vh; }
+  .rebase-planner__header { padding-top: 0.7rem; padding-bottom: 0.65rem; }
+  .rebase-planner__workspace { min-height: 0; }
+  .rebase-planner__stack, .rebase-planner__preview { padding-top: 0.6rem; padding-bottom: 0.6rem; }
+}
+
+.repo-status-banner__conflicts { display: grid; gap: 0.3rem; margin-top: 0.35rem; padding-top: 0.35rem; border-top: 1px solid var(--panel-border); }
+.repo-status-banner__conflicts-label { display: flex; align-items: flex-start; gap: 0.35rem; font-size: 0.82em; line-height: 1.45; }
+.repo-status-banner__conflicts-list { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.repo-status-banner__conflict-item { display: inline-flex; align-items: center; gap: 0.25rem; max-width: 100%; }
+.repo-status-banner__conflict-file, .repo-status-banner__resolve-btn { display: inline-flex; align-items: center; gap: 0.25rem; max-width: min(100%, 36rem); overflow: hidden; border: 1px solid var(--panel-border); border-radius: 6px; padding: 0.15rem 0.45rem; background: var(--panel); color: var(--text); font: inherit; font-size: 0.8em; cursor: pointer; }
+.repo-status-banner__conflict-file { text-overflow: ellipsis; white-space: nowrap; }
+.repo-status-banner__conflict-file:hover { border-color: var(--accent); color: var(--accent); }
+.repo-status-banner__resolve-btn { border-color: color-mix(in srgb, var(--success, #89d185) 50%, transparent); color: var(--success, #89d185); }
+.repo-status-banner__resolve-btn:hover { background: color-mix(in srgb, var(--success, #89d185) 12%, transparent); }
+
+.rebase-backups-backdrop { z-index: 130; padding: 1rem; }
+.rebase-backups { display: flex; width: min(680px, 96vw); max-height: min(760px, 94vh); flex-direction: column; overflow: hidden; border: 1px solid var(--panel-border); border-radius: 14px; background: var(--panel); box-shadow: 0 24px 80px rgba(0,0,0,.42); }
+.rebase-backups > header, .rebase-backups > footer { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1rem 1.2rem; }
+.rebase-backups > header { border-bottom: 1px solid var(--panel-border); }
+.rebase-backups > header h2 { margin: .25rem 0; font-size: 1.15rem; }
+.rebase-backups > header p { margin: 0; color: var(--muted); font-size: .82rem; line-height: 1.45; }
+.rebase-backups__list { display: grid; gap: .5rem; min-height: 0; overflow: auto; padding: .8rem 1.2rem; }
+.rebase-backup { display: flex; align-items: center; gap: .8rem; min-width: 0; padding: .7rem; border: 1px solid var(--panel-border); border-radius: 9px; background: color-mix(in srgb, var(--bg) 45%, var(--panel)); }
+.rebase-backup__info { display: grid; gap: .18rem; min-width: 0; flex: 1; }
+.rebase-backup__info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .84rem; }
+.rebase-backup__info > span { color: var(--muted); font-size: .72rem; }
+.rebase-backup__info code { color: var(--muted); font-size: .67rem; }
+.rebase-backup__actions, .rebase-backup__confirm { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
+.rebase-backup__confirm > span { color: var(--warning, #e2c08d); font-size: .76rem; }
+.rebase-backup__delete { display: inline-flex; align-items: center; gap: .3rem; border: 1px solid var(--danger); border-radius: 6px; padding: .4rem .55rem; background: color-mix(in srgb, var(--danger) 10%, var(--panel)); color: var(--danger); cursor: pointer; }
+.rebase-backup__delete:hover { background: color-mix(in srgb, var(--danger) 18%, var(--panel)); }
+.rebase-backups__empty { padding: 1.5rem; color: var(--muted); text-align: center; }
+.rebase-backups > footer { align-items: center; border-top: 1px solid var(--panel-border); }
+.rebase-backups > footer > span { color: var(--muted); font-size: .73rem; line-height: 1.4; }
+@media (max-width: 560px) {
+  .rebase-backups-backdrop { padding: .45rem; }
+  .rebase-backups { width: 100%; max-height: 98vh; }
+  .rebase-backups > header, .rebase-backups > footer { padding: .8rem; }
+  .rebase-backup { align-items: flex-start; flex-direction: column; }
+  .rebase-backup__actions, .rebase-backup__confirm { align-self: flex-end; }
+  .rebase-backup__confirm > span { width: 100%; text-align: right; }
+  .rebase-backups__list { padding: .65rem .8rem; }
 }
 .diff-file-content {
   min-width: max-content;

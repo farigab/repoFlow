@@ -7,6 +7,9 @@
 - **Changed:** Edit pauses now include an **Amend commit** terminal action alongside Continue, and preflight checks continue through Edit pauses to inspect later commits.
 - **Added:** Saved histories can be selected from the repository status banner. Restoring one also saves the current history, so users can switch back.
 - **Changed:** Rebase progress includes the commit subject, and preflight results explain that the check stops at the first conflicting commit.
+- **Added:** Conflict files can be opened and marked resolved from the status banner; the banner identifies the commit being replayed and reveals Continue after all conflicts are staged.
+- **Added:** Rebase backups show their source branch and creation time, can be deleted with confirmation, and are automatically limited to the 10 most recent snapshots.
+- **Changed:** Rebase plans are checked for stale or incomplete commit lists, empty results, invalid squash/fixup sequences, and accidental merge flattening. The planner layout now adapts to narrow and short windows.
 - **Added:** Git integration tests now cover multiline reword, squash, fixup, drop, edit/continue, merge preservation, and conflict preflight cleanup.
 - **Commits:** [Extension `e120b1e`](https://github.com/farigab/repoFlow/commit/e120b1e0c9addc6a7157a38d1937cbce69cbc4fe) · [Desktop app `54d09a1`](https://github.com/farigab/repoflow-app/commit/54d09a1299f9202bb84ec291819009b874a1a9d1) — `feat: improve rebase recovery guidance`.
 

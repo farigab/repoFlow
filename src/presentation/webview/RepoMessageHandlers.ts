@@ -58,6 +58,7 @@ export class RepoMessageHandlers {
       startRebasePlan: async (payload) => this.handleStartRebasePlan(payload),
       preflightRebasePlan: async (payload) => this.handlePreflightRebasePlan(payload),
       restoreRebaseBackup: async (payload) => this.handleRestoreRebaseBackup(payload),
+      deleteRebaseBackup: async (payload) => this.handleDeleteRebaseBackup(payload),
       resetToCommit: async (payload) => this.handleResetToCommit(payload),
       copyHash: async (payload) => this.handleCopyHash(payload),
       copySubject: async (payload) => this.handleCopySubject(payload),
@@ -369,7 +370,7 @@ export class RepoMessageHandlers {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const backups = await this.options.repository.listRebaseBackups(repoRoot);
     const backup = payload.backupRef ? backups.find((entry) => entry.ref === payload.backupRef) : await vscode.window.showQuickPick(
-      backups.map((entry) => ({ label: entry.subject, description: entry.createdAt, detail: entry.ref, ref: entry.ref })),
+        backups.map((entry) => ({ label: entry.subject, description: `${entry.branch} · ${entry.createdAt}`, detail: entry.ref, ref: entry.ref })),
       { title: 'Restore saved Git history', placeHolder: 'Choose a saved history snapshot' }
     );
     const backupRef = typeof backup === 'string' ? backup : backup?.ref;
@@ -384,6 +385,22 @@ export class RepoMessageHandlers {
     await this.options.host.executeRepositoryAction('Restoring pre-rebase history...', async () => {
       await this.options.repository.restoreRebaseBackup(repoRoot, backupRef);
     }, 'Previous commit history restored.');
+  }
+
+  private async handleDeleteRebaseBackup(payload: PayloadFor<'deleteRebaseBackup'>): Promise<void> {
+    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    const backups = await this.options.repository.listRebaseBackups(repoRoot);
+    const selected = backups.find((entry) => entry.ref === payload.backupRef);
+    if (!selected) throw new Error('That saved history snapshot no longer exists. Refresh the backup list and try again.');
+    const confirmed = await vscode.window.showWarningMessage(
+      `Delete saved history “${selected.subject}” from ${selected.branch}? This snapshot cannot be restored from RepoFlow after deletion.`,
+      { modal: true },
+      'Delete Backup'
+    );
+    if (confirmed !== 'Delete Backup') return;
+    await this.options.host.executeRepositoryAction('Deleting saved history...', async () => {
+      await this.options.repository.deleteRebaseBackup(repoRoot, selected.ref);
+    }, 'Saved history deleted.');
   }
 
   private async handleResetToCommit(payload: PayloadFor<'resetToCommit'>): Promise<void> {

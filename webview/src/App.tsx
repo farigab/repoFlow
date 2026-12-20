@@ -11,6 +11,7 @@ import { GraphCanvas } from './components/GraphCanvas';
 import { LocalChangesPanel } from './components/LocalChangesPanel';
 import { RepoSettingsModal } from './components/RepoSettingsModal';
 import { RebasePlannerModal } from './components/RebasePlannerModal';
+import { RebaseBackupManagerModal } from './components/RebaseBackupManagerModal';
 import { StashModal } from './components/StashModal';
 import { UndoModal } from './components/UndoModal';
 import { WorktreeModal } from './components/WorktreeModal';
@@ -61,6 +62,7 @@ export function App() {
     const [worktrees, setWorktrees] = useState<WorktreeEntry[]>([]);
     const [compareResult, setCompareResult] = useState<BranchCompareResult | null>(null);
     const [rebasePlannerOpen, setRebasePlannerOpen] = useState(false);
+    const [rebaseBackupManagerOpen, setRebaseBackupManagerOpen] = useState(false);
     const [rebaseInitialBaseRef, setRebaseInitialBaseRef] = useState<string>();
     const [rebasePlanCommits, setRebasePlanCommits] = useState<CommitSummary[]>([]);
     const [rebasePreviewFiles, setRebasePreviewFiles] = useState<BranchCompareResult['files']>([]);
@@ -384,7 +386,7 @@ export function App() {
         vscode.postMessage({ type: 'loadMore', payload: { limit } });
     }, []);
 
-    const handleBannerAction = useCallback((action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase') => {
+    const handleBannerAction = useCallback((action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase' | 'manage-rebase-backups') => {
         if (!snapshot) return;
         const repoRoot = snapshot.repoRoot;
         const state = snapshot.localChanges.specialState ?? '';
@@ -396,12 +398,19 @@ export function App() {
         else if (action === 'push-with-lease') vscode.postMessage({ type: 'pushWithLeaseRepo', payload: { repoRoot } });
         else if (action === 'amend') vscode.postMessage({ type: 'openRepoTerminal', payload: { repoRoot } });
         else if (action === 'restore-rebase') vscode.postMessage({ type: 'restoreRebaseBackup', payload: { repoRoot } });
+        else if (action === 'manage-rebase-backups') setRebaseBackupManagerOpen(true);
         else if (action === 'fetch') vscode.postMessage({ type: 'fetchRepo', payload: { repoRoot } });
     }, [snapshot]);
 
     const handleOpenConflictFile = useCallback((filePath: string) => {
         if (!snapshot) return;
         vscode.postMessage({ type: 'openFile', payload: { repoRoot: snapshot.repoRoot, filePath } });
+    }, [snapshot]);
+
+    const handleResolveConflict = useCallback((filePath: string) => {
+        if (!snapshot) return;
+        const file = snapshot.localChanges.conflicted.find((candidate) => candidate.path === filePath);
+        if (file) vscode.postMessage({ type: 'stageFile', payload: { repoRoot: snapshot.repoRoot, file } });
     }, [snapshot]);
 
     const handleOpenStashModal = useCallback(() => {
@@ -504,6 +513,7 @@ export function App() {
                     onBannerAction={handleBannerAction}
                     rebaseProgress={rebaseProgress}
                     onOpenConflictFile={handleOpenConflictFile}
+                    onResolveConflict={handleResolveConflict}
                 />
 
                 {showSidebar ? <div className="resizer" onMouseDown={onDividerMouseDown} /> : null}
@@ -644,6 +654,14 @@ export function App() {
                     preflightResult={rebasePreflight}
                     onCheckConflicts={handlePreflightRebasePlan}
                     onClose={() => setRebasePlannerOpen(false)}
+                />
+            ) : null}
+            {rebaseBackupManagerOpen && snapshot ? (
+                <RebaseBackupManagerModal
+                    backups={snapshot.localChanges.rebaseBackups}
+                    onRestore={(backupRef) => { setRebaseBackupManagerOpen(false); vscode.postMessage({ type: 'restoreRebaseBackup', payload: { repoRoot: snapshot.repoRoot, backupRef } }); }}
+                    onDelete={(backupRef) => vscode.postMessage({ type: 'deleteRebaseBackup', payload: { repoRoot: snapshot.repoRoot, backupRef } })}
+                    onClose={() => setRebaseBackupManagerOpen(false)}
                 />
             ) : null}
             {undoOpen && snapshot ? (

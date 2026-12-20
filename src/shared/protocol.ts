@@ -22,6 +22,7 @@ export type WebviewToExtensionMessage =
   | { type: 'startRebasePlan'; payload: { repoRoot: string; baseRef: string; plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }> } }
   | { type: 'preflightRebasePlan'; payload: { repoRoot: string; baseRef: string; plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }> } }
   | { type: 'restoreRebaseBackup'; payload: { repoRoot: string; backupRef?: string } }
+  | { type: 'deleteRebaseBackup'; payload: { repoRoot: string; backupRef: string } }
   | { type: 'resetToCommit'; payload: { repoRoot: string; commitHash: string } }
   | { type: 'copyHash'; payload: { hash: string } }
   | { type: 'copySubject'; payload: { subject: string } }

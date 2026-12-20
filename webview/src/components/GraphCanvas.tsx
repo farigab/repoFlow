@@ -28,6 +28,7 @@ interface GraphCanvasProps {
     onBannerAction: (action: RepoBannerAction) => void;
     rebaseProgress: { completed: number; total: number; commitHash: string; subject: string } | null;
     onOpenConflictFile: (filePath: string) => void;
+    onResolveConflict: (filePath: string) => void;
 }
 
 export function GraphCanvas({
@@ -48,7 +49,8 @@ export function GraphCanvas({
     onOpenRebasePlanner,
     onBannerAction,
     rebaseProgress,
-    onOpenConflictFile
+    onOpenConflictFile,
+    onResolveConflict
 }: GraphCanvasProps) {
     const graphWidth = Math.max(110, 52 + (snapshot.maxLane + 1) * GRAPH_LANE_GAP);
     const totalChanges = snapshot.localChanges.staged.length + snapshot.localChanges.unstaged.length + snapshot.localChanges.conflicted.length;
@@ -192,7 +194,7 @@ export function GraphCanvas({
                 />
             </header>
 
-            <RepoStatusBanner status={snapshot.localChanges} onAction={onBannerAction} onOpenConflictFile={onOpenConflictFile} rebaseProgress={rebaseProgress} />
+            <RepoStatusBanner status={snapshot.localChanges} onAction={onBannerAction} onOpenConflictFile={onOpenConflictFile} onResolveConflict={onResolveConflict} rebaseProgress={rebaseProgress} />
 
             <div className="graph__body">
                 {searchOpen && (

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { MouseEvent } from 'react';
 import type { BranchCompareResult, BranchSummary, CommitSummary, DiffRequest } from '../../../src/core/models';
+import { validateRebasePlan } from '../../../src/core/RebasePlanValidation';
 
 export type RebaseAction = 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge';
 export interface RebasePlanItem { hash: string; action: RebaseAction; message?: string; }
@@ -63,7 +64,7 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
 
     const commitByHash = useMemo(() => new Map(commits.map((commit) => [commit.hash, commit])), [commits]);
     const planReady = loadedBaseRef === baseRef;
-    const firstActionValid = plan[0]?.action !== 'squash' && plan[0]?.action !== 'fixup';
+    const planIssue = planReady ? validateRebasePlan(plan, commits) : undefined;
     const preservesMerges = plan.some((item) => item.action === 'merge');
     const planKey = JSON.stringify(plan);
     const currentPreflight = preflightResult?.baseRef === baseRef && preflightResult.planKey === planKey ? preflightResult : null;
@@ -273,7 +274,7 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                             <small>File changes reflect the current branch compared with the selected base.</small>
                         </details>
                         <div className="rebase-preflight">
-                            <button type="button" className="rebase-preflight__button" disabled={busy || !planReady || hasLocalChanges || !plan.length} onClick={() => onCheckConflicts(baseRef, plan)}><i className="codicon codicon-shield" /> Check for conflicts</button>
+                            <button type="button" className="rebase-preflight__button" disabled={busy || !planReady || hasLocalChanges || Boolean(planIssue)} onClick={() => onCheckConflicts(baseRef, plan)}><i className="codicon codicon-shield" /> Check for conflicts</button>
                             {currentPreflight?.error ? <p className="rebase-preflight__result rebase-preflight__result--error"><i className="codicon codicon-error" /> {currentPreflight.error}</p> : null}
                             {currentPreflight && !currentPreflight.error && currentPreflight.conflicts.length === 0 ? <p className="rebase-preflight__result"><i className="codicon codicon-check" /> No conflicts found in the temporary replay.</p> : null}
                             {currentPreflight && currentPreflight.conflicts.length > 0 ? <div className="rebase-preflight__result rebase-preflight__result--warning"><p><i className="codicon codicon-warning" /> First conflict at {currentPreflight.conflictCommit?.subject ?? 'commit'}{currentPreflight.conflictCommit ? ` (${currentPreflight.conflictCommit.hash.slice(0, 8)})` : ''}. Review {currentPreflight.conflicts.length} file{currentPreflight.conflicts.length === 1 ? '' : 's'}:</p>{currentPreflight.conflicts.map((filePath) => <button type="button" key={filePath} onClick={() => onOpenFile(filePath)}><i className="codicon codicon-go-to-file" />{filePath}</button>)}<small>Preflight stops at the first conflicting commit. Resolve it and run the check again to inspect later commits.</small></div> : null}
@@ -283,8 +284,8 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                 </div>
 
                 <footer className="rebase-planner__footer">
-                    <span>{!firstActionValid ? 'The first commit must be kept with Keep.' : plan.some((item) => item.action === 'reword' && !item.message?.trim()) ? 'Enter a message for each reword commit.' : 'Squash combines messages; Fixup keeps the earlier message.'}</span>
-                    <div><button type="button" className="button--ghost" onClick={onClose} disabled={busy}>Cancel</button><button type="button" className="rebase-planner__start" disabled={busy || hasLocalChanges || !planReady || plan.length === 0 || keptCount === 0 || !firstActionValid || plan.some((item) => item.action === 'reword' && !item.message?.trim()) || !baseRef} onClick={() => onStart(baseRef, plan)}><i className="codicon codicon-git-merge" /> Start rebase</button></div>
+                    <span role={planIssue ? 'alert' : undefined}>{planIssue ?? 'Squash combines messages; Fixup keeps the earlier message. Merge commits keep their topology.'}</span>
+                    <div><button type="button" className="button--ghost" onClick={onClose} disabled={busy}>Cancel</button><button type="button" className="rebase-planner__start" disabled={busy || hasLocalChanges || !planReady || Boolean(planIssue) || !baseRef} onClick={() => onStart(baseRef, plan)}><i className="codicon codicon-git-merge" /> Start rebase</button></div>
                 </footer>
             </section>
         </div>

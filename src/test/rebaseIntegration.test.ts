@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import test from 'node:test';
 import { createRebaseSequenceEditor, preflightRebasePlan, type RebasePlanEntry } from '../infrastructure/git/RebaseSequenceEditor';
 import { GitCommandRunner } from '../infrastructure/git/GitCommandRunner';
+import { validateRebasePlan } from '../core/RebasePlanValidation';
 
 const execFileAsync = promisify(execFile);
 const output = { appendLine: () => undefined };
@@ -186,4 +187,34 @@ test('history restoration keeps both sides so the user can switch back', async (
     await git(root, ['reset', '--hard', rewrittenRef]);
     assert.equal(await git(root, ['rev-parse', 'HEAD']), rewritten);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('rebase plan validation rejects empty results, stale plans, duplicate commits, and accidental merge flattening', () => {
+  const commits = [
+    { hash: 'a'.repeat(40), parentHashes: ['0'.repeat(40)] },
+    { hash: 'b'.repeat(40), parentHashes: ['a'.repeat(40)] },
+    { hash: 'c'.repeat(40), parentHashes: ['b'.repeat(40), 'd'.repeat(40)] }
+  ];
+  assert.equal(validateRebasePlan([
+    { hash: commits[0].hash, action: 'pick' },
+    { hash: commits[1].hash, action: 'pick' },
+    { hash: commits[2].hash, action: 'merge' }
+  ], commits), undefined);
+  assert.match(validateRebasePlan(commits.map((commit) => ({ hash: commit.hash, action: 'drop' as const })), commits) ?? '', /Keep at least one/);
+  assert.match(validateRebasePlan([{ hash: commits[0].hash, action: 'pick' }], commits) ?? '', /no longer matches/);
+  assert.match(validateRebasePlan([
+    { hash: commits[0].hash, action: 'pick' },
+    { hash: commits[1].hash, action: 'pick' },
+    { hash: commits[1].hash, action: 'pick' }
+  ], commits) ?? '', /more than once/);
+  assert.match(validateRebasePlan([
+    { hash: commits[0].hash, action: 'pick' },
+    { hash: commits[1].hash, action: 'squash' },
+    { hash: commits[2].hash, action: 'merge' }
+  ], commits) ?? '', /cannot be combined/);
+  assert.match(validateRebasePlan([
+    { hash: commits[0].hash, action: 'pick' },
+    { hash: commits[1].hash, action: 'pick' },
+    { hash: commits[2].hash, action: 'pick' }
+  ], commits) ?? '', /must be preserved/);
 });
