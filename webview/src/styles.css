@@ -3467,7 +3467,7 @@ select:focus {
 
 /* Keep all rebase preview content inside one scroll region above the footer. */
 .rebase-planner__preview { min-height: 0; overflow: hidden; }
-.rebase-preview-accordion { min-height: 0; height: 100%; flex: 1 1 0; overflow: hidden; }
-.rebase-preview-accordion__body { display: block; min-height: 0; height: 0; flex: 1 1 0; max-height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 12px 0; }
+.rebase-preview-accordion { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; overflow: hidden; }
+.rebase-preview-accordion__body { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 12px 0; }
 .rebase-preview__graph { display: flex; max-height: none; flex: 0 0 auto; overflow: visible; margin: 12px 0; }
 .rebase-preview__summary, .rebase-preview__files, .rebase-preflight, .rebase-planner__notice { flex-shrink: 0; }
