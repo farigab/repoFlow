@@ -17,6 +17,7 @@
 
 ## Included commits - 1.3.8
 
+- [07d72a1](https://github.com/farigab/repoFlow/commit/07d72a1) - fix: use consistent git branch icon
 - [7f73023](https://github.com/farigab/repoFlow/commit/7f73023a5a7b23b92094d57eea9f63cc8fe7d947) - feat: align graph, blame, and file theme icons
 - [aa35ac5](https://github.com/farigab/repoFlow/commit/aa35ac531d6d8034f7c7fbb052588099f07743ec) - fix: improve auto-fetch and rebase selection
 - [38bd03a](https://github.com/farigab/repoFlow/commit/38bd03ad9191cd35fb5b91a0dcca825d1e8ad239) - feat: add bulk actions and theme branding
