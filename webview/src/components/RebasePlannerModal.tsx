@@ -43,6 +43,7 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
     const [dragHash, setDragHash] = useState<string>();
     const [searchQuery, setSearchQuery] = useState('');
     const [revealHash, setRevealHash] = useState<string>();
+    const [revealedCommitHash, setRevealedCommitHash] = useState<string>();
     const [displayOrder, setDisplayOrder] = useState<'oldest' | 'newest'>('oldest');
 
     useEffect(() => {
@@ -149,6 +150,7 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
 
     const handleRevealCommit = (hash: string) => {
         setSearchQuery('');
+        setRevealedCommitHash(hash);
         setRevealHash(hash);
     };
 
@@ -214,7 +216,8 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                                     key={item.hash}
                                     data-rebase-commit={item.hash}
                                     tabIndex={-1}
-                                    className={`rebase-commit${grouped ? ' rebase-commit--grouped' : ''}${item.action === 'drop' ? ' rebase-commit--dropped' : ''}${dragHash === item.hash ? ' rebase-commit--dragging' : ''}`}
+                                    className={`rebase-commit${grouped ? ' rebase-commit--grouped' : ''}${item.action === 'drop' ? ' rebase-commit--dropped' : ''}${dragHash === item.hash ? ' rebase-commit--dragging' : ''}${revealedCommitHash === item.hash ? ' rebase-commit--revealed' : ''}`}
+                                    aria-current={revealedCommitHash === item.hash ? 'location' : undefined}
                                     draggable={!busy && item.action !== 'merge'}
                                     onDragStart={() => setDragHash(item.hash)}
                                     onDragEnd={() => setDragHash(undefined)}

@@ -365,6 +365,7 @@ label.branch-row { cursor: pointer; }
   border-bottom: 1px solid var(--line-soft);
 }
 .rebase-commit[draggable=true] { cursor: grab; }
+.rebase-commit--revealed { margin-inline: -8px; padding-inline: 8px; border-radius: 6px; border-bottom-color: var(--vscode-focusBorder, var(--accent)); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 3px 0 var(--vscode-focusBorder, var(--accent)); }
 .rebase-commit--dropped strong { text-decoration: line-through; color: var(--muted); }
 .rebase-commit--grouped .rebase-commit__content { padding-left: 12px; }
 .rebase-commit--dragging { color: var(--muted); }
