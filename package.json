@@ -12,7 +12,7 @@
   },
   "type": "commonjs",
   "engines": {
-    "vscode": ">=1.105.1"
+    "vscode": ">=1.110.0"
   },
   "categories": [
     "SCM Providers",
@@ -78,7 +78,7 @@
         {
           "id": "repoFlow.branchesView",
           "name": "Branches",
-          "icon": "media/icon.svg",
+          "icon": "$(source-control)",
           "when": "gitOpenRepositoryCount != 0"
         }
       ]
@@ -87,10 +87,7 @@
       {
         "command": "repoFlow.openView",
         "title": "Git Graph Explorer: Open Graph",
-        "icon": {
-          "light": "media/icon.svg",
-          "dark": "media/icon.svg"
-        }
+        "icon": "$(source-control)"
       },
       {
         "command": "repoFlow.refresh",
@@ -284,7 +281,7 @@
     "@types/node": "^25.6.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
-    "@types/vscode": "1.105.0",
+    "@types/vscode": "^1.110.0",
     "@typescript-eslint/eslint-plugin": "^8.59.1",
     "@typescript-eslint/parser": "^8.59.2",
     "@vscode/test-cli": "^0.0.12",

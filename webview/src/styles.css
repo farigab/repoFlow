@@ -1156,28 +1156,31 @@ select:focus {
   right: 1rem;
   bottom: 1rem;
   z-index: 260;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  max-width: min(28rem, calc(100vw - 2rem));
   border-radius: 8px;
-  padding: 0.55rem 0.75rem;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.36), var(--shadow);
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--vscode-notifications-border, var(--panel-border));
+  background: var(--vscode-notifications-background, var(--vscode-editorWidget-background, var(--panel)));
+  color: var(--vscode-notifications-foreground, var(--text));
+  box-shadow: 0 12px 30px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3)), var(--shadow);
   font-size: 0.85rem;
+  line-height: 1.4;
 }
 
 .busy-indicator {
-  background: var(--vscode-editorWidget-background, var(--panel));
-  border: 1px solid var(--accent);
-  color: var(--accent);
+  font-weight: 500;
 }
+.busy-indicator .codicon { flex: none; color: var(--vscode-progressBar-background, var(--accent)); font-size: 14px; }
 
 .toast {
   bottom: 3.65rem;
-  background: var(--vscode-editorWidget-background, var(--panel));
-  border: 1px solid var(--panel-border);
-  color: var(--text);
 }
 
 .toast--error {
-  border-color: var(--danger);
-  color: var(--danger);
+  border-color: color-mix(in srgb, var(--vscode-errorForeground, var(--danger)) 65%, var(--panel-border));
 }
 
 @media (max-width: 1180px) {

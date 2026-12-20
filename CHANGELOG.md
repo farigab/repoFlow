@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.10 - 2026-12-20
+
+- **Changed:** The status bar, graph command, and webview tab now use VS Code's native source-control product icon, including support for product icon themes.
+- **Changed:** Operation notices use VS Code notification colors and show a themed progress icon. The minimum supported VS Code version is now 1.110.
+
 ## 1.3.8 - 2026-12-20
 
 - **Changed:** The commit graph now keeps lanes aligned, presents commit metadata in clearer columns, and adapts its layout to narrow panels.

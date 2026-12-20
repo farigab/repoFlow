@@ -604,8 +604,13 @@ export function App() {
                 </div>
             ) : null}
 
-            {busy.value ? <div className="busy-indicator">{busy.label ?? 'Processing...'}</div> : null}
-            {notification ? <div className={`toast toast--${notification.kind}`}>{notification.message}</div> : null}
+            {busy.value ? (
+                <div className="busy-indicator" role="status" aria-live="polite">
+                    <i className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" />
+                    <span>{busy.label ?? 'Processing...'}</span>
+                </div>
+            ) : null}
+            {notification ? <div className={`toast toast--${notification.kind}`} role={notification.kind === 'error' ? 'alert' : 'status'}>{notification.message}</div> : null}
             {settingsOpen ? (
                 <RepoSettingsModal
                     snapshot={snapshot}
