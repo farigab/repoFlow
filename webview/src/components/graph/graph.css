@@ -501,3 +501,22 @@ mark.find-highlight {
   color: color-mix(in srgb, var(--text) 78%, var(--muted) 22%);
   border-bottom-color: var(--panel-border);
 }
+
+/* Global minimal layout overrides are scoped to the graph surface. */
+.graph .graph__viewport { padding: 0; }
+.graph .graph__svg { border-right: 0; background: transparent; }
+.graph .graph-row { height: 42px; padding-inline: 12px; border-bottom-color: color-mix(in srgb, var(--panel-border) 55%, transparent); }
+.graph .graph-row::before { inset: 2px 4px; border-radius: 5px; }
+.graph .graph-row--selected::before { box-shadow: inset 2px 0 0 var(--accent); }
+.graph .graph-row__subject { font-size: 0.88rem; font-weight: 550; }
+.graph .graph-row__meta { gap: 8px; font-size: 0.76rem; }
+.graph .repo-status-banner { gap: 8px; padding: 8px 16px; background: transparent; }
+.graph .repo-status-banner__row { gap: 8px; }
+.graph .repo-status-banner__row > i { width: 20px; height: 20px; border-radius: 50%; background: transparent; }
+.graph .repo-status-banner__actions { gap: 4px; }
+.graph .repo-status-banner__btn { min-height: 30px; border-color: transparent; border-radius: 6px; padding-inline: 8px; }
+.graph .repo-status-banner__btn:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.graph .repo-status-banner--clean { background: transparent; }
+.graph .repo-status-banner--warning, .graph .repo-status-banner--info, .graph .repo-status-banner--behind, .graph .repo-status-banner--ahead { background: color-mix(in srgb, currentColor 4%, var(--bg)); }
+.graph .repo-status-banner__conflicts { gap: 8px; padding-top: 8px; }
+.graph .repo-status-banner__conflict-file, .graph .repo-status-banner__resolve-btn { border-color: transparent; background: color-mix(in srgb, currentColor 7%, var(--bg)); }
