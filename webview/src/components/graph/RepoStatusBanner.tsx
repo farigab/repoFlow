@@ -56,6 +56,7 @@ export function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResol
                     ? 'ahead'
                     : 'clean';
 
+    const summary = buildRepoSummary(status);
     const iconClass = hasSpecialState
         ? 'codicon-warning'
         : status.behind > 0
@@ -72,7 +73,7 @@ export function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResol
         <div className={`repo-status-banner repo-status-banner--${variant}`} role="status" aria-live="polite">
             <div className="repo-status-banner__row">
                 <i className={`codicon ${iconClass}`} aria-hidden="true" />
-                <span className="repo-status-banner__text">{buildRepoSummary(status)}</span>
+                <span className="repo-status-banner__text" title={summary}>{summary}</span>
                 {status.lastFetchAt && (
                     <span className="repo-status-banner__fetch" title={`Last fetch: ${new Date(status.lastFetchAt).toLocaleString()}`}>
                         fetched {formatTimeAgo(status.lastFetchAt)}
@@ -115,7 +116,7 @@ export function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResol
                         </button>
                     )}
                     {!hasSpecialState && status.ahead > 0 && (
-                        <button type="button" className="repo-status-banner__btn" onClick={() => onAction('push')} title={`Push ${status.ahead} commit${status.ahead > 1 ? 's' : ''} to ${status.upstream ?? 'upstream'}`}>
+                        <button type="button" className="repo-status-banner__btn repo-status-banner__btn--primary" onClick={() => onAction('push')} title={`Push ${status.ahead} commit${status.ahead > 1 ? 's' : ''} to ${status.upstream ?? 'upstream'}`}>
                             <i className="codicon codicon-arrow-up" aria-hidden="true" /> Push
                         </button>
                     )}
@@ -124,7 +125,7 @@ export function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResol
                             <i className="codicon codicon-shield" aria-hidden="true" /> Force Push (lease)
                         </button>
                     )}
-                    <button type="button" className="repo-status-banner__btn repo-status-banner__btn--icon" onClick={() => onAction('fetch')} title="Fetch remote refs">
+                    <button type="button" className="repo-status-banner__btn repo-status-banner__btn--icon" onClick={() => onAction('fetch')} title="Fetch remote refs" aria-label="Fetch remote refs">
                         <i className="codicon codicon-sync" aria-hidden="true" />
                     </button>
                 </div>

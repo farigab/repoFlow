@@ -1,9 +1,18 @@
 import type { ReactNode } from 'react';
 
-export const GRAPH_ROW_HEIGHT = 46;
-export const GRAPH_LANE_GAP = 16;
+export const GRAPH_ROW_HEIGHT = 52;
+export const GRAPH_LANE_GAP = 20;
+export const GRAPH_INSET = 24;
 
-const PALETTE = ['#22c55e', '#38bdf8', '#f59e0b', '#fb7185', '#a78bfa', '#14b8a6', '#f97316', '#84cc16'];
+export function laneX(lane: number): number {
+    return GRAPH_INSET + lane * GRAPH_LANE_GAP;
+}
+
+export function shortRef(name: string): string {
+    return name.replace(/^refs\/(heads|remotes|tags)\//, '');
+}
+
+const PALETTE = ['#7ea9e8', '#65c9a6', '#dba06a', '#b89aed', '#e08c9d', '#6bc6d9', '#c3bd74', '#e399cd'];
 
 const shortDateFormatter = new Intl.DateTimeFormat(undefined, {
     day: '2-digit',
@@ -17,7 +26,7 @@ export function formatDate(input: string): string {
 }
 
 export function getLaneColor(lane: number): string {
-    return PALETTE[lane % PALETTE.length];
+    return `color-mix(in srgb, ${PALETTE[lane % PALETTE.length]} 86%, var(--text))`;
 }
 
 export function buildSearchPattern(query: string, caseSensitive: boolean, wholeWord: boolean, useRegex: boolean): RegExp | null {

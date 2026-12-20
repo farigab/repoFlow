@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 interface GraphToolbarProps {
+    onSearch: () => void;
     onOpenSettings: () => void;
     onOpenPR: () => void;
     onOpenDeleteBranches: () => void;
@@ -12,6 +13,7 @@ interface GraphToolbarProps {
 }
 
 export function GraphToolbar({
+    onSearch,
     onOpenSettings,
     onOpenPR,
     onOpenDeleteBranches,
@@ -43,6 +45,9 @@ export function GraphToolbar({
 
     return (
         <div className="panel__header-actions" ref={moreActionsRef}>
+            <button type="button" className="panel__settings-btn" onClick={onSearch} title="Find in history" aria-label="Find in history">
+                <i className="codicon codicon-search" aria-hidden="true" />
+            </button>
             <button
                 type="button"
                 className="panel__settings-btn"

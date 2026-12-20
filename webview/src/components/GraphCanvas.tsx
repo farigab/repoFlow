@@ -6,7 +6,7 @@ import { FindBar } from './graph/FindBar';
 import { GraphRows } from './graph/GraphRows';
 import { GraphSvg } from './graph/GraphSvg';
 import { GraphToolbar } from './graph/GraphToolbar';
-import { buildSearchPattern, formatDate, GRAPH_LANE_GAP, GRAPH_ROW_HEIGHT } from './graph/graphUtils';
+import { buildSearchPattern, formatDate, GRAPH_INSET, GRAPH_ROW_HEIGHT, laneX, shortRef } from './graph/graphUtils';
 import { RepoStatusBanner, type RepoBannerAction } from './graph/RepoStatusBanner';
 
 interface GraphCanvasProps {
@@ -52,7 +52,7 @@ export function GraphCanvas({
     onOpenConflictFile,
     onResolveConflict
 }: GraphCanvasProps) {
-    const graphWidth = Math.max(110, 52 + (snapshot.maxLane + 1) * GRAPH_LANE_GAP);
+    const graphWidth = laneX(snapshot.maxLane) + GRAPH_INSET;
     const totalChanges = snapshot.localChanges.staged.length + snapshot.localChanges.unstaged.length + snapshot.localChanges.conflicted.length;
     const hasUncommitted = totalChanges > 0;
     const totalHeight = snapshot.rows.length * GRAPH_ROW_HEIGHT + (hasUncommitted ? GRAPH_ROW_HEIGHT : 0);
@@ -75,6 +75,7 @@ export function GraphCanvas({
     }, [snapshot]);
 
     const handleScroll = useCallback(() => {
+        setHoverTooltip(null);
         if (!viewportRef.current || !snapshot.hasMore || loadingRef.current) {
             return;
         }
@@ -109,7 +110,7 @@ export function GraphCanvas({
                 row.commit.hash,
                 row.commit.authorName,
                 formatDate(row.commit.authoredAt),
-                ...row.commit.refs.map((ref) => ref.name)
+                ...row.commit.refs.map((ref) => shortRef(ref.name))
             ];
             return fields.some((field) => {
                 searchPattern.lastIndex = 0;
@@ -124,20 +125,25 @@ export function GraphCanvas({
         return map;
     }, [matchedRows]);
 
+    const openSearch = useCallback(() => {
+        setSearchOpen(true);
+        window.requestAnimationFrame(() => {
+            searchInputRef.current?.focus();
+            searchInputRef.current?.select();
+        });
+    }, []);
+
     useEffect(() => {
         const onKey = (event: globalThis.KeyboardEvent) => {
             if ((event.ctrlKey || event.metaKey) && event.key === 'f') {
+                if (document.querySelector('[aria-modal="true"]')) return;
                 event.preventDefault();
-                setSearchOpen(true);
-                window.setTimeout(() => {
-                    searchInputRef.current?.focus();
-                    searchInputRef.current?.select();
-                }, 0);
+                openSearch();
             }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, []);
+    }, [openSearch]);
 
     useEffect(() => {
         setCurrentMatchIndex(0);
@@ -148,7 +154,7 @@ export function GraphCanvas({
         const match = matchedRows[currentMatchIndex % matchedRows.length];
         if (!match) return;
         const el = viewportRef.current.querySelector(`[data-hash="${match.commit.hash}"]`);
-        el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        el?.scrollIntoView({ block: 'nearest' });
     }, [currentMatchIndex, matchedRows]);
 
     const handleNodeMouseEnter = useCallback((event: MouseEvent<SVGGElement>, commit: CommitSummary) => {
@@ -178,11 +184,12 @@ export function GraphCanvas({
     return (
         <section className="graph panel">
             <header className="panel__header">
-                <div>
-                    <span className="panel__eyebrow">Commit Graph</span>
+                <div className="graph__heading">
                     <h2>History</h2>
+                    <span>{snapshot.rows.length}{snapshot.hasMore ? '+' : ''} commit{snapshot.rows.length === 1 ? '' : 's'}</span>
                 </div>
                 <GraphToolbar
+                    onSearch={openSearch}
                     onOpenPR={onOpenPR}
                     onOpenWorktreeModal={onOpenWorktreeModal}
                     onOpenStashModal={onOpenStashModal}
@@ -217,32 +224,40 @@ export function GraphCanvas({
                 )}
 
                 <div className="graph__viewport" ref={viewportRef}>
-                    <div className="graph__canvas" style={{ '--graph-width': `${graphWidth}px` } as CSSProperties}>
-                        <GraphSvg
-                            snapshot={snapshot}
-                            graphWidth={graphWidth}
-                            totalHeight={totalHeight}
-                            hasUncommitted={hasUncommitted}
-                            selectedCommitHash={selectedCommitHash}
-                            selectedUncommitted={selectedUncommitted}
-                            onSelectCommit={onSelectCommit}
-                            onSelectUncommitted={onSelectUncommitted}
-                            onNodeMouseEnter={handleNodeMouseEnter}
-                            onNodeMouseLeave={handleNodeMouseLeave}
-                        />
-                        <GraphRows
-                            snapshot={snapshot}
-                            totalChanges={totalChanges}
-                            hasUncommitted={hasUncommitted}
-                            selectedCommitHash={selectedCommitHash}
-                            selectedUncommitted={selectedUncommitted}
-                            searchPattern={searchPattern}
-                            matchIndexByHash={matchIndexByHash}
-                            currentMatchIndex={currentMatchIndex}
-                            onSelectCommit={onSelectCommit}
-                            onSelectUncommitted={onSelectUncommitted}
-                            onOpenContextMenu={onOpenContextMenu}
-                        />
+                    <div className="graph__history" style={{
+                        '--graph-width': `${graphWidth}px`,
+                        '--row-height': `${GRAPH_ROW_HEIGHT}px`
+                    } as CSSProperties}>
+                        <div className="graph__columns" aria-hidden="true">
+                            <span>Commit</span><span>Author</span><span>Date</span><span>Hash</span>
+                        </div>
+                        <div className="graph__canvas">
+                            <GraphSvg
+                                snapshot={snapshot}
+                                graphWidth={graphWidth}
+                                totalHeight={totalHeight}
+                                hasUncommitted={hasUncommitted}
+                                selectedCommitHash={selectedCommitHash}
+                                selectedUncommitted={selectedUncommitted}
+                                onSelectCommit={onSelectCommit}
+                                onSelectUncommitted={onSelectUncommitted}
+                                onNodeMouseEnter={handleNodeMouseEnter}
+                                onNodeMouseLeave={handleNodeMouseLeave}
+                            />
+                            <GraphRows
+                                snapshot={snapshot}
+                                totalChanges={totalChanges}
+                                hasUncommitted={hasUncommitted}
+                                selectedCommitHash={selectedCommitHash}
+                                selectedUncommitted={selectedUncommitted}
+                                searchPattern={searchPattern}
+                                matchIndexByHash={matchIndexByHash}
+                                currentMatchIndex={currentMatchIndex}
+                                onSelectCommit={onSelectCommit}
+                                onSelectUncommitted={onSelectUncommitted}
+                                onOpenContextMenu={onOpenContextMenu}
+                            />
+                        </div>
                     </div>
                 </div>
             </div>

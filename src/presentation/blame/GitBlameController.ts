@@ -10,16 +10,11 @@ import {
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
-function getInitials(name: string): string {
-  const words = name.trim().split(/\s+/);
-  if (words.length === 0 || !words[0]) {
-    return '?';
-  }
-
-  const first = words[0][0] ?? '';
-  const second = words.length > 1 ? (words.at(-1)![0] ?? '') : '';
-  return (first + second).toUpperCase();
-}
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short'
+});
+const countFormatter = new Intl.NumberFormat();
 
 function pluralize(n: number, unit: string): string {
   return `${n} ${unit}${n === 1 ? '' : 's'} ago`;
@@ -39,30 +34,12 @@ function formatRelativeDate(iso: string): string {
   if (hours < 24) { return pluralize(hours, 'hour'); }
   if (days < 7) { return pluralize(days, 'day'); }
   if (weeks < 5) { return pluralize(weeks, 'week'); }
-  if (months < 12) { return pluralize(months, 'month'); }
+  if (years < 1) { return pluralize(Math.min(months, 11), 'month'); }
   return pluralize(years, 'year');
-}
-
-function formatAbsoluteDate(iso: string): string {
-  const d = new Date(iso);
-  const month = d.toLocaleString('en-US', { month: 'long' });
-  const day = d.getDate();
-  const year = d.getFullYear();
-  let hours = d.getHours();
-  const minutes = d.getMinutes().toString().padStart(2, '0');
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  hours = hours % 12 || 12;
-  return `${month} ${day}, ${year} at ${hours}:${minutes} ${ampm}`;
 }
 
 function truncate(text: string, maxLen: number): string {
   return text.length > maxLen ? text.slice(0, maxLen) + '\u2026' : text;
-}
-
-function escapeMarkdown(text: string): string {
-  return text
-    .replace(/\r?\n/g, ' ')
-    .replace(/[\\`*_{}\[\]()#+\-.!|>]/g, '\\$&');
 }
 
 function buildGitHubCommitUrl(remotes: RepoGitConfig['remotes'], commitHash: string): string | undefined {
@@ -88,7 +65,7 @@ const UNCOMMITTED_HASH_PREFIX = '0000000';
 const BLAME_DECORATION = vscode.window.createTextEditorDecorationType({
   after: {
     margin: '0 0 0 3ch',
-    color: new vscode.ThemeColor('editorLineNumber.foreground'),
+    color: new vscode.ThemeColor('editorCodeLens.foreground'),
     fontStyle: 'normal',
     fontWeight: 'normal',
   },
@@ -128,7 +105,8 @@ export class GitBlameController implements vscode.Disposable {
    */
   private readonly activeDecoration = new Map<
     string,
-    { line: number; entry: BlameEntry; config: RepoGitConfig; repoRoot: string; filePath: string; blamedFilePath: string }
+    | { line: number; entry: null }
+    | { line: number; entry: BlameEntry; config: RepoGitConfig; repoRoot: string; filePath: string; blamedFilePath: string }
   >();
 
   private currentEditor: vscode.TextEditor | undefined;
@@ -159,6 +137,7 @@ export class GitBlameController implements vscode.Disposable {
       vscode.workspace.onDidSaveTextDocument((doc) => {
         this.blameCache.delete(doc.uri.fsPath);
         if (this.currentEditor?.document === doc) {
+          this.currentLine = -1;
           void this.updateBlame(this.currentEditor);
         }
       }),
@@ -307,12 +286,14 @@ export class GitBlameController implements vscode.Disposable {
     repoRoot: string,
     filePath: string,
   ): void {
-    const initials = getInitials(entry.authorName);
-    const isUncommitted = entry.commitHash.startsWith(UNCOMMITTED_HASH_PREFIX);
+    if (entry.commitHash.startsWith(UNCOMMITTED_HASH_PREFIX)) {
+      this.applyUncommittedDecoration(editor, line);
+      return;
+    }
 
-    const contentText = isUncommitted
-      ? '\u270E  Uncommitted Changes'
-      : `${truncate(entry.commitMessage, 50)}  \u2022  ${initials}  \u2022  ${formatRelativeDate(entry.committedAt)}`;
+    const author = truncate(entry.authorName.trim() || 'Unknown author', 24);
+    const summary = truncate(entry.commitMessage.trim(), 44);
+    const contentText = `${author} · ${formatRelativeDate(entry.committedAt)}${summary ? `  —  ${summary}` : ''}`;
 
     const lineLength = editor.document.lineAt(line).text.length;
     const range = new vscode.Range(line, lineLength, line, lineLength);
@@ -335,10 +316,14 @@ export class GitBlameController implements vscode.Disposable {
   }
 
   private applyUncommittedDecoration(editor: vscode.TextEditor, line: number): void {
+    this.activeDecoration.set(editor.document.uri.fsPath, { line, entry: null });
     const lineLength = editor.document.lineAt(line).text.length;
     const range = new vscode.Range(line, lineLength, line, lineLength);
     editor.setDecorations(BLAME_DECORATION, [
-      { range, renderOptions: { after: { contentText: '\u270E  Uncommitted Changes' } } },
+      {
+        range,
+        renderOptions: { after: { contentText: 'Uncommitted changes' } }
+      },
     ]);
   }
 
@@ -358,42 +343,31 @@ export class GitBlameController implements vscode.Disposable {
       return undefined;
     }
 
+    const range = document.lineAt(position.line).range;
+    if (active.entry === null) {
+      return new vscode.Hover(new vscode.MarkdownString('$(edit) **Uncommitted changes**', true), range);
+    }
+
     const { entry, config, repoRoot, filePath, blamedFilePath } = active;
     const stats = this.statsCache.get(entry.commitHash);
-    const isUncommitted = entry.commitHash.startsWith(UNCOMMITTED_HASH_PREFIX);
+    const md = new vscode.MarkdownString('', true);
 
-    const statsLine = this.buildStatsLine(entry, stats);
-    const linksLine = isUncommitted ? '' : this.buildLinksLine(entry, config, repoRoot, filePath, blamedFilePath);
-    const headerLine = isUncommitted
-      ? '$(edit) **Uncommitted Changes**'
-      : `\`${entry.commitHash.slice(0, 7)}\` **${escapeMarkdown(entry.commitMessage)}**`;
+    // appendText escapes Git metadata but also turns spaces into non-breaking spaces.
+    // Restore normal wrapping for long subjects in narrow editor hovers.
+    md.appendMarkdown('**').appendText(entry.commitMessage.trim() || 'Untitled commit').appendMarkdown('**\n\n');
+    md.value = md.value.replaceAll('&nbsp;', ' ');
+    md.appendMarkdown('$(account) ').appendText(entry.authorName || 'Unknown author');
+    if (entry.authorEmail) md.appendMarkdown('  ·  ').appendText(entry.authorEmail);
+    md.appendMarkdown('  \n$(git-commit) `' + entry.commitHash.slice(0, 8) + '`  ·  ');
+    md.appendText(dateFormatter.format(new Date(entry.committedAt)));
 
-    const lineLength = document.lineAt(position.line).text.length;
-    const range = new vscode.Range(position.line, 0, position.line, lineLength);
-
-    // If the line is uncommitted, show only a simple hover message.
-    // Author-time for uncommitted lines is meaningless (git echoes the file's
-    // mtime at blame time), so we skip the date / stats / links sections.
-    if (isUncommitted) {
-      const md = new vscode.MarkdownString(headerLine, /* supportThemeIcons */ true);
-      return new vscode.Hover(md, range);
+    if (stats) {
+      const files = `${countFormatter.format(stats.filesChanged)} file${stats.filesChanged === 1 ? '' : 's'} changed`;
+      md.appendMarkdown(`\n\n$(files) ${files}  ·  \`+${countFormatter.format(stats.insertions)}\`  \`−${countFormatter.format(stats.deletions)}\``);
     }
 
-    const dateLine = `$(calendar) *${escapeMarkdown(formatAbsoluteDate(entry.committedAt))}*`;
-
-    const lines: string[] = [
-      headerLine,
-      '',
-      `$(account) **${escapeMarkdown(entry.authorName)}**`,
-    ];
-
-    if (entry.authorEmail) {
-      lines.push('', `$(mail) *${escapeMarkdown(entry.authorEmail)}*`);
-    }
-
-    lines.push('', dateLine, '', statsLine, '', linksLine);
-
-    const md = new vscode.MarkdownString(lines.join('\n'), /* supportThemeIcons */ true);
+    md.appendMarkdown('\n\n---\n\n');
+    md.appendMarkdown(this.buildLinksLine(entry, config, repoRoot, filePath, blamedFilePath));
     md.isTrusted = { enabledCommands: ['repoFlow.revealCommit', 'repoFlow.openBlameCommitDiff'] };
     return new vscode.Hover(md, range);
   }
@@ -406,30 +380,19 @@ export class GitBlameController implements vscode.Disposable {
     blamedFilePath: string
   ): string {
     const ghUrl = buildGitHubCommitUrl(config.remotes, entry.commitHash);
-    const ghPart = ghUrl ? `[$(link-external) Open on GitHub](${ghUrl})` : '';
+    const ghPart = ghUrl ? `[$(link-external) GitHub](${ghUrl})` : '';
 
     const revealArgs = encodeURIComponent(JSON.stringify([entry.commitHash]));
-    const revealPart = `[$(git-commit) Show in RepoFlow](command:repoFlow.revealCommit?${revealArgs})`;
+    const revealPart = `[$(git-branch) RepoFlow](command:repoFlow.revealCommit?${revealArgs})`;
     const diffArgs = encodeURIComponent(JSON.stringify([{
       repoRoot,
       filePath,
       commitHash: entry.commitHash,
       blamedFilePath
     } satisfies BlameDiffCommandArgs]));
-    const diffPart = `[$(diff) Open Commit Diff](command:repoFlow.openBlameCommitDiff?${diffArgs})`;
+    const diffPart = `[$(diff) View diff](command:repoFlow.openBlameCommitDiff?${diffArgs})`;
 
-    return [revealPart, diffPart, ghPart].filter(Boolean).join(' \u00a0\u2502\u00a0 ');
-  }
-
-  private buildStatsLine(entry: BlameEntry, stats: CommitStats | undefined): string {
-    const isUncommitted = entry.commitHash.startsWith(UNCOMMITTED_HASH_PREFIX);
-    if (isUncommitted) return '$(circle-slash) Not Committed Yet';
-    if (!stats) return '$(loading~spin) Loading stats\u2026';
-
-    const ins = `+${stats.insertions} insertion${stats.insertions === 1 ? '' : 's'}`;
-    const del = `-${stats.deletions} deletion${stats.deletions === 1 ? '' : 's'}`;
-    const files = `${stats.filesChanged} file${stats.filesChanged === 1 ? '' : 's'} changed`;
-    return [ins, del, files].join('  ');
+    return [revealPart, diffPart, ghPart].filter(Boolean).join('  ·  ');
   }
 
   // ── cached accessors ─────────────────────────────────────────────────────

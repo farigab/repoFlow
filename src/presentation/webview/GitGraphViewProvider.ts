@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+import { readFile } from 'node:fs/promises';
 import * as vscode from 'vscode';
 import { CommitAnalysisService } from '../../application/analysis/CommitAnalysisService';
 import type { GitFetchCoordinator } from '../../application/fetch/GitFetchCoordinator';
@@ -31,6 +32,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
   private selectedCommitHash?: string;
   private pendingRevealHash?: string;
   private refreshGeneration = 0;
+  private fileThemeIcons?: Record<string, string>;
 
   public constructor(
     private readonly extensionUri: vscode.Uri,
@@ -101,6 +103,9 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       undefined,
       this.viewDisposables
     );
+    this.viewDisposables.push(vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration('workbench.iconTheme')) void this.updateFileThemeIcons();
+    }));
 
     webviewView.onDidDispose(() => {
       this.currentView = undefined;
@@ -181,6 +186,9 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       undefined,
       this.panelDisposables
     );
+    this.panelDisposables.push(vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration('workbench.iconTheme')) void this.updateFileThemeIcons();
+    }));
 
     panel.onDidDispose(() => {
       this.currentPanel = undefined;
@@ -280,6 +288,9 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
 
   private async handleMessage(message: WebviewToExtensionMessage): Promise<void> {
     try {
+      if (message.type === 'ready') {
+        await this.updateFileThemeIcons();
+      }
       const handler = this.messageHandlers[message.type];
       if (handler) {
         const payload = (message as WebviewToExtensionMessage & { payload?: unknown }).payload;
@@ -289,6 +300,53 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       const errorMessage = error instanceof Error ? error.message : String(error);
       this.output.appendLine(`[webview-message] ${message.type}: ${errorMessage}`);
       await this.host.postNotification('error', errorMessage);
+    }
+  }
+
+  private async updateFileThemeIcons(): Promise<void> {
+    this.fileThemeIcons = await this.loadActiveFileThemeIcons();
+    await this.postMessage({ type: 'fileIconTheme', payload: { icons: this.fileThemeIcons } });
+  }
+
+  private async loadActiveFileThemeIcons(): Promise<Record<string, string>> {
+    const themeId = vscode.workspace.getConfiguration('workbench').get<string>('iconTheme');
+    if (!themeId || themeId === 'vs-minimal' || themeId === 'vs-seti') return {};
+    const themeExtension = vscode.extensions.all.find((extension) => {
+      const themes = extension.packageJSON?.contributes?.iconThemes as Array<{ id?: string; path?: string }> | undefined;
+      return themes?.some((theme) => theme.id === themeId);
+    });
+    const theme = (themeExtension?.packageJSON?.contributes?.iconThemes as Array<{ id?: string; path?: string }> | undefined)
+      ?.find((item) => item.id === themeId);
+    if (!themeExtension || !theme?.path) return {};
+
+    try {
+      const themePath = path.resolve(themeExtension.extensionPath, theme.path);
+      const definition = JSON.parse(await readFile(themePath, 'utf8')) as {
+        iconDefinitions?: Record<string, { iconPath?: string }>;
+        fileExtensions?: Record<string, string>;
+        fileNames?: Record<string, string>;
+      };
+      const iconData = new Map<string, string>();
+      for (const [id, icon] of Object.entries(definition.iconDefinitions ?? {})) {
+        if (!icon.iconPath) continue;
+        const iconPath = path.resolve(path.dirname(themePath), icon.iconPath);
+        const bytes = await readFile(iconPath);
+        const mime = path.extname(iconPath).toLowerCase() === '.svg' ? 'image/svg+xml' : 'image/png';
+        iconData.set(id, `data:${mime};base64,${bytes.toString('base64')}`);
+      }
+      const mapped: Record<string, string> = {};
+      for (const [extension, iconId] of Object.entries(definition.fileExtensions ?? {})) {
+        const data = iconData.get(iconId);
+        if (data) mapped[`ext:${extension.toLowerCase()}`] = data;
+      }
+      for (const [name, iconId] of Object.entries(definition.fileNames ?? {})) {
+        const data = iconData.get(iconId);
+        if (data) mapped[`name:${name.toLowerCase()}`] = data;
+      }
+      return mapped;
+    } catch (error) {
+      this.output.appendLine(`[file-icon-theme] Could not load '${themeId}': ${String(error)}`);
+      return {};
     }
   }
 

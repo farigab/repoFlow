@@ -44,6 +44,7 @@ function areFiltersEqual(left: GraphFilters, right: GraphFilters): boolean {
 }
 
 export function App() {
+    const [fileThemeIcons, setFileThemeIcons] = useState<Record<string, string>>({});
     const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
     const [filters, setFilters] = useState<GraphFilters>(DEFAULT_FILTERS);
     const [selectedCommitHash, setSelectedCommitHash] = useState<string>();
@@ -93,6 +94,9 @@ export function App() {
             const message = event.data;
 
             switch (message.type) {
+                case 'fileIconTheme':
+                    setFileThemeIcons(message.payload.icons);
+                    return;
                 case 'graphSnapshot':
                     activeRepoRootRef.current = message.payload.repoRoot;
                     setSnapshot(message.payload);
@@ -131,7 +135,7 @@ export function App() {
                     // Give React one tick to render the selected row, then scroll to it.
                     window.setTimeout(() => {
                         document.querySelector(`[data-hash="${commitHash}"]`)
-                            ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                            ?.scrollIntoView({ block: 'center' });
                     }, 50);
                     return;
                 }
@@ -489,9 +493,7 @@ export function App() {
                 ref={containerRef as React.RefObject<HTMLElement>}
                 style={{
                     '--layout-left': `${showSidebar ? leftPercent : 100}%`,
-                    '--layout-right': `${showSidebar ? 100 - leftPercent : 0}%`,
-                    '--layout-top': `${showSidebar ? topPercent : 100}%`,
-                    '--layout-bottom': `${showSidebar ? 100 - topPercent : 0}%`
+                    '--layout-top': `${showSidebar ? topPercent : 100}%`
                 } as React.CSSProperties}
             >
                 <GraphCanvas
@@ -528,6 +530,7 @@ export function App() {
                                 onCommit={handleCommit}
                             />
                             : <CommitDetails
+                                fileThemeIcons={fileThemeIcons}
                                 detail={selectedCommit}
                                 repoRoot={snapshot.repoRoot}
                                 analysisMode={analysisMode}

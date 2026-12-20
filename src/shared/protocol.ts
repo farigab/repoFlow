@@ -68,6 +68,7 @@ export type WebviewToExtensionMessage =
   | { type: 'undoTo'; payload: { repoRoot: string; ref: string } };
 
 export type ExtensionToWebviewMessage =
+  | { type: 'fileIconTheme'; payload: { icons: Record<string, string> } }
   | { type: 'graphSnapshot'; payload: GraphSnapshot }
   | { type: 'commitDetail'; payload: CommitDetail }
   | { type: 'commitAnalysis'; payload: CommitAnalysisResult }

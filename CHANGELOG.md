@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.8 - 2026-12-20
+
+- **Changed:** The commit graph now keeps lanes aligned, presents commit metadata in clearer columns, and adapts its layout to narrow panels.
+- **Changed:** Commit details use file-type icons and follow the active VS Code file icon theme for supported image-based icons.
+- **Changed:** Git Blame inline annotations and hovers present commit, author, date, and change statistics more clearly.
+
 ## 1.3.7 - 2026-12-20
 
 - **Changed:** Extension modals now share a consistent fixed-header, scrollable-body, and fixed-footer layout, with responsive layouts for narrow VS Code panels and improved keyboard focus handling.

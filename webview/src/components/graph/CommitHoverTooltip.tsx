@@ -1,3 +1,4 @@
+import { formatDate, shortRef } from './graphUtils';
 import type { CSSProperties } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import type { CommitSummary } from '../../../../src/core/models';
@@ -30,9 +31,9 @@ export function CommitHoverTooltip({ data, onEnter, onLeave }: Readonly<CommitHo
         if (top + rect.height + padding > window.innerHeight) top = data.y - rect.height - 24;
         if (top < padding) top = padding;
         setStyle({ visibility: 'visible', left, top });
-    }, [data.x, data.y]);
+    }, [data]);
 
-    const branches = data.commit.refs.filter((r) => r.type === 'localBranch' || r.type === 'remoteBranch');
+    const branches = data.commit.refs.filter((r) => r.type !== 'tag');
     const tags = data.commit.refs.filter((r) => r.type === 'tag');
 
     return (
@@ -43,28 +44,29 @@ export function CommitHoverTooltip({ data, onEnter, onLeave }: Readonly<CommitHo
             onMouseEnter={onEnter}
             onMouseLeave={onLeave}
         >
-            <div className="commit-hover-tooltip__title">Commit {data.commit.shortHash}</div>
-            {data.commit.isHead && (
-                <div className="commit-hover-tooltip__head-row">
-                    This commit is included in <span className="ref-pill ref-pill--head">HEAD</span>
-                </div>
-            )}
+            <div className="commit-hover-tooltip__title">{data.commit.subject}</div>
+            <div className="commit-hover-tooltip__meta">
+                <code>{data.commit.shortHash}</code>
+                {data.commit.isHead && <span className="ref-pill ref-pill--head">HEAD</span>}
+                {data.commit.isDirtyHead && <span>Uncommitted changes</span>}
+            </div>
+            <span>{data.commit.authorName} · {formatDate(data.commit.authoredAt)}</span>
             {branches.length > 0 && (
                 <div className="commit-hover-tooltip__section">
-                    <span className="commit-hover-tooltip__label">Branches:</span>
+                    <span className="commit-hover-tooltip__label">Branches</span>
                     <div className="commit-hover-tooltip__pills">
                         {branches.map((ref) => (
-                            <span key={ref.name} className={`ref-pill ref-pill--${ref.type}`}>{ref.name}</span>
+                            <span key={ref.name} className={`ref-pill ref-pill--${ref.type}`}>{shortRef(ref.name)}</span>
                         ))}
                     </div>
                 </div>
             )}
             {tags.length > 0 && (
                 <div className="commit-hover-tooltip__section">
-                    <span className="commit-hover-tooltip__label">Tags:</span>
+                    <span className="commit-hover-tooltip__label">Tags</span>
                     <div className="commit-hover-tooltip__pills">
                         {tags.map((ref) => (
-                            <span key={ref.name} className="ref-pill ref-pill--tag">{ref.name}</span>
+                            <span key={ref.name} className="ref-pill ref-pill--tag">{shortRef(ref.name)}</span>
                         ))}
                     </div>
                 </div>
