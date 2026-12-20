@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1 - 2026-12-20
+
+- **Changed:** Refreshed the extension icon and hero artwork with a paper-and-watercolor treatment in sage, muted blue, lavender, and terracotta.
+
 ## 1.4.0 - 2026-12-20
 
 - **Changed:** The commit graph now keeps lanes aligned, presents commit metadata in clearer columns, and adapts its layout to narrow panels.
