@@ -309,15 +309,14 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async getLocalChanges(repoRoot: string): Promise<WorkingTreeStatus> {
-    const [raw, rawGitDir, backupRaw] = await Promise.all([
+    const [raw, rawGitDir, rebaseBackups] = await Promise.all([
       this.runGit(repoRoot, ['status', '--porcelain=2', '--branch', '--find-renames']),
       this.runGit(repoRoot, ['rev-parse', '--git-dir']),
-      this.runGit(repoRoot, ['for-each-ref', '--count=1', '--sort=-refname', '--format=%(refname)%1f%(subject)', 'refs/repoflow/rebase-backups']).catch(() => '')
+      this.listRebaseBackups(repoRoot)
     ]);
 
     const status = parseWorkingTreeStatus(raw);
-    const [backupRef, backupSubject] = backupRaw.trim().split('\x1f');
-    if (backupRef?.startsWith('refs/repoflow/rebase-backups/')) status.rebaseBackup = { ref: backupRef, subject: backupSubject ?? 'Pre-rebase history' };
+    status.rebaseBackups = rebaseBackups;
 
     const gitDir = rawGitDir.trim();
     const resolvedGitDir = path.isAbsolute(gitDir) ? gitDir : path.join(repoRoot, gitDir);
@@ -594,7 +593,7 @@ export class GitCliRepository implements GitRepository {
     repoRoot: string,
     onto: string,
     plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>,
-    onProgress?: (progress: { completed: number; total: number; commitHash: string }) => void,
+    onProgress?: (progress: { completed: number; total: number; commitHash: string; subject: string }) => void,
     options?: { createBackup?: boolean }
   ): Promise<string> {
     const baseRef = onto.trim();
@@ -626,7 +625,10 @@ export class GitCliRepository implements GitRepository {
       if (!value || value === lastProgress) return;
       lastProgress = value;
       const match = /^(\d+)\/(\d+)\s+([0-9a-f]+)/i.exec(value.trim());
-      if (match) onProgress({ completed: Number(match[1]), total: Number(match[2]), commitHash: match[3] });
+      if (match) {
+        const subject = await this.runGit(repoRoot, ['show', '-s', '--format=%s', match[3]], { logErrors: false }).catch(() => '');
+        onProgress({ completed: Number(match[1]), total: Number(match[2]), commitHash: match[3], subject: subject.trim() });
+      }
     };
     const progressTimer = progressPath ? setInterval(() => { void pollProgress(); }, 150) : undefined;
     try {
@@ -650,9 +652,22 @@ export class GitCliRepository implements GitRepository {
     if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
     await this.runGit(repoRoot, ['show-ref', '--verify', '--quiet', backupRef]);
     if ((await this.getLocalChanges(repoRoot)).specialState === 'rebasing') await this.runGit(repoRoot, ['rebase', '--abort']);
-    await this.runGit(repoRoot, ['reset', '--hard', backupRef]);
-    await this.runGit(repoRoot, ['update-ref', '-d', backupRef]);
+    const currentHead = (await this.runGit(repoRoot, ['rev-parse', 'HEAD'])).trim();
+    const selectedHead = (await this.runGit(repoRoot, ['rev-parse', backupRef])).trim();
+    if (currentHead !== selectedHead) {
+      const snapshotRef = `refs/repoflow/rebase-backups/${Date.now()}-${currentHead.slice(0, 8)}`;
+      await this.runGit(repoRoot, ['update-ref', snapshotRef, currentHead]);
+      await this.runGit(repoRoot, ['reset', '--hard', backupRef]);
+    }
     this.clearGraphCaches();
+  }
+
+  public async listRebaseBackups(repoRoot: string): Promise<import('../../core/models').RebaseBackup[]> {
+    const raw = await this.runGit(repoRoot, ['for-each-ref', '--count=10', '--sort=-refname', '--format=%(refname)%1f%(subject)%1f%(committerdate:iso-strict)', 'refs/repoflow/rebase-backups']).catch(() => '');
+    return raw.split('\n').filter(Boolean).flatMap((line) => {
+      const [ref, subject, createdAt] = line.split('\x1f');
+      return ref?.startsWith('refs/repoflow/rebase-backups/') ? [{ ref, subject: subject || 'Saved history', createdAt: createdAt ?? '' }] : [];
+    });
   }
 
   public async preflightRebasePlan(

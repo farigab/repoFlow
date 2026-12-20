@@ -367,15 +367,22 @@ export class RepoMessageHandlers {
 
   private async handleRestoreRebaseBackup(payload: PayloadFor<'restoreRebaseBackup'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
-    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-[0-9a-f]{8}$/i.test(payload.backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
+    const backups = await this.options.repository.listRebaseBackups(repoRoot);
+    const backup = payload.backupRef ? backups.find((entry) => entry.ref === payload.backupRef) : await vscode.window.showQuickPick(
+      backups.map((entry) => ({ label: entry.subject, description: entry.createdAt, detail: entry.ref, ref: entry.ref })),
+      { title: 'Restore saved Git history', placeHolder: 'Choose a saved history snapshot' }
+    );
+    const backupRef = typeof backup === 'string' ? backup : backup?.ref;
+    if (!backupRef) return;
+    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
     const confirmed = await vscode.window.showWarningMessage(
-      `Restore the history saved before the rebase (${payload.backupRef.split('/').at(-1)}). This resets the current branch and discards uncommitted changes.`,
+      `Restore the saved history (${backupRef.split('/').at(-1)}). The current history will also be saved so you can switch back. Uncommitted changes will be discarded.`,
       { modal: true },
       'Restore History'
     );
     if (confirmed !== 'Restore History') return;
     await this.options.host.executeRepositoryAction('Restoring pre-rebase history...', async () => {
-      await this.options.repository.restoreRebaseBackup(repoRoot, payload.backupRef);
+      await this.options.repository.restoreRebaseBackup(repoRoot, backupRef);
     }, 'Previous commit history restored.');
   }
 

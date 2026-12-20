@@ -6,6 +6,8 @@ export interface WorkingTreeFile {
   conflicted: boolean;
 }
 
+export interface RebaseBackup { ref: string; subject: string; createdAt: string; }
+
 export type RepoSpecialState =
   | 'merging'
   | 'rebasing'
@@ -27,6 +29,6 @@ export interface WorkingTreeStatus {
   specialState?: RepoSpecialState;
   /** ISO timestamp from FETCH_HEAD mtime — when the last `git fetch` ran. */
   lastFetchAt?: string;
-  /** Latest RepoFlow safety reference created before an interactive rebase. */
-  rebaseBackup?: { ref: string; subject: string };
+  /** Local snapshots saved before rebasing or restoring history. */
+  rebaseBackups: RebaseBackup[];
 }

@@ -167,7 +167,7 @@ test('sequence editor reports commit replay progress', async () => {
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
-test('pre-rebase backup refs can restore the original branch history', async () => {
+test('history restoration keeps both sides so the user can switch back', async () => {
   const { root } = await makeRepo();
   try {
     await git(root, ['checkout', '-b', 'feature']);
@@ -176,9 +176,14 @@ test('pre-rebase backup refs can restore the original branch history', async () 
     await git(root, ['update-ref', backupRef, 'HEAD']);
     const backupStatus = await git(root, ['for-each-ref', '--count=1', '--sort=-refname', '--format=%(refname)%1f%(subject)', 'refs/repoflow/rebase-backups']);
     assert.deepEqual(backupStatus.split('\x1f'), [backupRef, 'original history']);
-    await commitFile(root, 'two.txt', 'two\n', 'rewritten history');
+    const rewritten = await commitFile(root, 'two.txt', 'two\n', 'rewritten history');
+    const rewrittenRef = `refs/repoflow/rebase-backups/${Date.now()}-${rewritten.slice(0, 8)}`;
+    await git(root, ['update-ref', rewrittenRef, 'HEAD']);
     await git(root, ['reset', '--hard', backupRef]);
     assert.equal(await git(root, ['rev-parse', 'HEAD']), original);
     assert.equal(await git(root, ['show-ref', '--verify', '--quiet', backupRef]).then(() => true, () => false), true);
+    assert.equal(await git(root, ['show-ref', '--verify', '--quiet', rewrittenRef]).then(() => true, () => false), true);
+    await git(root, ['reset', '--hard', rewrittenRef]);
+    assert.equal(await git(root, ['rev-parse', 'HEAD']), rewritten);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });

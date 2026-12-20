@@ -19,7 +19,7 @@ interface RepoStatusBannerProps {
     status: WorkingTreeStatus;
     onAction: (action: RepoBannerAction) => void;
     onOpenConflictFile: (filePath: string) => void;
-    rebaseProgress: { completed: number; total: number; commitHash: string } | null;
+    rebaseProgress: { completed: number; total: number; commitHash: string; subject: string } | null;
 }
 
 export function RepoStatusBanner({ status, onAction, onOpenConflictFile, rebaseProgress }: RepoStatusBannerProps) {
@@ -88,9 +88,9 @@ export function RepoStatusBanner({ status, onAction, onOpenConflictFile, rebaseP
                             <i className="codicon codicon-terminal" aria-hidden="true" /> Amend commit
                         </button>
                     )}
-                    {status.rebaseBackup && (
-                        <button type="button" className="repo-status-banner__btn repo-status-banner__btn--danger" onClick={() => onAction('restore-rebase')} title={`Restore history saved before rebase: ${status.rebaseBackup.subject}`}>
-                            <i className="codicon codicon-history" aria-hidden="true" /> Restore pre-rebase history
+                    {status.rebaseBackups.length > 0 && (
+                        <button type="button" className="repo-status-banner__btn repo-status-banner__btn--danger" onClick={() => onAction('restore-rebase')} title={`Choose from ${status.rebaseBackups.length} saved history snapshot${status.rebaseBackups.length === 1 ? '' : 's'}`}>
+                            <i className="codicon codicon-history" aria-hidden="true" /> Restore saved history ({status.rebaseBackups.length})
                         </button>
                     )}
                     {canSkip && (
@@ -127,7 +127,7 @@ export function RepoStatusBanner({ status, onAction, onOpenConflictFile, rebaseP
                 <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-info" aria-hidden="true" /> Rebase paused. Amend the current commit if needed, then select Continue.</div>
             )}
             {rebaseProgress && (
-                <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" /> Applying commit {rebaseProgress.completed} of {rebaseProgress.total} · {rebaseProgress.commitHash.slice(0, 8)}</div>
+                <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" /> Applying {rebaseProgress.completed} of {rebaseProgress.total}: {rebaseProgress.subject || rebaseProgress.commitHash.slice(0, 8)}</div>
             )}
             {hasConflicts && (
                 <div className="repo-status-banner__conflicts">

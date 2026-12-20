@@ -26,7 +26,7 @@ interface GraphCanvasProps {
     onOpenUndoModal: () => void;
     onOpenRebasePlanner: () => void;
     onBannerAction: (action: RepoBannerAction) => void;
-    rebaseProgress: { completed: number; total: number; commitHash: string } | null;
+    rebaseProgress: { completed: number; total: number; commitHash: string; subject: string } | null;
     onOpenConflictFile: (filePath: string) => void;
 }
 
