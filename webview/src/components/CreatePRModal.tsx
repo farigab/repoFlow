@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { BranchSummary, GraphSnapshot } from '../../../src/core/models';
 import { vscode } from '../vscode';
+import { useAccessibleModal } from '../hooks/useAccessibleModal';
 
 interface CreatePRModalProps {
     snapshot: GraphSnapshot;
@@ -25,9 +26,11 @@ export function CreatePRModal({ snapshot, onClose }: CreatePRModalProps) {
         ?? ''
     );
     const [description, setDescription] = useState('');
+    const dialogRef = useRef<HTMLFormElement>(null);
+    useAccessibleModal(dialogRef, onClose);
 
     const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !title.trim() && !description.trim()) onClose();
     };
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -50,7 +53,7 @@ export function CreatePRModal({ snapshot, onClose }: CreatePRModalProps) {
 
     return (
         <div className="modal-backdrop" onClick={handleBackdropClick}>
-            <div className="modal" role="dialog" aria-modal="true" aria-label="Create Pull Request">
+            <form ref={dialogRef} className="modal modal--form pr-modal" role="dialog" aria-modal="true" aria-label="Create Pull Request" onSubmit={handleSubmit}>
                 <header className="modal__header modal__header--hero">
                     <div className="modal__title-group">
                         <span className="modal__eyebrow">Repository tools</span>
@@ -61,42 +64,25 @@ export function CreatePRModal({ snapshot, onClose }: CreatePRModalProps) {
                     </button>
                 </header>
 
-                <form className="modal__body" onSubmit={handleSubmit}>
-
+                <div className="modal__body">
                     <section className="settings-section">
                         <h3 className="settings-section__title">Branches</h3>
-
-                        <div className="settings-row">
-                            <label className="settings-row__label" htmlFor="pr-source">Source branch</label>
-                            <select
-                                id="pr-source"
-                                className="settings-input settings-input--wide"
-                                value={sourceBranch}
-                                onChange={(e) => setSourceBranch(e.target.value)}
-                            >
-                                {localBranches.map((b) => (
-                                    <option key={b.name} value={b.shortName}>
-                                        {b.current ? '● ' : ''}{b.shortName}
-                                    </option>
-                                ))}
-                            </select>
+                        <div className="pr-branch-pair">
+                            <div className="pr-branch-field">
+                                <label className="settings-row__label" htmlFor="pr-source">Source branch</label>
+                                <select id="pr-source" className="settings-input settings-input--wide" value={sourceBranch} onChange={(e) => setSourceBranch(e.target.value)}>
+                                    {localBranches.map((b) => <option key={b.name} value={b.shortName}>{b.current ? '● ' : ''}{b.shortName}</option>)}
+                                </select>
+                            </div>
+                            <i className="codicon codicon-arrow-right pr-branch-pair__arrow" aria-hidden="true" />
+                            <div className="pr-branch-field">
+                                <label className="settings-row__label" htmlFor="pr-target">Target branch</label>
+                                <select id="pr-target" className="settings-input settings-input--wide" value={targetBranch} onChange={(e) => setTargetBranch(e.target.value)}>
+                                    {localBranches.map((b) => <option key={b.name} value={b.shortName}>{b.shortName}</option>)}
+                                </select>
+                            </div>
                         </div>
-
-                        <div className="settings-row">
-                            <label className="settings-row__label" htmlFor="pr-target">Target branch</label>
-                            <select
-                                id="pr-target"
-                                className="settings-input settings-input--wide"
-                                value={targetBranch}
-                                onChange={(e) => setTargetBranch(e.target.value)}
-                            >
-                                {localBranches.map((b) => (
-                                    <option key={b.name} value={b.shortName}>
-                                        {b.shortName}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                        {localBranches.length === 0 ? <div className="modal-inline-warning" role="status"><i className="codicon codicon-info" aria-hidden="true" /><span>No local branches are available. Create a branch before opening a pull request.</span></div> : null}
 
                         {sourceBranch && targetBranch && sourceBranch === targetBranch && (
                             <p className="pr-validation-error">
@@ -125,27 +111,19 @@ export function CreatePRModal({ snapshot, onClose }: CreatePRModalProps) {
 
                         <div className="pr-description-row">
                             <label className="settings-row__label" htmlFor="pr-description">Description</label>
-                            <textarea
-                                id="pr-description"
-                                className="pr-description"
-                                value={description}
-                                onChange={(e) => setDescription(e.target.value)}
-                                placeholder="Optional description..."
-                                rows={4}
-                            />
+                            <textarea id="pr-description" className="pr-description" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional description..." rows={4} />
                         </div>
                     </section>
 
-                    <div className="pr-actions">
+                </div>
+                    <footer className="modal__footer pr-actions">
                         <button type="button" onClick={onClose}>Cancel</button>
-                        <button type="submit" className="pr-actions__submit" disabled={!canSubmit}>
+                        <button type="submit" data-modal-primary className="pr-actions__submit" disabled={!canSubmit}>
                             <i className="codicon codicon-git-pull-request-create" aria-hidden="true" />
                             Open Pull Request
                         </button>
-                    </div>
-
-                </form>
-            </div>
+                    </footer>
+            </form>
         </div>
     );
 }

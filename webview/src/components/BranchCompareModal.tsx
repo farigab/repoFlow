@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BranchCompareFile, BranchCompareResult, BranchSummary, DiffRequest, GraphSnapshot } from '../../../src/core/models';
 import { vscode } from '../vscode';
+import { useAccessibleModal } from '../hooks/useAccessibleModal';
 
 interface BranchCompareModalProps {
   snapshot: GraphSnapshot;
@@ -33,6 +34,8 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
   const [baseRef, setBaseRef] = useState(defaultBase);
   const [targetRef, setTargetRef] = useState(defaultTarget);
   const [pendingCompare, setPendingCompare] = useState<{ baseRef: string; targetRef: string } | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useAccessibleModal(dialogRef, onClose);
 
   const matchingResult = result?.baseRef === baseRef && result.targetRef === targetRef ? result : null;
   const isComparing = pendingCompare?.baseRef === baseRef && pendingCompare.targetRef === targetRef && matchingResult == null;
@@ -69,7 +72,7 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
 
   return (
     <div className="modal-backdrop" onClick={handleBackdropClick}>
-      <div className="modal modal--wide" role="dialog" aria-modal="true" aria-label="Compare Branches">
+      <div ref={dialogRef} className={`modal modal--compare${matchingResult ? ' modal--wide' : ''}`} role="dialog" aria-modal="true" aria-label="Compare Branches">
         <header className="modal__header modal__header--hero">
           <div className="modal__title-group">
             <span className="modal__eyebrow">Repository tools</span>
@@ -79,22 +82,26 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
             <i className="codicon codicon-close" aria-hidden="true" />
           </button>
         </header>
-        <div className="modal__body">
-          <section className="settings-section">
-            <h3 className="settings-section__title">Select Branches</h3>
-            <div className="settings-row">
-              <label className="settings-row__label" htmlFor="cmp-base">Base branch</label>
-              <select id="cmp-base" className="settings-input settings-input--wide" value={baseRef} onChange={(event) => setBaseRef(event.target.value)}>
-                {localBranches.map((branch) => <option key={`base-${branch.name}`} value={branch.shortName}>{formatBranch(branch)}</option>)}
-              </select>
+        <div className={`modal__body${matchingResult ? ' compare-body--result' : ' compare-body--compact'}`}>
+          <section className="settings-section compare-picker">
+            <h3 className="settings-section__title">Select branches</h3>
+            <div className="compare-branch-pair">
+              <div className="settings-row">
+                <label className="settings-row__label" htmlFor="cmp-base">Base branch</label>
+                <select id="cmp-base" className="settings-input settings-input--wide" value={baseRef} onChange={(event) => setBaseRef(event.target.value)}>
+                  {localBranches.map((branch) => <option key={`base-${branch.name}`} value={branch.shortName}>{formatBranch(branch)}</option>)}
+                </select>
+              </div>
+              <i className="codicon codicon-arrow-right compare-branch-pair__arrow" aria-hidden="true" />
+              <div className="settings-row">
+                <label className="settings-row__label" htmlFor="cmp-target">Target branch</label>
+                <select id="cmp-target" className="settings-input settings-input--wide" value={targetRef} onChange={(event) => setTargetRef(event.target.value)}>
+                  {localBranches.map((branch) => <option key={`target-${branch.name}`} value={branch.shortName}>{formatBranch(branch)}</option>)}
+                </select>
+              </div>
             </div>
-            <div className="settings-row">
-              <label className="settings-row__label" htmlFor="cmp-target">Target branch</label>
-              <select id="cmp-target" className="settings-input settings-input--wide" value={targetRef} onChange={(event) => setTargetRef(event.target.value)}>
-                {localBranches.map((branch) => <option key={`target-${branch.name}`} value={branch.shortName}>{formatBranch(branch)}</option>)}
-              </select>
-            </div>
-            <button type="button" disabled={!baseRef || !targetRef || baseRef === targetRef || isComparing} onClick={handleCompare}>
+            {localBranches.length < 2 ? <div className="modal-inline-warning" role="status"><i className="codicon codicon-info" aria-hidden="true" /><span>At least two local branches are needed to compare histories.</span></div> : null}
+            <button className="compare-picker__submit" type="button" data-modal-primary disabled={!baseRef || !targetRef || baseRef === targetRef || isComparing} onClick={handleCompare}>
               {isComparing ? 'Comparing...' : 'Compare'}
             </button>
           </section>

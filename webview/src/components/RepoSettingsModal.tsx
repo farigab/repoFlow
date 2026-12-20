@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { BranchSummary, GraphFilters, GraphSnapshot } from '../../../src/core/models';
 import { vscode } from '../vscode';
+import { useAccessibleModal } from '../hooks/useAccessibleModal';
 
 const COMMON_HOOKS = ['pre-commit', 'commit-msg', 'pre-push'] as const;
 const VALID_HOOK_NAME = /^[a-z0-9][a-z0-9-]*$/i;
@@ -39,6 +40,8 @@ export function RepoSettingsModal({ snapshot, filters, onChangeFilters, onClose 
     const [remoteUrls, setRemoteUrls] = useState<Record<string, string>>(
         Object.fromEntries(snapshot.repoConfig.remotes.map((r) => [r.name, r.url]))
     );
+    const dialogRef = useRef<HTMLDivElement>(null);
+    useAccessibleModal(dialogRef, onClose);
     const normalizedHooksPath = hooksPath.trim();
     const displayedHooksPath = normalizedHooksPath || '.git/hooks (default)';
     const existingHooks = snapshot.repoConfig.hookScripts;
@@ -48,7 +51,8 @@ export function RepoSettingsModal({ snapshot, filters, onChangeFilters, onClose 
     const customHookNameIsValid = VALID_HOOK_NAME.test(trimmedCustomHookName);
 
     const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
-        if (e.target === e.currentTarget) {
+        const hasUnsavedField = userName !== snapshot.repoConfig.userName || userEmail !== snapshot.repoConfig.userEmail || hooksPath !== snapshot.repoConfig.hooksPath || snapshot.repoConfig.remotes.some((remote) => (remoteUrls[remote.name] ?? remote.url) !== remote.url);
+        if (e.target === e.currentTarget && !hasUnsavedField) {
             onClose();
         }
     };
@@ -106,7 +110,7 @@ export function RepoSettingsModal({ snapshot, filters, onChangeFilters, onClose 
 
     return (
         <div className="modal-backdrop" onClick={handleBackdropClick}>
-            <div className="modal" role="dialog" aria-modal="true" aria-label="Repository Settings">
+            <div ref={dialogRef} className="modal settings-modal" role="dialog" aria-modal="true" aria-label="Repository Settings">
                 <header className="modal__header modal__header--hero">
                     <div className="modal__title-group">
                         <span className="modal__eyebrow">{repoName}</span>
@@ -120,17 +124,17 @@ export function RepoSettingsModal({ snapshot, filters, onChangeFilters, onClose 
                 <div className="modal__body">
 
                     {/* ── General ──────────────────────────────── */}
-                    <section className="settings-section">
+                    <section className="settings-section settings-section--general">
                         <h3 className="settings-section__title">General</h3>
-                        <div className="settings-row settings-row--readonly">
+                        <div className="settings-row settings-row--readonly settings-row--identity-name">
                             <span className="settings-row__label">Name</span>
                             <span className="settings-row__value">{repoName}</span>
                         </div>
-                        <div className="settings-row settings-row--readonly">
+                        <div className="settings-row settings-row--readonly settings-row--identity-path">
                             <span className="settings-row__label">Path</span>
-                            <span className="settings-row__value settings-row__value--muted">{snapshot.repoRoot}</span>
+                            <span className="settings-row__value settings-row__value--muted" title={snapshot.repoRoot}>{snapshot.repoRoot}</span>
                         </div>
-                        <div className="settings-row">
+                        <div className="settings-row settings-row--general-remote-toggle">
                             <label className="settings-toggle">
                                 <input
                                     type="checkbox"
@@ -140,7 +144,7 @@ export function RepoSettingsModal({ snapshot, filters, onChangeFilters, onClose 
                                 <span>Show remote branches</span>
                             </label>
                         </div>
-                        <div className="settings-row">
+                        <div className="settings-row settings-row--general-limit">
                             <label className="settings-row__label" htmlFor="settings-limit">Commit limit</label>
                             <input
                                 id="settings-limit"
@@ -158,7 +162,7 @@ export function RepoSettingsModal({ snapshot, filters, onChangeFilters, onClose 
                                 }}
                             />
                         </div>
-                        <div className="settings-row">
+                        <div className="settings-row settings-row--general-hooks-path">
                             <label className="settings-row__label" htmlFor="settings-hookspath">Hooks path</label>
                             <div className="settings-editable">
                                 <input
@@ -212,6 +216,7 @@ export function RepoSettingsModal({ snapshot, filters, onChangeFilters, onClose 
                                             </span>
                                             <span className="settings-hook-item__name">{hookName}</span>
                                             <span className="settings-hook-item__state">{existingHookSet.has(hookName) ? 'Exists' : 'Not created'}</span>
+                                            <i className="codicon codicon-edit settings-hook-item__action" aria-hidden="true" />
                                         </button>
                                     ))}
                                 </div>
@@ -343,9 +348,7 @@ export function RepoSettingsModal({ snapshot, filters, onChangeFilters, onClose 
                                         <span className={b.current ? 'settings-branch-row--current' : ''}>
                                             {b.shortName}
                                         </span>
-                                        {b.upstream && (
-                                            <span className="settings-branch-row__upstream">{b.upstream}</span>
-                                        )}
+                                            {b.upstream && <span className="settings-branch-row__upstream" title={b.upstream}>{b.upstream}</span>}
                                     </div>
                                 ))}
                             </div>

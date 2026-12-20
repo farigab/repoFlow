@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import type { BranchCompareResult, BranchSummary, CommitSummary, DiffRequest } from '../../../src/core/models';
 import { validateRebasePlan } from '../../../src/core/RebasePlanValidation';
+import { useAccessibleModal } from '../hooks/useAccessibleModal';
 
 export type RebaseAction = 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge';
 export interface RebasePlanItem { hash: string; action: RebaseAction; message?: string; }
@@ -43,6 +44,8 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
     const [searchQuery, setSearchQuery] = useState('');
     const [revealHash, setRevealHash] = useState<string>();
     const [displayOrder, setDisplayOrder] = useState<'oldest' | 'newest'>('oldest');
+    const dialogRef = useRef<HTMLElement>(null);
+    useAccessibleModal(dialogRef, onClose);
 
     useEffect(() => {
         if (baseRef) onLoad(baseRef);
@@ -65,6 +68,7 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
     const commitByHash = useMemo(() => new Map(commits.map((commit) => [commit.hash, commit])), [commits]);
     const planReady = loadedBaseRef === baseRef;
     const planIssue = planReady ? validateRebasePlan(plan, commits) : undefined;
+    const hasPlanEdits = planReady && (baseRef !== (initialBaseRef ?? defaultBase) || JSON.stringify(plan) !== JSON.stringify(commits.map((commit) => ({ hash: commit.hash, action: commit.parentHashes.length > 1 ? 'merge' : 'pick' }))));
     const preservesMerges = plan.some((item) => item.action === 'merge');
     const planKey = JSON.stringify(plan);
     const currentPreflight = preflightResult?.baseRef === baseRef && preflightResult.planKey === planKey ? preflightResult : null;
@@ -120,6 +124,12 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
 
     const moveItem = (hash: string, targetHash: string) => {
         setPlan((current) => {
+            const sourceIndex = current.findIndex((item) => item.hash === hash);
+            const targetIndex = current.findIndex((item) => item.hash === targetHash);
+            if (sourceIndex < 0 || targetIndex < 0 || current[sourceIndex].action === 'merge' || current[targetIndex].action === 'merge') return current;
+            const start = Math.min(sourceIndex, targetIndex);
+            const end = Math.max(sourceIndex, targetIndex);
+            if (current.slice(start, end + 1).some((item) => item.action === 'merge')) return current;
             const display = displayOrder === 'oldest' ? [...current] : [...current].reverse();
             const from = display.findIndex((item) => item.hash === hash);
             const to = display.findIndex((item) => item.hash === targetHash);
@@ -140,7 +150,7 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
     };
 
     const handleBackdrop = (event: MouseEvent<HTMLDivElement>) => {
-        if (event.target === event.currentTarget && !busy) onClose();
+        if (event.target === event.currentTarget && !busy && !hasPlanEdits) onClose();
     };
 
     const handleRevealCommit = (hash: string) => {
@@ -150,7 +160,7 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
 
     return (
         <div className="modal-backdrop rebase-planner-backdrop" onClick={handleBackdrop}>
-            <section className="rebase-planner" role="dialog" aria-modal="true" aria-label="Interactive rebase planner">
+            <section ref={dialogRef} className="rebase-planner" role="dialog" aria-modal="true" aria-label="Interactive rebase planner">
                 <header className="rebase-planner__header">
                     <div className="rebase-planner__heading">
                         <span className="modal__eyebrow">History editor · {currentBranch ?? 'current branch'}</span>
@@ -189,7 +199,8 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                         {planReady && plan.length === 0 ? <div className="rebase-planner__empty">No commits found between this base and the current branch.</div> : null}
                         {planReady && plan.length > 0 && visiblePlan.length === 0 ? <div className="rebase-planner__empty">No commits match this filter.</div> : null}
                         <div className="rebase-planner__list">
-                            {visiblePlan.map(({ item, displayIndex, planIndex, commit }) => {
+                            {!planReady ? Array.from({ length: 5 }, (_, index) => <div key={`rebase-skeleton-${index}`} className="rebase-commit rebase-commit--skeleton" aria-hidden="true"><span /><div /><span /></div>) : null}
+                            {planReady && visiblePlan.map(({ item, displayIndex, planIndex, commit }) => {
                                 if (!commit) return null;
                                 const grouped = item.action === 'squash' || item.action === 'fixup';
                                 return (
@@ -198,16 +209,16 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                                         data-rebase-commit={item.hash}
                                         tabIndex={-1}
                                         className={`rebase-commit${grouped ? ' rebase-commit--grouped' : ''}${item.action === 'drop' ? ' rebase-commit--dropped' : ''}${dragHash === item.hash ? ' rebase-commit--dragging' : ''}`}
-                                        draggable={!busy && !preservesMerges}
+                                        draggable={!busy && item.action !== 'merge'}
                                         onDragStart={() => setDragHash(item.hash)}
                                         onDragEnd={() => setDragHash(undefined)}
                                         onDragOver={(event) => event.preventDefault()}
                                         onDrop={(event) => { event.preventDefault(); if (dragHash) moveItem(dragHash, item.hash); setDragHash(undefined); }}
                                     >
                                         <span className="rebase-commit__rail" aria-hidden="true"><i /></span>
-                                        <span className="rebase-commit__grab" title="Drag to reorder"><i className="codicon codicon-gripper" /></span>
+                                        <span className={`rebase-commit__grab${item.action === 'merge' ? ' rebase-commit__grab--locked' : ''}`} title={item.action === 'merge' ? 'Merge commits stay in place to preserve topology' : 'Drag to reorder'}><i className={`codicon ${item.action === 'merge' ? 'codicon-lock' : 'codicon-gripper'}`} /></span>
                                         <div className="rebase-commit__content">
-                                            <div className="rebase-commit__title"><strong>{commit.subject}</strong><span>{commit.shortHash}</span></div>
+                                            <div className="rebase-commit__title"><strong title={commit.subject}>{commit.subject}</strong><span>{commit.shortHash}</span></div>
                                             <div className="rebase-commit__meta">{commit.authorName}{commit.parentHashes.length > 1 ? ' · merge commit' : ''}</div>
                                         </div>
                                         <div className="rebase-commit__controls">
@@ -221,8 +232,8 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                                                 <option value="drop">Drop commit</option>
                                             </select>
                                             <div className="rebase-commit__move">
-                                                <button type="button" title="Move up" aria-label="Move up" disabled={busy || preservesMerges || displayIndex === 0} onClick={() => moveBy(displayIndex, -1)}><i className="codicon codicon-arrow-up" /></button>
-                                                <button type="button" title="Move down" aria-label="Move down" disabled={busy || preservesMerges || displayIndex === displayedPlan.length - 1} onClick={() => moveBy(displayIndex, 1)}><i className="codicon codicon-arrow-down" /></button>
+                                                <button type="button" title="Move up" aria-label="Move up" disabled={busy || item.action === 'merge' || displayIndex === 0 || displayedPlan[displayIndex - 1]?.action === 'merge'} onClick={() => moveBy(displayIndex, -1)}><i className="codicon codicon-arrow-up" /></button>
+                                                <button type="button" title="Move down" aria-label="Move down" disabled={busy || item.action === 'merge' || displayIndex === displayedPlan.length - 1 || displayedPlan[displayIndex + 1]?.action === 'merge'} onClick={() => moveBy(displayIndex, 1)}><i className="codicon codicon-arrow-down" /></button>
                                             </div>
                                         </div>
                                         {item.action === 'reword' ? (
@@ -242,8 +253,9 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                     </section>
 
                     <aside className="rebase-planner__preview">
-                        <span className="rebase-planner__eyebrow">Live preview</span>
-                        <h3>Resulting history</h3>
+                      <details className="rebase-preview-accordion" open>
+                        <summary><span className="rebase-planner__eyebrow">Live preview</span><h3>Resulting history</h3></summary>
+                        <div className="rebase-preview-accordion__body">
                         <div className="rebase-preview__graph">
                             <div className="rebase-preview__base"><i />{baseRef || 'Select a base'}</div>
                             <div className="rebase-preview__connector" />
@@ -280,12 +292,14 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                             {currentPreflight && currentPreflight.conflicts.length > 0 ? <div className="rebase-preflight__result rebase-preflight__result--warning"><p><i className="codicon codicon-warning" /> First conflict at {currentPreflight.conflictCommit?.subject ?? 'commit'}{currentPreflight.conflictCommit ? ` (${currentPreflight.conflictCommit.hash.slice(0, 8)})` : ''}. Review {currentPreflight.conflicts.length} file{currentPreflight.conflicts.length === 1 ? '' : 's'}:</p>{currentPreflight.conflicts.map((filePath) => <button type="button" key={filePath} onClick={() => onOpenFile(filePath)}><i className="codicon codicon-go-to-file" />{filePath}</button>)}<small>Preflight stops at the first conflicting commit. Resolve it and run the check again to inspect later commits.</small></div> : null}
                         </div>
                         <p className="rebase-planner__notice"><i className="codicon codicon-shield" /> Rewriting shared history may require a force-with-lease push.</p>
+                        </div>
+                      </details>
                     </aside>
                 </div>
 
                 <footer className="rebase-planner__footer">
                     <span role={planIssue ? 'alert' : undefined}>{planIssue ?? 'Squash combines messages; Fixup keeps the earlier message. Merge commits keep their topology.'}</span>
-                    <div><button type="button" className="button--ghost" onClick={onClose} disabled={busy}>Cancel</button><button type="button" className="rebase-planner__start" disabled={busy || hasLocalChanges || !planReady || Boolean(planIssue) || !baseRef} onClick={() => onStart(baseRef, plan)}><i className="codicon codicon-git-merge" /> Start rebase</button></div>
+                    <div><button type="button" className="button--ghost" onClick={onClose} disabled={busy}>Cancel</button><button type="button" data-modal-primary className="rebase-planner__start" disabled={busy || hasLocalChanges || !planReady || Boolean(planIssue) || !baseRef} onClick={() => onStart(baseRef, plan)}><i className="codicon codicon-git-merge" /> Start rebase</button></div>
                 </footer>
             </section>
         </div>

@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { CommitAnalysisModelOption } from '../../../src/core/models';
+import { useAccessibleModal } from '../hooks/useAccessibleModal';
 
 interface CommitAnalysisModelModalProps {
     currentSelection: string;
@@ -30,6 +31,8 @@ function matchesQuery(option: CommitAnalysisModelOption, query: string): boolean
 
 export function CommitAnalysisModelModal({ currentSelection, options, onSelect, onClose }: Readonly<CommitAnalysisModelModalProps>) {
     const [query, setQuery] = useState('');
+    const dialogRef = useRef<HTMLDivElement>(null);
+    useAccessibleModal(dialogRef, onClose);
 
     const filteredOptions = useMemo(
         () => options.filter((option) => matchesQuery(option, query)),
@@ -37,14 +40,14 @@ export function CommitAnalysisModelModal({ currentSelection, options, onSelect, 
     );
 
     const handleBackdropClick = (event: React.MouseEvent<HTMLDivElement>) => {
-        if (event.target === event.currentTarget) {
+        if (event.target === event.currentTarget && !query.trim()) {
             onClose();
         }
     };
 
     return (
         <div className="modal-backdrop" onClick={handleBackdropClick}>
-            <div className="modal modal--wide" role="dialog" aria-modal="true" aria-label="Choose commit analysis model">
+            <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-label="Choose commit analysis model">
                 <header className="modal__header modal__header--hero">
                     <div className="modal__title-group">
                         <span className="modal__eyebrow">AI Analysis</span>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BranchSummary, WorktreeEntry } from '../../../src/core/models';
 import { vscode } from '../vscode';
+import { useAccessibleModal } from '../hooks/useAccessibleModal';
 
 interface WorktreeModalProps {
     repoRoot: string;
@@ -44,6 +45,8 @@ export function WorktreeModal({ repoRoot, entries, branches, busy, worktreeError
     const [renameValue, setRenameValue] = useState('');
     const newBranchInputRef = useRef<HTMLInputElement>(null);
     const renameInputRef = useRef<HTMLInputElement>(null);
+    const dialogRef = useRef<HTMLDivElement>(null);
+    useAccessibleModal(dialogRef, onClose);
 
     const localBranches = branches.filter((b) => !b.remote);
 
@@ -80,7 +83,8 @@ export function WorktreeModal({ repoRoot, entries, branches, busy, worktreeError
     const forceConfirmPath = worktreeError?.canForce ? worktreeError.path ?? null : null;
 
     const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
-        if (e.target === e.currentTarget) onClose();
+        const hasDraft = Boolean(newBranchName.trim() || commitHash.trim() || (isPathManuallyEdited && worktreePath.trim()) || pendingRemovePath || renamingPath);
+        if (e.target === e.currentTarget && !hasDraft) onClose();
     };
 
     const handleAdd = () => {
@@ -146,7 +150,7 @@ export function WorktreeModal({ repoRoot, entries, branches, busy, worktreeError
 
     return (
         <div className="modal-backdrop" onClick={handleBackdropClick}>
-            <div className="modal worktree-modal" role="dialog" aria-modal="true" aria-label="Worktree Manager">
+            <div ref={dialogRef} className="modal worktree-modal" role="dialog" aria-modal="true" aria-label="Worktree Manager">
                 <header className="modal__header modal__header--hero">
                     <div className="modal__title-group">
                         <span className="modal__eyebrow">{entries.length} worktree{entries.length === 1 ? '' : 's'}</span>

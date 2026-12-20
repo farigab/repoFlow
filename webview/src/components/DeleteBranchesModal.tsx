@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { useRef } from 'react';
 import type { BranchSummary, GraphSnapshot } from '../../../src/core/models';
 import { vscode } from '../vscode';
+import { useAccessibleModal } from '../hooks/useAccessibleModal';
 
 interface DeleteBranchesModalProps {
     snapshot: GraphSnapshot;
@@ -21,9 +23,12 @@ export function DeleteBranchesModal({ snapshot, onClose }: Readonly<DeleteBranch
     const deletableBranches = localBranches.filter((b) => !b.current);
     const [selectedBranches, setSelectedBranches] = useState<Set<string>>(new Set());
     const [confirming, setConfirming] = useState(false);
+    const dialogRef = useRef<HTMLDivElement>(null);
+    const closeRef = useRef<HTMLButtonElement>(null);
+    useAccessibleModal(dialogRef, onClose, closeRef);
 
     const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && selectedBranches.size === 0) onClose();
     };
 
     const toggleBranch = (branchName: string) => {
@@ -62,13 +67,13 @@ export function DeleteBranchesModal({ snapshot, onClose }: Readonly<DeleteBranch
     if (confirming && selectedBranches.size > 0) {
         return (
             <div className="modal-backdrop" onClick={handleBackdropClick}>
-                <div className="modal delete-branches-modal" role="dialog" aria-modal="true" aria-label="Confirm Delete Branches">
+                <div ref={dialogRef} className="modal delete-branches-modal" role="dialog" aria-modal="true" aria-label="Confirm Delete Branches">
                     <header className="modal__header modal__header--hero">
                         <div className="modal__title-group">
                             <span className="modal__eyebrow">Destructive action</span>
                             <h2>Confirm Delete</h2>
                         </div>
-                        <button type="button" className="modal__close" onClick={onClose} aria-label="Close">
+                        <button ref={closeRef} type="button" className="modal__close" onClick={onClose} aria-label="Close">
                             <i className="codicon codicon-close" aria-hidden="true" />
                         </button>
                     </header>
@@ -91,15 +96,8 @@ export function DeleteBranchesModal({ snapshot, onClose }: Readonly<DeleteBranch
                             ))}
                         </div>
 
-                        <div className="modal-actions">
-                            <button type="button" onClick={() => setConfirming(false)}>
-                                Cancel
-                            </button>
-                            <button type="button" className="button--danger" onClick={handleDelete}>
-                                Delete {selectedBranches.size}
-                            </button>
-                        </div>
                     </div>
+                    <footer className="modal__footer modal__footer--destructive"><button type="button" className="button--ghost" onClick={() => setConfirming(false)}>Cancel</button><button type="button" data-modal-primary className="button--danger" onClick={handleDelete}>Delete ({selectedBranches.size})</button></footer>
                 </div>
             </div>
         );
@@ -107,13 +105,13 @@ export function DeleteBranchesModal({ snapshot, onClose }: Readonly<DeleteBranch
 
     return (
         <div className="modal-backdrop" onClick={handleBackdropClick}>
-            <div className="modal delete-branches-modal" role="dialog" aria-modal="true" aria-label="Delete Local Branches">
+            <div ref={dialogRef} className="modal delete-branches-modal" role="dialog" aria-modal="true" aria-label="Delete Local Branches">
                 <header className="modal__header modal__header--hero">
                     <div className="modal__title-group">
                         <span className="modal__eyebrow">{deletableBranches.length} deletable</span>
                         <h2>Delete Local Branches</h2>
                     </div>
-                    <button type="button" className="modal__close" onClick={onClose} aria-label="Close">
+                    <button ref={closeRef} type="button" className="modal__close" onClick={onClose} aria-label="Close">
                         <i className="codicon codicon-close" aria-hidden="true" />
                     </button>
                 </header>
@@ -162,20 +160,8 @@ export function DeleteBranchesModal({ snapshot, onClose }: Readonly<DeleteBranch
                         )}
                     </section>
 
-                    <div className="modal-actions">
-                        <button type="button" onClick={onClose}>
-                            Cancel
-                        </button>
-                        <button
-                            type="button"
-                            className="button--danger"
-                            disabled={selectedBranches.size === 0}
-                            onClick={() => setConfirming(true)}
-                        >
-                            Delete ({selectedBranches.size})
-                        </button>
-                    </div>
                 </div>
+                <footer className="modal__footer modal__footer--destructive"><button type="button" className="button--ghost" onClick={onClose}>Cancel</button><button type="button" data-modal-primary className="button--danger" disabled={selectedBranches.size === 0} onClick={() => setConfirming(true)}>Delete ({selectedBranches.size})</button></footer>
             </div>
         </div>
     );

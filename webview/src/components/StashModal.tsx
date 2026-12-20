@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { GraphSnapshot, StashEntry, StashFile, WorkingTreeFile } from '../../../src/core/models';
 import { vscode } from '../vscode';
+import { useAccessibleModal } from '../hooks/useAccessibleModal';
 
 interface StashModalProps {
     snapshot: GraphSnapshot;
@@ -116,6 +117,8 @@ export function StashModal({ snapshot, stashes, onClose }: StashModalProps) {
     const [selectedCreateFiles, setSelectedCreateFiles] = useState<string[]>([]);
     const [selectedStashFiles, setSelectedStashFiles] = useState<Record<string, string[]>>({});
     const messageInputRef = useRef<HTMLInputElement>(null);
+    const dialogRef = useRef<HTMLDivElement>(null);
+    useAccessibleModal(dialogRef, onClose);
 
     const localFiles = useMemo(() => buildLocalFiles(snapshot), [snapshot]);
     const localFileKey = useMemo(() => localFiles.map((file) => `${file.path}:${file.indexStatus}${file.workTreeStatus}`).join('\n'), [localFiles]);
@@ -165,7 +168,9 @@ export function StashModal({ snapshot, stashes, onClose }: StashModalProps) {
     }, [stashes]);
 
     const handleBackdropClick = (e: MouseEvent<HTMLDivElement>) => {
-        if (e.target === e.currentTarget) onClose();
+        const hasCustomStashSelection = stashes.some((entry) => selectedOrAll(entry, selectedStashFiles).length !== entry.files.length);
+        const hasTypedData = Boolean(stashMessage.trim()) || includeUntracked || selectedCreateCount !== eligibleCreatePaths.length || hasCustomStashSelection;
+        if (e.target === e.currentTarget && !hasTypedData) onClose();
     };
 
     const handleCreateFileToggle = (filePath: string, checked: boolean) => {
@@ -265,7 +270,7 @@ export function StashModal({ snapshot, stashes, onClose }: StashModalProps) {
 
     return (
         <div className="modal-backdrop" onClick={handleBackdropClick}>
-            <div className="modal stash-modal" role="dialog" aria-modal="true" aria-label="Git Stash">
+            <div ref={dialogRef} className="modal stash-modal" role="dialog" aria-modal="true" aria-label="Git Stash">
                 <header className="modal__header modal__header--hero">
                     <div className="modal__title-group">
                         <span className="modal__eyebrow">Repository tools</span>
@@ -432,6 +437,7 @@ export function StashModal({ snapshot, stashes, onClose }: StashModalProps) {
                     <div className="stash-body stash-body--form">
                         {hasLocalChanges ? (
                             <div className="stash-changes-summary">
+                                <span className="stash-changes-summary__total"><i className="codicon codicon-diff" aria-hidden="true" /> {localFiles.length} uncommitted change{localFiles.length === 1 ? '' : 's'}</span>
                                 {stagedCount > 0 ? (
                                     <span className="stash-changes-summary__item stash-changes-summary__item--staged">
                                         <i className="codicon codicon-diff-added" aria-hidden="true" />
@@ -471,7 +477,6 @@ export function StashModal({ snapshot, stashes, onClose }: StashModalProps) {
                                 placeholder="Describe what you are stashing..."
                                 value={stashMessage}
                                 onChange={(e) => setStashMessage(e.target.value)}
-                                onKeyDown={(e) => { if (e.key === 'Enter' && canStash) handleStash(); }}
                                 disabled={!hasLocalChanges}
                             />
 
@@ -535,6 +540,7 @@ export function StashModal({ snapshot, stashes, onClose }: StashModalProps) {
                             <button
                                 type="button"
                                 className="stash-footer__submit"
+                                data-modal-primary
                                 onClick={handleStash}
                                 disabled={!canStash}
                             >
