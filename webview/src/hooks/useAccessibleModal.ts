@@ -7,28 +7,23 @@ export function useAccessibleModal<T extends HTMLElement>(dialogRef: RefObject<T
         const dialog = dialogRef.current;
         if (!dialog) return;
         const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        const focusTarget = preferredFocusRef?.current
+        const preferred = preferredFocusRef?.current;
+        const focusTarget = (preferred?.matches(':enabled') ? preferred : null)
             ?? dialog.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])')
             ?? dialog.querySelector<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])');
-        focusTarget?.focus();
+        focusTarget?.focus({ preventScroll: true });
 
         const onKeyDown = (event: KeyboardEvent) => {
+            if (event.target !== document.body && !dialog.contains(event.target as Node)) return;
+            if (event.defaultPrevented || event.isComposing) return;
             if (event.key === 'Escape') {
                 event.preventDefault();
                 onCloseRef.current();
                 return;
             }
-            if (event.key === 'Enter' && !(event.target instanceof HTMLTextAreaElement) && !(event.target instanceof HTMLButtonElement)) {
-                const primaryAction = dialog.querySelector<HTMLButtonElement>('[data-modal-primary]:not([disabled])');
-                if (primaryAction) {
-                    event.preventDefault();
-                    primaryAction.click();
-                    return;
-                }
-            }
             if (event.key !== 'Tab') return;
-            const focusable = [...dialog.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-                .filter((element) => element.getAttribute('aria-hidden') !== 'true' && element.offsetParent !== null);
+            const focusable = [...dialog.querySelectorAll<HTMLElement>('a[href], summary, button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+                .filter((element) => element.tabIndex >= 0 && element.getAttribute('aria-hidden') !== 'true' && element.checkVisibility());
             if (focusable.length === 0) {
                 event.preventDefault();
                 dialog.focus();

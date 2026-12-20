@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BranchSummary, WorktreeEntry } from '../../../src/core/models';
 import { vscode } from '../vscode';
-import { useAccessibleModal } from '../hooks/useAccessibleModal';
+import { Check, Copy, ExternalLink, FolderOpen, Lock, LockOpen, Pencil, Trash2, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { RepoDialog } from './RepoDialog';
 
 interface WorktreeModalProps {
     repoRoot: string;
@@ -33,6 +34,21 @@ function buildDefaultPath(repoRoot: string, branch: string): string {
     return `${parent}${sep}${repoName}-${safeBranch}`;
 }
 
+interface WorktreeActionProps {
+    icon: LucideIcon;
+    label: string;
+    disabled: boolean;
+    onClick: () => void;
+}
+
+function WorktreeAction({ icon: Icon, label, disabled, onClick }: WorktreeActionProps) {
+    return (
+        <button className="icon-action" type="button" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+            <Icon aria-hidden="true" />
+        </button>
+    );
+}
+
 export function WorktreeModal({ repoRoot, entries, branches, busy, worktreeError, onClose }: WorktreeModalProps) {
     const [addMode, setAddMode] = useState<AddMode>('existing');
     const [selectedBranch, setSelectedBranch] = useState('');
@@ -43,10 +59,8 @@ export function WorktreeModal({ repoRoot, entries, branches, busy, worktreeError
     const [pendingRemovePath, setPendingRemovePath] = useState<string | null>(null);
     const [renamingPath, setRenamingPath] = useState<string | null>(null);
     const [renameValue, setRenameValue] = useState('');
-    const newBranchInputRef = useRef<HTMLInputElement>(null);
     const renameInputRef = useRef<HTMLInputElement>(null);
-    const dialogRef = useRef<HTMLDivElement>(null);
-    useAccessibleModal(dialogRef, onClose);
+    const [dismissedError, setDismissedError] = useState<WorktreeModalProps['worktreeError']>(null);
 
     const localBranches = branches.filter((b) => !b.remote);
 
@@ -78,14 +92,8 @@ export function WorktreeModal({ repoRoot, entries, branches, busy, worktreeError
         }
     }, [renamingPath]);
 
-    // If worktreeError arrives for the pending remove path with canForce, keep the
-    // force-confirm UI visible. Otherwise reset pending state.
-    const forceConfirmPath = worktreeError?.canForce ? worktreeError.path ?? null : null;
-
-    const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
-        const hasDraft = Boolean(newBranchName.trim() || commitHash.trim() || (isPathManuallyEdited && worktreePath.trim()) || pendingRemovePath || renamingPath);
-        if (e.target === e.currentTarget && !hasDraft) onClose();
-    };
+    const forceConfirmPath = worktreeError?.canForce && worktreeError !== dismissedError ? worktreeError.path : null;
+    const hasDraft = Boolean(newBranchName.trim() || commitHash.trim() || (isPathManuallyEdited && worktreePath.trim()) || pendingRemovePath || renamingPath);
 
     const handleAdd = () => {
         const destPath = worktreePath.trim();
@@ -149,306 +157,136 @@ export function WorktreeModal({ repoRoot, entries, branches, busy, worktreeError
         : (addMode === 'existing' ? !!selectedBranch : newBranchName.trim().length > 0) && worktreePath.trim().length > 0;
 
     return (
-        <div className="modal-backdrop" onClick={handleBackdropClick}>
-            <div ref={dialogRef} className="modal worktree-modal" role="dialog" aria-modal="true" aria-label="Worktree Manager">
-                <header className="modal__header modal__header--hero">
-                    <div className="modal__title-group">
-                        <span className="modal__eyebrow">{entries.length} worktree{entries.length === 1 ? '' : 's'}</span>
-                        <h2>Worktree Manager</h2>
-                    </div>
-                    <button type="button" className="modal__close" onClick={onClose} aria-label="Close">
-                        <i className="codicon codicon-close" aria-hidden="true" />
-                    </button>
-                </header>
+        <RepoDialog
+            title="Worktree manager"
+            context={`${entries.length} worktree${entries.length === 1 ? '' : 's'}`}
+            onClose={onClose}
+            onCancel={null}
+            dismissOnBackdrop={!hasDraft}
+            action={
+                <button type="button" className="dialog-primary" onClick={handleAdd} disabled={busy || !addBranchValid}>
+                    {busy ? 'Working…' : 'Add worktree'}
+                </button>
+            }
+        >
+            <section className="dialog-section">
+                <h3 className="dialog-caption">{entries.length === 1 ? 'Current' : 'Worktrees'}</h3>
+                {!entries.length && <p className="dialog-empty">No linked worktrees. Add one below to create a new checkout.</p>}
+                <ul>
+                    {entries.map((entry) => {
+                        const branch = entry.branch?.replace('refs/heads/', '');
+                        const force = forceConfirmPath === entry.path;
+                        const renaming = renamingPath === entry.path;
+                        return (
+                            <li key={entry.path} className="worktree-entry">
+                                <div className="worktree-entry__top">
+                                    {branch && <code title={branch}>{branch}</code>}
+                                    {entry.isMain && <span className="dialog-tag">MAIN</span>}
+                                    {!branch && <span className="dialog-tag">detached</span>}
+                                    {entry.locked && <span className="dialog-tag">locked</span>}
+                                    <code className="worktree-entry__hash">{entry.head.slice(0, 8)}</code>
+                                </div>
+                                <code className="worktree-entry__path" title={entry.path}>{shortenPath(entry.path)}</code>
+                                <small className="worktree-entry__status">
+                                    {!entry.dirty && 'Clean'}
+                                    {entry.dirty && !entry.staged && !entry.unstaged && 'Uncommitted changes'}
+                                    {entry.staged > 0 && <span>{entry.staged} staged</span>}
+                                    {entry.unstaged > 0 && <span>{entry.unstaged} unstaged</span>}
+                                    {entry.ahead > 0 && <span>{entry.ahead} ahead</span>}
+                                    {entry.behind > 0 && <span>{entry.behind} behind</span>}
+                                </small>
+                                {renaming ? (
+                                    <div className="worktree-rename">
+                                        <input
+                                            ref={renameInputRef} type="text" className="technical" aria-label="New worktree path"
+                                            value={renameValue} onChange={(e) => setRenameValue(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') handleRenameConfirm(entry.path);
+                                                if (e.key === 'Escape') {
+                                                    e.preventDefault();
+                                                    setRenamingPath(null);
+                                                }
+                                            }}
+                                            disabled={busy} spellCheck={false}
+                                        />
+                                        <WorktreeAction icon={Check} label="Confirm move" disabled={busy} onClick={() => handleRenameConfirm(entry.path)} />
+                                        <WorktreeAction icon={X} label="Cancel move" disabled={busy} onClick={() => setRenamingPath(null)} />
+                                    </div>
+                                ) : pendingRemovePath === entry.path || force ? (
+                                    <div className="dialog-actions">
+                                        <span className="dialog-warning" role="alert">{force ? 'Uncommitted changes will be lost. Force remove?' : 'Remove this worktree?'}</span>
+                                        <button type="button" disabled={busy} onClick={() => {
+                                            setPendingRemovePath(null);
+                                            if (force) setDismissedError(worktreeError);
+                                        }}>Cancel</button>
+                                        <button type="button" className="dialog-danger" disabled={busy} onClick={() => handleRemoveConfirm(entry.path, force)}>
+                                            {force ? 'Force remove' : 'Remove'}
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div className="worktree-actions">
+                                        <WorktreeAction icon={ExternalLink} label="Open in new window" disabled={busy || entry.isMain} onClick={() => handleOpenInWindow(entry.path)} />
+                                        <WorktreeAction icon={FolderOpen} label="Reveal in file manager" disabled={busy} onClick={() => handleRevealInOs(entry.path)} />
+                                        <WorktreeAction icon={Copy} label="Copy path" disabled={busy} onClick={() => handleCopyPath(entry.path)} />
+                                        <WorktreeAction
+                                            icon={entry.locked ? LockOpen : Lock}
+                                            label={entry.locked ? 'Unlock worktree' : 'Lock worktree'}
+                                            disabled={busy || entry.isMain}
+                                            onClick={() => handleToggleLock(entry.path, entry.locked)}
+                                        />
+                                        <WorktreeAction icon={Pencil} label="Move or rename worktree" disabled={busy || entry.isMain} onClick={() => handleStartRename(entry)} />
+                                        <WorktreeAction icon={Trash2} label="Remove worktree" disabled={busy || entry.isMain || entry.locked} onClick={() => handleRemoveRequest(entry.path)} />
+                                    </div>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ul>
+            </section>
 
-                {/* Inline error banner (non-force-recoverable) */}
-                {worktreeError && !worktreeError.canForce && (
-                    <div className="worktree-error-banner" role="alert">
-                        <i className="codicon codicon-error" aria-hidden="true" />
-                        <span>{worktreeError.message}</span>
-                    </div>
-                )}
-
-                {/* Worktree list */}
-                <div className="worktree-body">
-                    {entries.length === 0 ? (
-                        <div className="worktree-empty">
-                            <i className="codicon codicon-files" aria-hidden="true" />
-                            <span>No linked worktrees</span>
-                            <p>Use <strong>Add Worktree</strong> below to create a new checkout.</p>
-                        </div>
-                    ) : (
-                        <ul className="worktree-list" aria-label="Worktree entries">
-                            {entries.map((entry) => {
-                                const shortName = entry.branch ? entry.branch.replace('refs/heads/', '') : null;
-                                const isForceConfirm = forceConfirmPath === entry.path;
-                                const isPendingRemove = pendingRemovePath === entry.path;
-                                const isRenaming = renamingPath === entry.path;
-
-                                return (
-                                    <li key={entry.path} className={`worktree-entry${entry.dirty ? ' worktree-entry--dirty' : ''}`}>
-                                        <div className="worktree-entry__info">
-                                            <div className="worktree-entry__top">
-                                                {entry.isMain && (
-                                                    <span className="worktree-badge worktree-badge--main">MAIN</span>
-                                                )}
-                                                {shortName ? (
-                                                    <span className="ref-pill ref-pill--localBranch">{shortName}</span>
-                                                ) : (
-                                                    <span className="worktree-badge worktree-badge--detached">DETACHED</span>
-                                                )}
-                                                <code className="worktree-entry__hash">{entry.head.slice(0, 8)}</code>
-                                                {entry.locked && (
-                                                    <span className="worktree-badge worktree-badge--locked" title="Locked">
-                                                        <i className="codicon codicon-lock" aria-hidden="true" />
-                                                    </span>
-                                                )}
-                                                {entry.dirty && (
-                                                    <span className="worktree-dirty-dot" title={`${entry.staged} staged, ${entry.unstaged} unstaged`}>●</span>
-                                                )}
-                                            </div>
-
-                                            {/* Rename input or path display */}
-                                            {isRenaming ? (
-                                                <div className="worktree-rename-row">
-                                                    <input
-                                                        ref={renameInputRef}
-                                                        className="worktree-rename-input"
-                                                        type="text"
-                                                        value={renameValue}
-                                                        onChange={(e) => setRenameValue(e.target.value)}
-                                                        onKeyDown={(e) => {
-                                                            if (e.key === 'Enter') handleRenameConfirm(entry.path);
-                                                            else if (e.key === 'Escape') setRenamingPath(null);
-                                                        }}
-                                                        disabled={busy}
-                                                        spellCheck={false}
-                                                        aria-label="New worktree path"
-                                                    />
-                                                    <button type="button" className="worktree-action-btn" onClick={() => handleRenameConfirm(entry.path)} disabled={busy}>
-                                                        <i className="codicon codicon-check" aria-hidden="true" />
-                                                    </button>
-                                                    <button type="button" className="worktree-action-btn" onClick={() => setRenamingPath(null)} disabled={busy}>
-                                                        <i className="codicon codicon-close" aria-hidden="true" />
-                                                    </button>
-                                                </div>
-                                            ) : (
-                                                <span className="worktree-entry__path" title={entry.path}>{shortenPath(entry.path)}</span>
-                                            )}
-
-                                            {/* Detailed status row */}
-                                            {(entry.staged > 0 || entry.unstaged > 0 || entry.ahead > 0 || entry.behind > 0) && (
-                                                <div className="worktree-entry__status">
-                                                    {entry.staged > 0 && (
-                                                        <span className="worktree-status-pill worktree-status-pill--staged" title="Staged files">
-                                                            <i className="codicon codicon-diff-added" aria-hidden="true" />{entry.staged}
-                                                        </span>
-                                                    )}
-                                                    {entry.unstaged > 0 && (
-                                                        <span className="worktree-status-pill worktree-status-pill--unstaged" title="Unstaged / untracked files">
-                                                            <i className="codicon codicon-diff-modified" aria-hidden="true" />{entry.unstaged}
-                                                        </span>
-                                                    )}
-                                                    {entry.ahead > 0 && (
-                                                        <span className="worktree-status-pill worktree-status-pill--ahead" title={`${entry.ahead} commits ahead`}>
-                                                            <i className="codicon codicon-arrow-up" aria-hidden="true" />{entry.ahead}
-                                                        </span>
-                                                    )}
-                                                    {entry.behind > 0 && (
-                                                        <span className="worktree-status-pill worktree-status-pill--behind" title={`${entry.behind} commits behind`}>
-                                                            <i className="codicon codicon-arrow-down" aria-hidden="true" />{entry.behind}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        <div className="worktree-entry__actions">
-                                            {/* Inline remove confirm */}
-                                            {isPendingRemove && !isForceConfirm && (
-                                                <div className="worktree-inline-confirm">
-                                                    <span>Remove this worktree?</span>
-                                                    <button type="button" className="worktree-action-btn worktree-action-btn--danger" onClick={() => handleRemoveConfirm(entry.path, false)} disabled={busy}>
-                                                        Remove
-                                                    </button>
-                                                    <button type="button" className="worktree-action-btn" onClick={() => setPendingRemovePath(null)} disabled={busy}>
-                                                        Cancel
-                                                    </button>
-                                                </div>
-                                            )}
-
-                                            {/* Force confirm after dirty-worktree error */}
-                                            {isForceConfirm && (
-                                                <div className="worktree-inline-confirm worktree-inline-confirm--force">
-                                                    <span>Has uncommitted changes. Force remove?</span>
-                                                    <button type="button" className="worktree-action-btn worktree-action-btn--danger" onClick={() => handleRemoveConfirm(entry.path, true)} disabled={busy}>
-                                                        Force Remove
-                                                    </button>
-                                                    <button type="button" className="worktree-action-btn" onClick={() => setPendingRemovePath(null)} disabled={busy}>
-                                                        Cancel
-                                                    </button>
-                                                </div>
-                                            )}
-
-                                            {/* Normal action buttons */}
-                                            {!isPendingRemove && !isForceConfirm && !isRenaming && (
-                                                <>
-                                                    <button
-                                                        type="button"
-                                                        className="worktree-action-btn"
-                                                        onClick={() => handleOpenInWindow(entry.path)}
-                                                        disabled={busy || entry.isMain}
-                                                        title={entry.isMain ? 'Already open in this window' : 'Open in new VS Code window'}
-                                                    >
-                                                        <i className="codicon codicon-multiple-windows" aria-hidden="true" />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="worktree-action-btn"
-                                                        onClick={() => handleRevealInOs(entry.path)}
-                                                        disabled={busy}
-                                                        title="Reveal in Explorer"
-                                                    >
-                                                        <i className="codicon codicon-folder-opened" aria-hidden="true" />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="worktree-action-btn"
-                                                        onClick={() => handleCopyPath(entry.path)}
-                                                        disabled={busy}
-                                                        title="Copy path to clipboard"
-                                                    >
-                                                        <i className="codicon codicon-copy" aria-hidden="true" />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="worktree-action-btn"
-                                                        onClick={() => handleToggleLock(entry.path, entry.locked)}
-                                                        disabled={busy || entry.isMain}
-                                                        title={entry.locked ? 'Unlock worktree' : 'Lock worktree'}
-                                                    >
-                                                        <i className={`codicon ${entry.locked ? 'codicon-lock' : 'codicon-unlock'}`} aria-hidden="true" />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="worktree-action-btn"
-                                                        onClick={() => handleStartRename(entry)}
-                                                        disabled={busy || entry.isMain}
-                                                        title="Move / Rename worktree"
-                                                    >
-                                                        <i className="codicon codicon-edit" aria-hidden="true" />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="worktree-action-btn worktree-action-btn--danger"
-                                                        onClick={() => handleRemoveRequest(entry.path)}
-                                                        disabled={busy || entry.isMain || entry.locked}
-                                                        title={entry.isMain ? 'Cannot remove the main worktree' : entry.locked ? 'Unlock before removing' : 'Remove worktree'}
-                                                    >
-                                                        <i className="codicon codicon-trash" aria-hidden="true" />
-                                                    </button>
-                                                </>
-                                            )}
-                                        </div>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                    )}
+            <section className="dialog-section">
+                <h3 className="dialog-caption">Add worktree</h3>
+                <div className="worktree-modes" role="group" aria-label="Branch mode">
+                    {(['existing', 'new', 'detached'] as const).map((mode) => (
+                        <label className="dialog-choice" key={mode}>
+                            <input type="radio" name="addMode" value={mode} checked={addMode === mode} onChange={() => handleModeChange(mode)} />
+                            {{ existing: 'Existing branch', new: 'New branch', detached: 'Commit hash' }[mode]}
+                        </label>
+                    ))}
                 </div>
-
-                {/* Add worktree form */}
-                <div className="worktree-add-form">
-                    <h3 className="worktree-add-form__title">
-                        <i className="codicon codicon-add" aria-hidden="true" />
-                        Add Worktree
-                    </h3>
-
-                    <div className="worktree-add-form__mode" role="group" aria-label="Branch mode">
-                        <label className="worktree-radio">
-                            <input type="radio" name="addMode" value="existing" checked={addMode === 'existing'} onChange={() => handleModeChange('existing')} />
-                            Existing branch
-                        </label>
-                        <label className="worktree-radio">
-                            <input type="radio" name="addMode" value="new" checked={addMode === 'new'} onChange={() => handleModeChange('new')} />
-                            New branch
-                        </label>
-                        <label className="worktree-radio">
-                            <input type="radio" name="addMode" value="detached" checked={addMode === 'detached'} onChange={() => handleModeChange('detached')} />
-                            Commit hash
-                        </label>
-                    </div>
-
+                <label className="dialog-field">
+                    {addMode === 'detached' ? 'Commit hash or tag' : 'Branch'}
                     {addMode === 'existing' ? (
-                        <select className="worktree-add-form__select" value={selectedBranch} onChange={(e) => setSelectedBranch(e.target.value)} disabled={busy} aria-label="Select branch">
-                            {localBranches.length === 0 ? (
-                                <option value="">No local branches</option>
-                            ) : (
-                                localBranches.map((b) => (
-                                    <option key={b.name} value={b.shortName}>{b.shortName}</option>
-                                ))
-                            )}
+                        <select value={selectedBranch} onChange={(e) => setSelectedBranch(e.target.value)} disabled={busy}>
+                            {!localBranches.length && <option value="">No local branches</option>}
+                            {localBranches.map((b) => <option key={b.name} value={b.shortName}>{b.shortName}</option>)}
                         </select>
-                    ) : addMode === 'new' ? (
-                        <input
-                            ref={newBranchInputRef}
-                            className="worktree-add-form__input"
-                            type="text"
-                            placeholder="New branch name…"
-                            value={newBranchName}
-                            onChange={(e) => setNewBranchName(e.target.value)}
-                            disabled={busy}
-                            aria-label="New branch name"
-                            spellCheck={false}
-                        />
                     ) : (
                         <input
-                            className="worktree-add-form__input"
-                            type="text"
-                            placeholder="Commit hash or tag (detached HEAD)…"
-                            value={commitHash}
-                            onChange={(e) => setCommitHash(e.target.value)}
-                            disabled={busy}
-                            aria-label="Commit hash"
-                            spellCheck={false}
+                            type="text" className="technical" spellCheck={false} disabled={busy}
+                            placeholder={addMode === 'new' ? 'New branch name' : 'Commit hash or tag'}
+                            value={addMode === 'new' ? newBranchName : commitHash}
+                            onChange={(e) => addMode === 'new' ? setNewBranchName(e.target.value) : setCommitHash(e.target.value)}
                         />
                     )}
-
-                    <label className="worktree-add-form__path-label">Path (new directory)</label>
+                </label>
+                <label className="dialog-field">
+                    Path (new directory)
                     <input
-                        className="worktree-add-form__input"
-                        type="text"
-                        placeholder="Absolute path for the new worktree…"
-                        value={worktreePath}
+                        type="text" className="technical" placeholder="Absolute path for the new worktree"
+                        value={worktreePath} title={worktreePath} disabled={busy} spellCheck={false}
                         onChange={(e) => {
                             setWorktreePath(e.target.value);
                             setIsPathManuallyEdited(true);
                         }}
                         onKeyDown={(e) => { if (e.key === 'Enter' && addBranchValid) handleAdd(); }}
-                        disabled={busy}
-                        aria-label="Worktree path"
-                        spellCheck={false}
                     />
-
-                    <button type="button" className="worktree-add-form__btn" onClick={handleAdd} disabled={busy || !addBranchValid}>
-                        {busy ? (
-                            <>
-                                <i className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" />
-                                Working…
-                            </>
-                        ) : (
-                            <>
-                                <i className="codicon codicon-add" aria-hidden="true" />
-                                Add Worktree
-                            </>
-                        )}
-                    </button>
-                    <p className="worktree-add-form__hint">
-                        The directory will be created by git. Edit the path above to change the location.
-                        {addMode === 'detached' && ' Detached HEAD — no branch will be checked out.'}
-                    </p>
-                </div>
-            </div>
-        </div>
+                </label>
+                {worktreeError && !worktreeError.canForce && (
+                    <p className="dialog-warning" role="alert"><TriangleAlert aria-hidden="true" />{worktreeError.message}</p>
+                )}
+                <small>Git will create this directory.{addMode === 'detached' && ' HEAD will be detached.'}</small>
+            </section>
+        </RepoDialog>
     );
 }

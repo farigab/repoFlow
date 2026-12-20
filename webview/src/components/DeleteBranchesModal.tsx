@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { useRef } from 'react';
+import { TriangleAlert } from 'lucide-react';
 import type { BranchSummary, GraphSnapshot } from '../../../src/core/models';
 import { vscode } from '../vscode';
-import { useAccessibleModal } from '../hooks/useAccessibleModal';
+import { RepoDialog } from './RepoDialog';
 
 interface DeleteBranchesModalProps {
     snapshot: GraphSnapshot;
@@ -23,14 +23,6 @@ export function DeleteBranchesModal({ snapshot, onClose }: Readonly<DeleteBranch
     const deletableBranches = localBranches.filter((b) => !b.current);
     const [selectedBranches, setSelectedBranches] = useState<Set<string>>(new Set());
     const [confirming, setConfirming] = useState(false);
-    const dialogRef = useRef<HTMLDivElement>(null);
-    const closeRef = useRef<HTMLButtonElement>(null);
-    useAccessibleModal(dialogRef, onClose, closeRef);
-
-    const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
-        if (e.target === e.currentTarget && selectedBranches.size === 0) onClose();
-    };
-
     const toggleBranch = (branchName: string) => {
         const updated = new Set(selectedBranches);
         if (updated.has(branchName)) {
@@ -64,105 +56,63 @@ export function DeleteBranchesModal({ snapshot, onClose }: Readonly<DeleteBranch
         onClose();
     };
 
-    if (confirming && selectedBranches.size > 0) {
-        return (
-            <div className="modal-backdrop" onClick={handleBackdropClick}>
-                <div ref={dialogRef} className="modal delete-branches-modal" role="dialog" aria-modal="true" aria-label="Confirm Delete Branches">
-                    <header className="modal__header modal__header--hero">
-                        <div className="modal__title-group">
-                            <span className="modal__eyebrow">Destructive action</span>
-                            <h2>Confirm Delete</h2>
-                        </div>
-                        <button ref={closeRef} type="button" className="modal__close" onClick={onClose} aria-label="Close">
-                            <i className="codicon codicon-close" aria-hidden="true" />
-                        </button>
-                    </header>
-
-                    <div className="modal__body">
-                        <div className="delete-confirm">
-                            <i className="codicon codicon-warning delete-confirm__icon" aria-hidden="true" />
-                            <div>
-                                <strong>Delete {selectedBranches.size} local branch{selectedBranches.size === 1 ? '' : 'es'}?</strong>
-                                <p>This removes the local branch refs. Remote branches are not deleted.</p>
-                            </div>
-                        </div>
-
-                        <div className="delete-branch-list delete-branch-list--danger">
-                            {Array.from(selectedBranches).map((branchName) => (
-                                <div key={branchName} className="delete-branch-row delete-branch-row--readonly">
-                                    <i className="codicon codicon-git-branch" aria-hidden="true" />
-                                    <span>{branchName}</span>
-                                </div>
-                            ))}
-                        </div>
-
-                    </div>
-                    <footer className="modal__footer modal__footer--destructive"><button type="button" className="button--ghost" onClick={() => setConfirming(false)}>Cancel</button><button type="button" data-modal-primary className="button--danger" onClick={handleDelete}>Delete ({selectedBranches.size})</button></footer>
-                </div>
-            </div>
-        );
-    }
-
     return (
-        <div className="modal-backdrop" onClick={handleBackdropClick}>
-            <div ref={dialogRef} className="modal delete-branches-modal" role="dialog" aria-modal="true" aria-label="Delete Local Branches">
-                <header className="modal__header modal__header--hero">
-                    <div className="modal__title-group">
-                        <span className="modal__eyebrow">{deletableBranches.length} deletable</span>
-                        <h2>Delete Local Branches</h2>
-                    </div>
-                    <button ref={closeRef} type="button" className="modal__close" onClick={onClose} aria-label="Close">
-                        <i className="codicon codicon-close" aria-hidden="true" />
-                    </button>
-                </header>
-
-                <div className="modal__body">
-                    <section className="settings-section">
-                        {deletableBranches.length === 0 ? (
-                            <div className="modal-empty">
-                                <i className="codicon codicon-check" aria-hidden="true" />
-                                <span>No local branches available to delete.</span>
-                            </div>
-                        ) : (
-                            <>
-                                <div className="delete-branch-toolbar">
-                                    <label className="settings-toggle">
+        <RepoDialog
+            key={confirming ? 'confirm' : 'select'}
+            title={confirming ? 'Confirm deletion' : 'Delete local branches'}
+            context={confirming ? 'Destructive action' : `${deletableBranches.length} deletable`}
+            onClose={onClose}
+            onCancel={confirming ? () => setConfirming(false) : onClose}
+            dismissOnBackdrop={selectedBranches.size === 0}
+            action={
+                <button
+                    type="button"
+                    className="dialog-danger"
+                    disabled={!selectedBranches.size}
+                    onClick={confirming ? handleDelete : () => setConfirming(true)}
+                >
+                    Delete ({selectedBranches.size})
+                </button>
+            }
+        >
+            <section className="dialog-section">
+                {confirming ? (
+                    <>
+                        <p className="dialog-warning" role="alert">
+                            <TriangleAlert aria-hidden="true" />
+                            Delete the selected local branches? Remote branches will be kept.
+                        </p>
+                        <ul>{Array.from(selectedBranches, (name) => <li key={name}><code>{name}</code></li>)}</ul>
+                    </>
+                ) : deletableBranches.length === 0 ? (
+                    <p className="dialog-empty">No local branches available to delete.</p>
+                ) : (
+                    <>
+                        <div className="dialog-toolbar">
+                            <label className="dialog-choice">
+                                <input type="checkbox" checked={selectedBranches.size === deletableBranches.length} onChange={selectAll} />
+                                Select all
+                            </label>
+                            <small>{selectedBranches.size} selected</small>
+                        </div>
+                        <ul>
+                            {deletableBranches.map((branch) => (
+                                <li key={branch.name}>
+                                    <label className="branch-row">
                                         <input
                                             type="checkbox"
-                                            checked={selectedBranches.size === deletableBranches.length}
-                                            onChange={selectAll}
+                                            checked={selectedBranches.has(branch.shortName)}
+                                            onChange={() => toggleBranch(branch.shortName)}
                                         />
-                                        <span>Select all</span>
+                                        <code>{branch.shortName}</code>
+                                        {branch.upstream && <code className="branch-row__upstream" title={branch.upstream}>{branch.upstream}</code>}
                                     </label>
-                                    <span>{selectedBranches.size} selected</span>
-                                </div>
-
-                                <div className="delete-branch-list">
-                                    {deletableBranches.map((branch) => {
-                                        const selected = selectedBranches.has(branch.shortName);
-                                        return (
-                                            <label key={branch.name} className={`delete-branch-row${selected ? ' delete-branch-row--selected' : ''}`}>
-                                                <input
-                                                    type="checkbox"
-                                                    checked={selected}
-                                                    onChange={() => toggleBranch(branch.shortName)}
-                                                />
-                                                <i className="codicon codicon-git-branch" aria-hidden="true" />
-                                                <span className="delete-branch-row__name">{branch.shortName}</span>
-                                                {branch.upstream ? (
-                                                    <span className="delete-branch-row__upstream">{branch.upstream}</span>
-                                                ) : null}
-                                            </label>
-                                        );
-                                    })}
-                                </div>
-                            </>
-                        )}
-                    </section>
-
-                </div>
-                <footer className="modal__footer modal__footer--destructive"><button type="button" className="button--ghost" onClick={onClose}>Cancel</button><button type="button" data-modal-primary className="button--danger" disabled={selectedBranches.size === 0} onClick={() => setConfirming(true)}>Delete ({selectedBranches.size})</button></footer>
-            </div>
-        </div>
+                                </li>
+                            ))}
+                        </ul>
+                    </>
+                )}
+            </section>
+        </RepoDialog>
     );
 }

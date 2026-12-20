@@ -1,10 +1,17 @@
 import { build } from 'esbuild';
+import { copyFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const watch = process.argv.includes('--watch');
 const root = path.dirname(fileURLToPath(import.meta.url));
 const fromRoot = (relativePath) => path.join(root, relativePath).replaceAll('\\', '/');
+
+// The webview embeds the fonts and icons, so ship their notices with the bundle.
+await mkdir(fromRoot('dist/licenses'), { recursive: true });
+for (const pkg of ['@fontsource-variable/inter', '@fontsource/jetbrains-mono', 'lucide-react']) {
+  await copyFile(fromRoot(`node_modules/${pkg}/LICENSE`), fromRoot(`dist/licenses/${path.basename(pkg)}.txt`));
+}
 
 const sharedOptions = {
   bundle: true,
