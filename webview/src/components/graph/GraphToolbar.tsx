@@ -50,7 +50,7 @@ export function GraphToolbar({
             </button>
             <button
                 type="button"
-                className="panel__settings-btn"
+                className="panel__settings-btn graph-toolbar__wide-action"
                 onClick={onOpenPR}
                 title="Create Pull Request"
                 aria-label="Create Pull Request"
@@ -59,7 +59,7 @@ export function GraphToolbar({
             </button>
             <button
                 type="button"
-                className="panel__settings-btn"
+                className="panel__settings-btn graph-toolbar__wide-action"
                 onClick={onOpenWorktreeModal}
                 title="Worktree Manager"
                 aria-label="Worktree Manager"
@@ -68,7 +68,7 @@ export function GraphToolbar({
             </button>
             <button
                 type="button"
-                className="panel__settings-btn"
+                className="panel__settings-btn graph-toolbar__wide-action"
                 onClick={onOpenStashModal}
                 title="Git Stash"
                 aria-label="Git Stash"
@@ -87,6 +87,15 @@ export function GraphToolbar({
             </button>
             {moreActionsOpen ? (
                 <div className="panel-actions-menu">
+                    <button type="button" className="graph-toolbar__compact-action" onClick={() => runMenuAction(onOpenPR)}>
+                        <i className="codicon codicon-git-pull-request-create" aria-hidden="true" /> Create Pull Request
+                    </button>
+                    <button type="button" className="graph-toolbar__compact-action" onClick={() => runMenuAction(onOpenWorktreeModal)}>
+                        <i className="codicon codicon-repo-clone" aria-hidden="true" /> Worktree Manager
+                    </button>
+                    <button type="button" className="graph-toolbar__compact-action" onClick={() => runMenuAction(onOpenStashModal)}>
+                        <i className="codicon codicon-archive" aria-hidden="true" /> Git Stash
+                    </button>
                     <button type="button" onClick={() => runMenuAction(onOpenBranchCompareModal)}>
                         <i className="codicon codicon-git-compare" aria-hidden="true" /> Compare Branches
                     </button>

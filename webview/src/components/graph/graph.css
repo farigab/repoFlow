@@ -21,6 +21,7 @@
 .graph .panel__settings-btn { color: var(--graph-muted); width: 36px; height: 36px; }
 .graph .panel__settings-btn:hover { color: var(--text); }
 .graph .panel__settings-btn .codicon { font-size: 16px; }
+.graph-toolbar__compact-action { display: none !important; }
 .graph button:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--text)); outline-offset: -2px; }
 .graph__viewport { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .graph__body { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
@@ -139,11 +140,13 @@ mark.find-highlight { background: color-mix(in srgb, var(--warning) 45%, transpa
 }
 
 @container commits (max-width: 410px) {
-  .graph-row { column-gap: 8px; padding-right: 10px; font-size: 12px; }
-  .graph-row__refs { max-width: 38%; }
+  .graph-row { grid-template-columns: minmax(0, 1fr) max-content; grid-template-rows: auto auto; column-gap: 8px; padding-right: 10px; font-size: 12px; }
+  .graph-row__title-line { grid-column: 1 / -1; }
+  .graph-row__author, .graph-row time { display: none; }
+  .graph-row code { grid-column: 2; grid-row: 2; }
+  .graph-row__refs { max-width: 42%; }
   .graph-row__refs > :not(:first-child) { display: none; }
   .graph-row__subject { font-size: 13px; }
-  .graph-row time { max-width: 110px; }
 }
 
 @container commits (max-width: 290px) {
@@ -156,6 +159,8 @@ mark.find-highlight { background: color-mix(in srgb, var(--warning) 45%, transpa
   .graph__heading span { display: none; }
   .graph .panel__header-actions { gap: 0; }
   .graph .panel__settings-btn { width: 32px; }
+  .graph .graph-toolbar__wide-action { display: none; }
+  .graph .graph-toolbar__compact-action { display: flex !important; }
   .graph .find-bar { flex-wrap: wrap; gap: 4px; justify-content: space-between; }
   .graph .find-bar__search-wrap { width: 100%; }
   .graph .find-bar__sep { display: none; }
