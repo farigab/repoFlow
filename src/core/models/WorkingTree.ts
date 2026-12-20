@@ -27,4 +27,6 @@ export interface WorkingTreeStatus {
   specialState?: RepoSpecialState;
   /** ISO timestamp from FETCH_HEAD mtime — when the last `git fetch` ran. */
   lastFetchAt?: string;
+  /** Latest RepoFlow safety reference created before an interactive rebase. */
+  rebaseBackup?: { ref: string; subject: string };
 }

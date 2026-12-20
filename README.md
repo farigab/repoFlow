@@ -49,7 +49,7 @@ Filter the graph by commit message, hash, author, branch or date range.
 
 Right-click any commit to: checkout, cherry-pick, create a branch from it, open the interactive rebase planner with that commit as the base, copy the hash or open it in the terminal.
 
-The interactive rebase planner is also available from the graph's **More Actions** menu. It supports reordering commits, squash, fixup, reword, edit and drop, with a live history preview. Changed files open in VS Code's native side-by-side diff against the selected base. Run **Check for conflicts** to replay the plan in a disposable worktree before changing the current branch. Reword replaces the selected commit message; Edit pauses the rebase with an **Amend commit** terminal action and Continue in the repository status banner.
+The interactive rebase planner is also available from the graph's **More Actions** menu. It supports reordering commits, squash, fixup, reword, edit and drop, with a live history preview. Changed files open in VS Code's native side-by-side diff against the selected base. Run **Check for conflicts** to replay the plan in a disposable worktree before changing the current branch; the first conflicting commit and files are shown. RepoFlow saves the original history before rewriting it and shows **Restore pre-rebase history** in the repository status banner. Active replays report commit progress. Edit pauses the rebase with an **Amend commit** terminal action and Continue in the repository status banner.
 
 ---
 

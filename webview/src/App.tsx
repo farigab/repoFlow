@@ -66,7 +66,8 @@ export function App() {
     const [rebasePreviewFiles, setRebasePreviewFiles] = useState<BranchCompareResult['files']>([]);
     const [rebaseMergeCommitCount, setRebaseMergeCommitCount] = useState(0);
     const [rebasePlanBaseRef, setRebasePlanBaseRef] = useState<string>();
-    const [rebasePreflight, setRebasePreflight] = useState<{ baseRef: string; planKey: string; conflicts: string[]; error?: string } | null>(null);
+    const [rebasePreflight, setRebasePreflight] = useState<{ baseRef: string; planKey: string; conflicts: string[]; conflictCommit?: { hash: string; subject: string }; error?: string } | null>(null);
+    const [rebaseProgress, setRebaseProgress] = useState<{ completed: number; total: number; commitHash: string } | null>(null);
     const [undoEntries, setUndoEntries] = useState<UndoEntry[]>([]);
     const [worktreeError, setWorktreeError] = useState<{ message: string; path?: string; canForce?: boolean } | null>(null);
     const [isUncommittedSelected, setIsUncommittedSelected] = useState(false);
@@ -134,6 +135,7 @@ export function App() {
                 }
                 case 'busy':
                     setBusy(message.payload);
+                    if (!message.payload.value) setRebaseProgress(null);
                     return;
                 case 'notification':
                     setNotification(message.payload);
@@ -160,6 +162,9 @@ export function App() {
                     return;
                 case 'rebasePreflight':
                     if (message.payload.repoRoot === activeRepoRootRef.current) setRebasePreflight(message.payload);
+                    return;
+                case 'rebaseProgress':
+                    if (message.payload.repoRoot === activeRepoRootRef.current) setRebaseProgress(message.payload);
                     return;
                 case 'undoEntries':
                     setUndoEntries(message.payload.entries);
@@ -379,7 +384,7 @@ export function App() {
         vscode.postMessage({ type: 'loadMore', payload: { limit } });
     }, []);
 
-    const handleBannerAction = useCallback((action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend') => {
+    const handleBannerAction = useCallback((action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase') => {
         if (!snapshot) return;
         const repoRoot = snapshot.repoRoot;
         const state = snapshot.localChanges.specialState ?? '';
@@ -389,7 +394,8 @@ export function App() {
         else if (action === 'pull') vscode.postMessage({ type: 'pullRepo', payload: { repoRoot } });
         else if (action === 'push') vscode.postMessage({ type: 'pushRepo', payload: { repoRoot } });
         else if (action === 'push-with-lease') vscode.postMessage({ type: 'pushWithLeaseRepo', payload: { repoRoot } });
-        else if (action === 'amend') vscode.postMessage({ type: 'openRepoTerminal', payload: { repoRoot, command: 'git commit --amend' } });
+        else if (action === 'amend') vscode.postMessage({ type: 'openRepoTerminal', payload: { repoRoot } });
+        else if (action === 'restore-rebase' && snapshot.localChanges.rebaseBackup) vscode.postMessage({ type: 'restoreRebaseBackup', payload: { repoRoot, backupRef: snapshot.localChanges.rebaseBackup.ref } });
         else if (action === 'fetch') vscode.postMessage({ type: 'fetchRepo', payload: { repoRoot } });
     }, [snapshot]);
 
@@ -433,6 +439,7 @@ export function App() {
 
     const handleStartRebasePlan = useCallback((baseRef: string, plan: RebasePlanItem[]) => {
         if (!snapshot) return;
+        setRebaseProgress(null);
         setRebasePlannerOpen(false);
         vscode.postMessage({ type: 'startRebasePlan', payload: { repoRoot: snapshot.repoRoot, baseRef, plan } });
     }, [snapshot]);
@@ -495,6 +502,7 @@ export function App() {
                     onOpenUndoModal={handleOpenUndoModal}
                     onOpenRebasePlanner={handleOpenRebasePlanner}
                     onBannerAction={handleBannerAction}
+                    rebaseProgress={rebaseProgress}
                     onOpenConflictFile={handleOpenConflictFile}
                 />
 

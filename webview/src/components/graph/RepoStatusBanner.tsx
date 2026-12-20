@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { WorkingTreeStatus } from '../../../../src/core/models';
 import { buildRepoSummary } from '../../../../src/shared/repoSummary';
 
-export type RepoBannerAction = 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend';
+export type RepoBannerAction = 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase';
 
 function formatTimeAgo(isoDate: string): string {
     const seconds = Math.floor((Date.now() - new Date(isoDate).getTime()) / 1000);
@@ -19,9 +19,10 @@ interface RepoStatusBannerProps {
     status: WorkingTreeStatus;
     onAction: (action: RepoBannerAction) => void;
     onOpenConflictFile: (filePath: string) => void;
+    rebaseProgress: { completed: number; total: number; commitHash: string } | null;
 }
 
-export function RepoStatusBanner({ status, onAction, onOpenConflictFile }: RepoStatusBannerProps) {
+export function RepoStatusBanner({ status, onAction, onOpenConflictFile, rebaseProgress }: RepoStatusBannerProps) {
     const [, setClockTick] = useState(0);
 
     useEffect(() => {
@@ -87,6 +88,11 @@ export function RepoStatusBanner({ status, onAction, onOpenConflictFile }: RepoS
                             <i className="codicon codicon-terminal" aria-hidden="true" /> Amend commit
                         </button>
                     )}
+                    {status.rebaseBackup && (
+                        <button type="button" className="repo-status-banner__btn repo-status-banner__btn--danger" onClick={() => onAction('restore-rebase')} title={`Restore history saved before rebase: ${status.rebaseBackup.subject}`}>
+                            <i className="codicon codicon-history" aria-hidden="true" /> Restore pre-rebase history
+                        </button>
+                    )}
                     {canSkip && (
                         <button type="button" className="repo-status-banner__btn" onClick={() => onAction('skip')} title="Skip current commit during rebase">
                             <i className="codicon codicon-debug-step-over" aria-hidden="true" /> Skip
@@ -119,6 +125,9 @@ export function RepoStatusBanner({ status, onAction, onOpenConflictFile }: RepoS
             </div>
             {status.specialState === 'rebasing' && !hasConflicts && (
                 <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-info" aria-hidden="true" /> Rebase paused. Amend the current commit if needed, then select Continue.</div>
+            )}
+            {rebaseProgress && (
+                <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" /> Applying commit {rebaseProgress.completed} of {rebaseProgress.total} · {rebaseProgress.commitHash.slice(0, 8)}</div>
             )}
             {hasConflicts && (
                 <div className="repo-status-banner__conflicts">

@@ -7,22 +7,25 @@ export type RebasePlanAction = 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' |
 export interface RebasePlanEntry { hash: string; action: RebasePlanAction; message?: string; }
 export type GitCommand = (repoRoot: string, args: string[], options?: GitRunOptions) => Promise<string>;
 
-export async function createRebaseSequenceEditor(plan: RebasePlanEntry[]): Promise<{ path: string; command: string }> {
+export async function createRebaseSequenceEditor(plan: RebasePlanEntry[], progressPath?: string): Promise<{ path: string; command: string }> {
   const editorPath = path.join(os.tmpdir(), `repoflow-sequence-editor-${Date.now()}-${Math.random().toString(36).slice(2)}.cjs`);
   const planBase64 = Buffer.from(JSON.stringify(plan), 'utf8').toString('base64');
   const source = [
     "const fs = require('node:fs');",
     "const plan = JSON.parse(Buffer.from(process.argv[2], 'base64').toString('utf8'));",
-    "const todoPath = process.argv[3];",
+    "const progressPath = process.argv[3] === '-' ? '' : Buffer.from(process.argv[3], 'base64').toString('utf8');",
+    "const todoPath = process.argv[4];",
     "const lines = fs.readFileSync(todoPath, 'utf8').split(/\\r?\\n/);",
     "const picks = lines.map((line) => [line.match(/^\\s*pick\\s+([0-9a-f]+)/i)?.[1], line]).filter(([hash]) => hash);",
     "const quote = (value) => \"'\" + value.replace(/'/g, \"'\\\\''\") + \"'\";",
     "const applyAction = (line, action, message) => { if (action === 'reword') { const code = \"const cp=require('node:child_process');const m=Buffer.from(process.argv[1],'base64').toString('utf8');cp.execFileSync('git',['commit','--amend','-m',m],{stdio:'inherit'});\"; return [line.replace(/^\\s*pick\\b/, 'pick'), 'exec ' + quote(process.execPath) + ' -e ' + quote(code) + ' ' + Buffer.from(message.trim(), 'utf8').toString('base64')]; } return [line.replace(/^\\s*pick\\b/, action)]; };",
     "const ordered = plan.some(({ action }) => action === 'merge') ? lines.flatMap((line) => { const match = line.match(/^\\s*pick\\s+([0-9a-f]+)/i); if (!match) return [line]; const item = plan.find(({ hash }) => hash.startsWith(match[1])); if (!item) throw new Error('Commit missing from rebase todo: ' + match[1]); return applyAction(line, item.action, item.message); }) : plan.flatMap(({ hash, action, message }) => { const line = picks.find(([shortHash]) => hash.startsWith(shortHash))?.[1]; if (!line) throw new Error('Commit missing from rebase todo: ' + hash); return applyAction(line, action, message); });",
-    "fs.writeFileSync(todoPath, ordered.join('\\n') + '\\n');"
+    "const sequence = progressPath ? ordered.flatMap((line) => { const match = line.match(/^\\s*(?:pick|squash|fixup|edit)\\s+([0-9a-f]+)/i) || line.match(/^\\s*merge\\s+-[Cc]\\s+([0-9a-f]+)/i); if (!match) return [line]; const index = ordered.slice(0, ordered.indexOf(line) + 1).filter((entry) => /^\\s*(?:pick|squash|fixup|edit)\\s+[0-9a-f]+/i.test(entry) || /^\\s*merge\\s+-[Cc]\\s+[0-9a-f]+/i.test(entry)).length; const value = index + '/' + ordered.filter((entry) => /^\\s*(?:pick|squash|fixup|edit)\\s+[0-9a-f]+/i.test(entry) || /^\\s*merge\\s+-[Cc]\\s+[0-9a-f]+/i.test(entry)).length + ' ' + match[1]; const code = \"require('node:fs').writeFileSync(\" + JSON.stringify(progressPath) + \",\" + JSON.stringify(value) + \")\"; return ['exec ' + quote(process.execPath) + ' -e ' + quote(code), line]; }) : ordered;",
+    "fs.writeFileSync(todoPath, sequence.join('\\n') + '\\n');"
   ].join('\n');
   await fs.writeFile(editorPath, source, 'utf8');
-  return { path: editorPath, command: `"${process.execPath}" "${editorPath}" ${planBase64}` };
+  const progressBase64 = progressPath ? Buffer.from(progressPath, 'utf8').toString('base64') : '-';
+  return { path: editorPath, command: `"${process.execPath}" "${editorPath}" ${planBase64} ${progressBase64}` };
 }
 
 export async function preflightRebasePlan(
@@ -30,17 +33,51 @@ export async function preflightRebasePlan(
   onto: string,
   plan: RebasePlanEntry[],
   runGit: GitCommand,
-  runPlan: (root: string, baseRef: string, items: RebasePlanEntry[]) => Promise<void>
-): Promise<{ conflicts: string[] }> {
+  runPlan: (root: string, baseRef: string, items: RebasePlanEntry[]) => Promise<unknown>
+): Promise<{ conflicts: string[]; conflictCommit?: { hash: string; subject: string } }> {
   const worktreePath = path.join(os.tmpdir(), `repoflow-rebase-check-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   await runGit(repoRoot, ['worktree', 'add', '--detach', worktreePath, 'HEAD']);
   const unmergedPaths = async () => (await runGit(worktreePath, ['diff', '--name-only', '--diff-filter=U', '-z'], { logErrors: false }).catch(() => '')).split('\0').filter(Boolean);
+  const stoppedCommit = async () => {
+    const stateFiles: Array<[string, boolean]> = [['rebase-merge/done', true], ['rebase-merge/git-rebase-todo', false]];
+    for (const [statePath, last] of stateFiles) {
+      const gitPath = (await runGit(worktreePath, ['rev-parse', '--git-path', statePath], { logErrors: false }).catch(() => '')).trim();
+      if (!gitPath) continue;
+      const text = await fs.readFile(path.isAbsolute(gitPath) ? gitPath : path.join(worktreePath, gitPath), 'utf8').catch(() => '');
+      const lines = text.split(/\r?\n/);
+      if (last) lines.reverse();
+      const command = lines.find((line) => /^\s*(?:pick|squash|fixup|edit|merge\s+-[Cc])\s+[0-9a-f]+/i.test(line));
+      const commandHash = command?.match(/^\s*(?:pick|squash|fixup|edit)\s+([0-9a-f]+)|^\s*merge\s+-[Cc]\s+([0-9a-f]+)/i);
+      const prefix = commandHash?.[1] ?? commandHash?.[2];
+      const original = prefix ? plan.find((item) => item.hash.startsWith(prefix)) : undefined;
+      if (original) {
+        const subject = await runGit(worktreePath, ['show', '-s', '--format=%s', original.hash], { logErrors: false }).catch(() => '');
+        return { hash: original.hash, subject: subject.trim() };
+      }
+    }
+    for (const statePath of ['rebase-merge/stopped-sha', 'rebase-apply/original-commit']) {
+      const gitPath = (await runGit(worktreePath, ['rev-parse', '--git-path', statePath], { logErrors: false }).catch(() => '')).trim();
+      if (!gitPath) continue;
+      const hash = (await fs.readFile(path.isAbsolute(gitPath) ? gitPath : path.join(worktreePath, gitPath), 'utf8').catch(() => '')).trim();
+      if (!hash) continue;
+      const metadata = (await runGit(worktreePath, ['show', '-s', '--format=%H%x1f%s', hash], { logErrors: false }).catch(() => '')).split('\x1f');
+      if (metadata[0]) {
+        const subject = metadata[1] ?? '';
+        for (const item of plan) {
+          const originalSubject = await runGit(worktreePath, ['show', '-s', '--format=%s', item.hash], { logErrors: false }).catch(() => '');
+          if (originalSubject.trim() === subject) return { hash: item.hash, subject };
+        }
+        return { hash: metadata[0], subject };
+      }
+    }
+    return undefined;
+  };
   try {
     try {
       await runPlan(worktreePath, onto, plan);
     } catch (error) {
       const conflicts = await unmergedPaths();
-      if (conflicts.length > 0) return { conflicts };
+      if (conflicts.length > 0) return { conflicts, conflictCommit: await stoppedCommit() };
       throw error;
     }
     // Edit intentionally pauses. Continue in this disposable worktree to check
@@ -53,7 +90,7 @@ export async function preflightRebasePlan(
         await runGit(worktreePath, ['rebase', '--continue'], { env: { GIT_EDITOR: 'true' } });
       } catch (error) {
         const conflicts = await unmergedPaths();
-        if (conflicts.length > 0) return { conflicts };
+        if (conflicts.length > 0) return { conflicts, conflictCommit: await stoppedCommit() };
         throw error;
       }
     }

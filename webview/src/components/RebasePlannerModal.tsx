@@ -20,7 +20,7 @@ interface RebasePlannerModalProps {
     onStart: (baseRef: string, plan: RebasePlanItem[]) => void;
     onOpenFile: (filePath: string) => void;
     onOpenDiff: (request: Omit<DiffRequest, 'repoRoot'>) => void;
-    preflightResult: { baseRef: string; planKey: string; conflicts: string[]; error?: string } | null;
+    preflightResult: { baseRef: string; planKey: string; conflicts: string[]; conflictCommit?: { hash: string; subject: string }; error?: string } | null;
     onCheckConflicts: (baseRef: string, plan: RebasePlanItem[]) => void;
     onClose: () => void;
 }
@@ -276,7 +276,7 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                             <button type="button" className="rebase-preflight__button" disabled={busy || !planReady || hasLocalChanges || !plan.length} onClick={() => onCheckConflicts(baseRef, plan)}><i className="codicon codicon-shield" /> Check for conflicts</button>
                             {currentPreflight?.error ? <p className="rebase-preflight__result rebase-preflight__result--error"><i className="codicon codicon-error" /> {currentPreflight.error}</p> : null}
                             {currentPreflight && !currentPreflight.error && currentPreflight.conflicts.length === 0 ? <p className="rebase-preflight__result"><i className="codicon codicon-check" /> No conflicts found in the temporary replay.</p> : null}
-                            {currentPreflight && currentPreflight.conflicts.length > 0 ? <div className="rebase-preflight__result rebase-preflight__result--warning"><p><i className="codicon codicon-warning" /> Potential conflicts in {currentPreflight.conflicts.length} file{currentPreflight.conflicts.length === 1 ? '' : 's'}:</p>{currentPreflight.conflicts.map((filePath) => <button type="button" key={filePath} onClick={() => onOpenFile(filePath)}><i className="codicon codicon-go-to-file" />{filePath}</button>)}</div> : null}
+                            {currentPreflight && currentPreflight.conflicts.length > 0 ? <div className="rebase-preflight__result rebase-preflight__result--warning"><p><i className="codicon codicon-warning" /> First conflict at {currentPreflight.conflictCommit?.subject ?? 'commit'}{currentPreflight.conflictCommit ? ` (${currentPreflight.conflictCommit.hash.slice(0, 8)})` : ''}. Review {currentPreflight.conflicts.length} file{currentPreflight.conflicts.length === 1 ? '' : 's'}:</p>{currentPreflight.conflicts.map((filePath) => <button type="button" key={filePath} onClick={() => onOpenFile(filePath)}><i className="codicon codicon-go-to-file" />{filePath}</button>)}</div> : null}
                         </div>
                         <p className="rebase-planner__notice"><i className="codicon codicon-shield" /> Rewriting shared history may require a force-with-lease push.</p>
                     </aside>

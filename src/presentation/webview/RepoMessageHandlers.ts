@@ -57,6 +57,7 @@ export class RepoMessageHandlers {
       loadRebasePlan: async (payload) => this.handleLoadRebasePlan(payload),
       startRebasePlan: async (payload) => this.handleStartRebasePlan(payload),
       preflightRebasePlan: async (payload) => this.handlePreflightRebasePlan(payload),
+      restoreRebaseBackup: async (payload) => this.handleRestoreRebaseBackup(payload),
       resetToCommit: async (payload) => this.handleResetToCommit(payload),
       copyHash: async (payload) => this.handleCopyHash(payload),
       copySubject: async (payload) => this.handleCopySubject(payload),
@@ -342,7 +343,9 @@ export class RepoMessageHandlers {
     );
     if (confirmed !== 'Start Rebase') return;
     await this.options.host.executeRepositoryAction('Rebasing commits...', async () => {
-      await this.options.repository.rebaseWithPlan(repoRoot, baseRef, plan);
+      await this.options.repository.rebaseWithPlan(repoRoot, baseRef, plan, (progress) => {
+        void this.options.postMessage({ type: 'rebaseProgress', payload: { repoRoot, ...progress } });
+      });
     }, 'Rebase plan applied. Check the repository banner if the operation is paused.');
   }
 
@@ -350,16 +353,30 @@ export class RepoMessageHandlers {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const baseRef = assertSafeGitRef(payload.baseRef, 'rebase base');
     try {
-      let result: { conflicts: string[] } | undefined;
+      let result: { conflicts: string[]; conflictCommit?: { hash: string; subject: string } } | undefined;
       await this.options.host.withBusy('Checking rebase conflicts in a temporary worktree...', async () => {
         result = await this.options.repository.preflightRebasePlan(repoRoot, baseRef, payload.plan);
       });
       if (!result) throw new Error('Rebase preflight did not return a result.');
-      await this.options.postMessage({ type: 'rebasePreflight', payload: { repoRoot, baseRef, planKey: JSON.stringify(payload.plan), conflicts: result.conflicts } });
+      await this.options.postMessage({ type: 'rebasePreflight', payload: { repoRoot, baseRef, planKey: JSON.stringify(payload.plan), conflicts: result.conflicts, conflictCommit: result.conflictCommit } });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       await this.options.postMessage({ type: 'rebasePreflight', payload: { repoRoot, baseRef, planKey: JSON.stringify(payload.plan), conflicts: [], error: message } });
     }
+  }
+
+  private async handleRestoreRebaseBackup(payload: PayloadFor<'restoreRebaseBackup'>): Promise<void> {
+    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-[0-9a-f]{8}$/i.test(payload.backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
+    const confirmed = await vscode.window.showWarningMessage(
+      `Restore the history saved before the rebase (${payload.backupRef.split('/').at(-1)}). This resets the current branch and discards uncommitted changes.`,
+      { modal: true },
+      'Restore History'
+    );
+    if (confirmed !== 'Restore History') return;
+    await this.options.host.executeRepositoryAction('Restoring pre-rebase history...', async () => {
+      await this.options.repository.restoreRebaseBackup(repoRoot, payload.backupRef);
+    }, 'Previous commit history restored.');
   }
 
   private async handleResetToCommit(payload: PayloadFor<'resetToCommit'>): Promise<void> {
@@ -619,7 +636,7 @@ export class RepoMessageHandlers {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const terminal = vscode.window.createTerminal({ cwd: repoRoot, name: 'RepoFlow: Amend commit' });
     terminal.show(true);
-    if (payload.command) terminal.sendText(payload.command);
+    terminal.sendText('git commit --amend');
   }
 
   private async handleCompareBranches(payload: PayloadFor<'compareBranches'>): Promise<void> {

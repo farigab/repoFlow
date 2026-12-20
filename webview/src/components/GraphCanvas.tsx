@@ -26,6 +26,7 @@ interface GraphCanvasProps {
     onOpenUndoModal: () => void;
     onOpenRebasePlanner: () => void;
     onBannerAction: (action: RepoBannerAction) => void;
+    rebaseProgress: { completed: number; total: number; commitHash: string } | null;
     onOpenConflictFile: (filePath: string) => void;
 }
 
@@ -46,6 +47,7 @@ export function GraphCanvas({
     onOpenUndoModal,
     onOpenRebasePlanner,
     onBannerAction,
+    rebaseProgress,
     onOpenConflictFile
 }: GraphCanvasProps) {
     const graphWidth = Math.max(110, 52 + (snapshot.maxLane + 1) * GRAPH_LANE_GAP);
@@ -190,7 +192,7 @@ export function GraphCanvas({
                 />
             </header>
 
-            <RepoStatusBanner status={snapshot.localChanges} onAction={onBannerAction} onOpenConflictFile={onOpenConflictFile} />
+            <RepoStatusBanner status={snapshot.localChanges} onAction={onBannerAction} onOpenConflictFile={onOpenConflictFile} rebaseProgress={rebaseProgress} />
 
             <div className="graph__body">
                 {searchOpen && (

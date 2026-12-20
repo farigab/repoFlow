@@ -11,6 +11,8 @@
 
 - **Added:** Interactive rebase planning with commit reordering, squash, fixup, drop, reword (including multiline messages), and edit/pause workflows.
 - **Added:** Rebase previews now show changed files that open directly in the native VS Code editor when clicked.
+- **Added:** Rebase plans can be preflighted for conflicts in a disposable worktree, with the first conflicting commit and files identified before changing the current branch.
+- **Added:** Every rebase saves a local history backup that can be restored from the repository status banner; active replays report their current commit and progress.
 - **Added:** Merge commits are preserved during rebases, with incompatible reordering and combine actions disabled while preserving merge topology.
 - **Added:** Repository status now offers a confirmed `--force-with-lease` push for safely publishing rewritten history.
 - **Changed:** Repository status and branch comparison surfaces explain divergence and make conflict resolution actions easier to reach.

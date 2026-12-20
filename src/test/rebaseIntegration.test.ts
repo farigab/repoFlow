@@ -37,8 +37,8 @@ async function commitFile(root: string, file: string, content: string, message: 
   return git(root, ['rev-parse', 'HEAD']);
 }
 
-async function runPlan(root: string, base: string, plan: RebasePlanEntry[]): Promise<void> {
-  const editor = await createRebaseSequenceEditor(plan);
+async function runPlan(root: string, base: string, plan: RebasePlanEntry[], progressPath?: string): Promise<void> {
+  const editor = await createRebaseSequenceEditor(plan, progressPath);
   try {
     await git(root, ['-c', 'rebase.autoSquash=false', 'rebase', '-i', ...(plan.some((item) => item.action === 'merge') ? ['--rebase-merges'] : []), base], {
       GIT_SEQUENCE_EDITOR: editor.command,
@@ -126,7 +126,59 @@ test('preflight detects conflicts in a disposable worktree and leaves the origin
     const runner = new GitCommandRunner(output);
     const result = await preflightRebasePlan(root, onto, [{ hash: feature, action: 'pick' }], (cwd, args, options) => runner.run(cwd, args, options), async (cwd, target, plan) => runPlan(cwd, target, plan));
     assert.deepEqual(result.conflicts, ['shared.txt']);
+    assert.equal(result.conflictCommit?.hash, feature);
     assert.equal(await git(root, ['rev-parse', 'HEAD']), originalHead);
     assert.equal((await git(root, ['worktree', 'list', '--porcelain'])).split('worktree ').length - 1, 1);
+    assert.equal(await git(root, ['for-each-ref', '--format=%(refname)', 'refs/repoflow/rebase-backups']), '');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('preflight continues past Edit and identifies the later conflicting commit', async () => {
+  const { root, base: initialBase } = await makeRepo();
+  let base = initialBase;
+  try {
+    await fs.writeFile(path.join(root, 'shared.txt'), 'base\n'); await git(root, ['add', '.']); await git(root, ['commit', '-m', 'add shared file']);
+    base = await git(root, ['rev-parse', 'HEAD']);
+    await git(root, ['checkout', '-b', 'feature']);
+    const edit = await commitFile(root, 'edit.txt', 'edit\n', 'editable commit');
+    const conflict = await commitFile(root, 'shared.txt', 'feature\n', 'conflicting commit');
+    await git(root, ['checkout', '-b', 'upstream', base]);
+    const onto = await commitFile(root, 'shared.txt', 'upstream\n', 'upstream change');
+    await git(root, ['checkout', 'feature']);
+    const runner = new GitCommandRunner(output);
+    const result = await preflightRebasePlan(root, onto, [
+      { hash: edit, action: 'edit' },
+      { hash: conflict, action: 'pick' }
+    ], (cwd, args, options) => runner.run(cwd, args, options), async (cwd, target, plan) => runPlan(cwd, target, plan));
+    assert.deepEqual(result.conflicts, ['shared.txt']);
+    assert.equal(result.conflictCommit?.subject, 'conflicting commit');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('sequence editor reports commit replay progress', async () => {
+  const { root, base } = await makeRepo();
+  const progressPath = path.join(root, 'progress.txt');
+  try {
+    await git(root, ['checkout', '-b', 'feature']);
+    const first = await commitFile(root, 'one.txt', 'one\n', 'first');
+    const second = await commitFile(root, 'two.txt', 'two\n', 'second');
+    await runPlan(root, base, [{ hash: first, action: 'pick' }, { hash: second, action: 'pick' }], progressPath);
+    assert.equal(await fs.readFile(progressPath, 'utf8'), `2/2 ${second.slice(0, 7)}`);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('pre-rebase backup refs can restore the original branch history', async () => {
+  const { root } = await makeRepo();
+  try {
+    await git(root, ['checkout', '-b', 'feature']);
+    const original = await commitFile(root, 'one.txt', 'one\n', 'original history');
+    const backupRef = `refs/repoflow/rebase-backups/${Date.now()}-${original.slice(0, 8)}`;
+    await git(root, ['update-ref', backupRef, 'HEAD']);
+    const backupStatus = await git(root, ['for-each-ref', '--count=1', '--sort=-refname', '--format=%(refname)%1f%(subject)', 'refs/repoflow/rebase-backups']);
+    assert.deepEqual(backupStatus.split('\x1f'), [backupRef, 'original history']);
+    await commitFile(root, 'two.txt', 'two\n', 'rewritten history');
+    await git(root, ['reset', '--hard', backupRef]);
+    assert.equal(await git(root, ['rev-parse', 'HEAD']), original);
+    assert.equal(await git(root, ['show-ref', '--verify', '--quiet', backupRef]).then(() => true, () => false), true);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });

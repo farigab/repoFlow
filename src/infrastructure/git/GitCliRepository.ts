@@ -1,4 +1,5 @@
 import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { buildGraphRows } from '../../application/graph/buildGraphRows';
@@ -308,12 +309,15 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async getLocalChanges(repoRoot: string): Promise<WorkingTreeStatus> {
-    const [raw, rawGitDir] = await Promise.all([
+    const [raw, rawGitDir, backupRaw] = await Promise.all([
       this.runGit(repoRoot, ['status', '--porcelain=2', '--branch', '--find-renames']),
-      this.runGit(repoRoot, ['rev-parse', '--git-dir'])
+      this.runGit(repoRoot, ['rev-parse', '--git-dir']),
+      this.runGit(repoRoot, ['for-each-ref', '--count=1', '--sort=-refname', '--format=%(refname)%1f%(subject)', 'refs/repoflow/rebase-backups']).catch(() => '')
     ]);
 
     const status = parseWorkingTreeStatus(raw);
+    const [backupRef, backupSubject] = backupRaw.trim().split('\x1f');
+    if (backupRef?.startsWith('refs/repoflow/rebase-backups/')) status.rebaseBackup = { ref: backupRef, subject: backupSubject ?? 'Pre-rebase history' };
 
     const gitDir = rawGitDir.trim();
     const resolvedGitDir = path.isAbsolute(gitDir) ? gitDir : path.join(repoRoot, gitDir);
@@ -589,8 +593,10 @@ export class GitCliRepository implements GitRepository {
   public async rebaseWithPlan(
     repoRoot: string,
     onto: string,
-    plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>
-  ): Promise<void> {
+    plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>,
+    onProgress?: (progress: { completed: number; total: number; commitHash: string }) => void,
+    options?: { createBackup?: boolean }
+  ): Promise<string> {
     const baseRef = onto.trim();
     if (!baseRef) throw new Error('Choose a base branch for the rebase.');
     if (plan.length === 0) throw new Error('The rebase plan has no commits.');
@@ -609,7 +615,20 @@ export class GitCliRepository implements GitRepository {
       if (item.action === 'pick' || item.action === 'reword' || item.action === 'edit') hasKeptPrevious = true;
     }
 
-    const editor = await createRebaseSequenceEditor(plan);
+    const backupRef = options?.createBackup === false ? '' : `refs/repoflow/rebase-backups/${Date.now()}-${(await this.runGit(repoRoot, ['rev-parse', '--short=8', 'HEAD'])).trim()}`;
+    if (backupRef) await this.runGit(repoRoot, ['update-ref', backupRef, 'HEAD']);
+    const progressPath = onProgress ? path.join(os.tmpdir(), `repoflow-rebase-progress-${process.pid}-${Date.now()}.txt`) : undefined;
+    const editor = await createRebaseSequenceEditor(plan, progressPath);
+    let lastProgress = '';
+    const pollProgress = async () => {
+      if (!progressPath || !onProgress) return;
+      const value = await fs.readFile(progressPath, 'utf8').catch(() => '');
+      if (!value || value === lastProgress) return;
+      lastProgress = value;
+      const match = /^(\d+)\/(\d+)\s+([0-9a-f]+)/i.exec(value.trim());
+      if (match) onProgress({ completed: Number(match[1]), total: Number(match[2]), commitHash: match[3] });
+    };
+    const progressTimer = progressPath ? setInterval(() => { void pollProgress(); }, 150) : undefined;
     try {
       await this.runGit(repoRoot, ['-c', 'rebase.autoSquash=false', 'rebase', '-i', ...(preserveMerges ? ['--rebase-merges'] : []), baseRef], {
         env: {
@@ -617,10 +636,23 @@ export class GitCliRepository implements GitRepository {
           GIT_EDITOR: 'true'
         }
       });
+      await pollProgress();
+      return backupRef;
     } finally {
+      if (progressTimer) clearInterval(progressTimer);
       this.clearGraphCaches();
       await fs.rm(editor.path, { force: true });
+      if (progressPath) await fs.rm(progressPath, { force: true });
     }
+  }
+
+  public async restoreRebaseBackup(repoRoot: string, backupRef: string): Promise<void> {
+    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
+    await this.runGit(repoRoot, ['show-ref', '--verify', '--quiet', backupRef]);
+    if ((await this.getLocalChanges(repoRoot)).specialState === 'rebasing') await this.runGit(repoRoot, ['rebase', '--abort']);
+    await this.runGit(repoRoot, ['reset', '--hard', backupRef]);
+    await this.runGit(repoRoot, ['update-ref', '-d', backupRef]);
+    this.clearGraphCaches();
   }
 
   public async preflightRebasePlan(
@@ -628,7 +660,7 @@ export class GitCliRepository implements GitRepository {
     onto: string,
     plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>
   ): Promise<{ conflicts: string[] }> {
-    return runRebasePreflight(repoRoot, onto, plan, (root, args, options) => this.runGit(root, args, options), (root, base, items) => this.rebaseWithPlan(root, base, items));
+    return runRebasePreflight(repoRoot, onto, plan, (root, args, options) => this.runGit(root, args, options), (root, base, items) => this.rebaseWithPlan(root, base, items, undefined, { createBackup: false }));
   }
 
   public async resetTo(repoRoot: string, commitHash: string, mode: 'soft' | 'mixed' | 'hard'): Promise<void> {
