@@ -1,4 +1,4 @@
-import type { BranchCompareResult, CommitAnalysisMode, CommitAnalysisModelOption, CommitAnalysisResult, CommitDetail, DiffRequest, GraphFilters, GraphSnapshot, StashEntry, UndoEntry, WorkingTreeFile, WorktreeEntry } from '../core/models';
+import type { BranchCompareResult, CommitAnalysisMode, CommitAnalysisModelOption, CommitAnalysisResult, CommitDetail, CommitSummary, DiffRequest, GraphFilters, GraphSnapshot, StashEntry, UndoEntry, WorkingTreeFile, WorktreeEntry } from '../core/models';
 
 export type WebviewToExtensionMessage =
   | { type: 'ready' }
@@ -18,6 +18,8 @@ export type WebviewToExtensionMessage =
   | { type: 'dropCommit'; payload: { repoRoot: string; commitHash: string } }
   | { type: 'mergeCommit'; payload: { repoRoot: string; commitHash: string } }
   | { type: 'rebaseOnCommit'; payload: { repoRoot: string; commitHash: string } }
+  | { type: 'loadRebasePlan'; payload: { repoRoot: string; baseRef: string } }
+  | { type: 'startRebasePlan'; payload: { repoRoot: string; baseRef: string; plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }> } }
   | { type: 'resetToCommit'; payload: { repoRoot: string; commitHash: string } }
   | { type: 'copyHash'; payload: { hash: string } }
   | { type: 'copySubject'; payload: { subject: string } }
@@ -54,6 +56,7 @@ export type WebviewToExtensionMessage =
   | { type: 'abortOperation'; payload: { repoRoot: string; state: string } }
   | { type: 'pullRepo'; payload: { repoRoot: string } }
   | { type: 'pushRepo'; payload: { repoRoot: string } }
+  | { type: 'pushWithLeaseRepo'; payload: { repoRoot: string } }
   | { type: 'fetchRepo'; payload: { repoRoot: string } }
   | { type: 'openFile'; payload: { repoRoot: string; filePath: string } }
   | { type: 'compareBranches'; payload: { repoRoot: string; baseRef: string; targetRef: string } }
@@ -73,4 +76,5 @@ export type ExtensionToWebviewMessage =
   | { type: 'worktreeList'; payload: { entries: WorktreeEntry[] } }
   | { type: 'worktreeError'; payload: { message: string; path?: string; canForce?: boolean } }
   | { type: 'branchCompareResult'; payload: BranchCompareResult }
+  | { type: 'rebasePlan'; payload: { repoRoot: string; baseRef: string; commits: CommitSummary[]; mergeCommitCount: number; previewFiles: BranchCompareResult['files'] } }
   | { type: 'undoEntries'; payload: { entries: UndoEntry[] } };

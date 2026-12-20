@@ -8,6 +8,7 @@ interface GraphToolbarProps {
     onOpenWorktreeModal: () => void;
     onOpenBranchCompareModal: () => void;
     onOpenUndoModal: () => void;
+    onOpenRebasePlanner: () => void;
 }
 
 export function GraphToolbar({
@@ -17,7 +18,8 @@ export function GraphToolbar({
     onOpenStashModal,
     onOpenWorktreeModal,
     onOpenBranchCompareModal,
-    onOpenUndoModal
+    onOpenUndoModal,
+    onOpenRebasePlanner
 }: GraphToolbarProps) {
     const [moreActionsOpen, setMoreActionsOpen] = useState(false);
     const moreActionsRef = useRef<HTMLDivElement>(null);
@@ -85,6 +87,9 @@ export function GraphToolbar({
                     </button>
                     <button type="button" onClick={() => runMenuAction(onOpenUndoModal)}>
                         <i className="codicon codicon-history" aria-hidden="true" /> Undo Last Operation
+                    </button>
+                    <button type="button" onClick={() => runMenuAction(onOpenRebasePlanner)}>
+                        <i className="codicon codicon-git-merge" aria-hidden="true" /> Interactive Rebase
                     </button>
                     <button type="button" onClick={() => runMenuAction(onOpenDeleteBranches)}>
                         <i className="codicon codicon-trash" aria-hidden="true" /> Delete Local Branches

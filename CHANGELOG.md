@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.5 - 2026-12-20
+
+- **Added:** Interactive rebase planning with commit reordering, squash, fixup, drop, reword (including multiline messages), and edit/pause workflows.
+- **Added:** Rebase previews now show changed files that open directly in the native VS Code editor when clicked.
+- **Added:** Merge commits are preserved during rebases, with incompatible reordering and combine actions disabled while preserving merge topology.
+- **Added:** Repository status now offers a confirmed `--force-with-lease` push for safely publishing rewritten history.
+- **Changed:** Repository status and branch comparison surfaces explain divergence and make conflict resolution actions easier to reach.
+
 ## 1.3.4 - 2026-12-15
 
 - **Changed:** Commit graph lanes are more compact when many branches and merges are visible.

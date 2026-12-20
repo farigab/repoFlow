@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { WorkingTreeStatus } from '../../../../src/core/models';
 import { buildRepoSummary } from '../../../../src/shared/repoSummary';
 
-export type RepoBannerAction = 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'fetch';
+export type RepoBannerAction = 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch';
 
 function formatTimeAgo(isoDate: string): string {
     const seconds = Math.floor((Date.now() - new Date(isoDate).getTime()) / 1000);
@@ -102,11 +102,19 @@ export function RepoStatusBanner({ status, onAction, onOpenConflictFile }: RepoS
                             <i className="codicon codicon-arrow-up" aria-hidden="true" /> Push
                         </button>
                     )}
+                    {!hasSpecialState && status.upstream && status.ahead > 0 && (
+                        <button type="button" className="repo-status-banner__btn" onClick={() => onAction('push-with-lease')} title="Safely update rewritten remote history if it has not changed since your last fetch">
+                            <i className="codicon codicon-shield" aria-hidden="true" /> Force Push (lease)
+                        </button>
+                    )}
                     <button type="button" className="repo-status-banner__btn repo-status-banner__btn--icon" onClick={() => onAction('fetch')} title="Fetch remote refs">
                         <i className="codicon codicon-sync" aria-hidden="true" />
                     </button>
                 </div>
             </div>
+            {status.specialState === 'rebasing' && !hasConflicts && (
+                <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-info" aria-hidden="true" /> Rebase paused. Amend the current commit if needed, then select Continue.</div>
+            )}
             {hasConflicts && (
                 <div className="repo-status-banner__conflicts">
                     <span className="repo-status-banner__conflicts-label">

@@ -12,6 +12,7 @@ export interface GitOutputChannel {
 export interface GitRunOptions {
   logErrors?: boolean;
   logCommand?: boolean;
+  env?: NodeJS.ProcessEnv;
 }
 
 function redactUrl(value: string): string {
@@ -78,7 +79,8 @@ export class GitCommandRunner {
       const result = await execFileAsync(this.executable, ['-C', repoRoot, ...args], {
         encoding: 'utf8',
         windowsHide: true,
-        maxBuffer: DEFAULT_MAX_BUFFER
+        maxBuffer: DEFAULT_MAX_BUFFER,
+        env: options?.env ? { ...process.env, ...options.env } : process.env
       });
 
       return result.stdout.trimEnd();

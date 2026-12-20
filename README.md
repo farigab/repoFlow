@@ -47,7 +47,9 @@ Filter the graph by commit message, hash, author, branch or date range.
 
 ### Commit Context Menu
 
-Right-click any commit to: checkout, cherry-pick, create a branch from it, copy the hash or open it in the terminal.
+Right-click any commit to: checkout, cherry-pick, create a branch from it, open the interactive rebase planner with that commit as the base, copy the hash or open it in the terminal.
+
+The interactive rebase planner is also available from the graph's **More Actions** menu. It supports reordering commits, squash, fixup, reword, edit and drop, with a live history preview. Reword replaces the selected commit message; Edit pauses the rebase so you can amend the commit and continue from the repository status banner.
 
 ---
 

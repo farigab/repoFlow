@@ -54,6 +54,8 @@ export class RepoMessageHandlers {
       dropCommit: async (payload) => this.handleDropCommit(payload),
       mergeCommit: async (payload) => this.handleMergeCommit(payload),
       rebaseOnCommit: async (payload) => this.handleRebaseOnCommit(payload),
+      loadRebasePlan: async (payload) => this.handleLoadRebasePlan(payload),
+      startRebasePlan: async (payload) => this.handleStartRebasePlan(payload),
       resetToCommit: async (payload) => this.handleResetToCommit(payload),
       copyHash: async (payload) => this.handleCopyHash(payload),
       copySubject: async (payload) => this.handleCopySubject(payload),
@@ -74,6 +76,7 @@ export class RepoMessageHandlers {
       abortOperation: async (payload) => this.handleAbortOperation(payload),
       pullRepo: async (payload) => this.handlePullRepo(payload),
       pushRepo: async (payload) => this.handlePushRepo(payload),
+      pushWithLeaseRepo: async (payload) => this.handlePushWithLeaseRepo(payload),
       fetchRepo: async (payload) => this.handleFetchRepo(payload),
       openFile: async (payload) => this.handleOpenFile(payload),
       compareBranches: async (payload) => this.handleCompareBranches(payload),
@@ -302,6 +305,45 @@ export class RepoMessageHandlers {
     });
   }
 
+  private async handleLoadRebasePlan(payload: PayloadFor<'loadRebasePlan'>): Promise<void> {
+    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    const baseRef = assertSafeGitRef(payload.baseRef, 'rebase base');
+    try {
+      await this.options.host.withBusy('Loading commits for rebase...', async () => {
+        const plan = await this.options.repository.getRebaseCommits(repoRoot, baseRef);
+        await this.options.postMessage({ type: 'rebasePlan', payload: { repoRoot, baseRef, ...plan } });
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await this.options.postMessage({ type: 'rebasePlan', payload: { repoRoot, baseRef, commits: [], mergeCommitCount: 0, previewFiles: [] } });
+      await this.options.host.postNotification('error', message);
+    }
+  }
+
+  private async handleStartRebasePlan(payload: PayloadFor<'startRebasePlan'>): Promise<void> {
+    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    const baseRef = assertSafeGitRef(payload.baseRef, 'rebase base');
+    if (!Array.isArray(payload.plan) || payload.plan.length === 0) throw new Error('The rebase plan has no commits.');
+    const allowedActions = new Set(['pick', 'squash', 'fixup', 'reword', 'edit', 'drop']);
+    const plan = payload.plan.map((item) => {
+      const hash = assertCommitHash(item.hash);
+      if (!allowedActions.has(item.action)) throw new Error('Invalid rebase action.');
+      if (item.action === 'reword' && !item.message?.trim()) {
+        throw new Error('Reword commits need a non-empty message.');
+      }
+      return { hash, action: item.action, message: item.message };
+    });
+    const confirmed = await vscode.window.showWarningMessage(
+      `Rebase ${plan.length} commits onto ${baseRef}? This rewrites commit history.`,
+      { modal: true },
+      'Start Rebase'
+    );
+    if (confirmed !== 'Start Rebase') return;
+    await this.options.host.executeRepositoryAction('Rebasing commits...', async () => {
+      await this.options.repository.rebaseWithPlan(repoRoot, baseRef, plan);
+    }, 'Rebase plan applied. Check the repository banner if the operation is paused.');
+  }
+
   private async handleResetToCommit(payload: PayloadFor<'resetToCommit'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const commitHash = assertCommitHash(payload.commitHash);
@@ -521,6 +563,19 @@ export class RepoMessageHandlers {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     await this.options.host.executeRepositoryAction('Pushing...', async () => {
       await this.options.repository.push(repoRoot);
+    });
+  }
+
+  private async handlePushWithLeaseRepo(payload: PayloadFor<'pushWithLeaseRepo'>): Promise<void> {
+    const confirmed = await vscode.window.showWarningMessage(
+      'Force-with-lease updates the remote only if it has not changed since your last fetch. Continue?',
+      { modal: true },
+      'Force Push (lease)'
+    );
+    if (confirmed !== 'Force Push (lease)') return;
+    await this.options.host.withBusy('Pushing with lease...', async () => {
+      await this.options.repository.pushWithLease(payload.repoRoot);
+      await this.options.refresh();
     });
   }
 

@@ -1,6 +1,7 @@
 import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { BranchCompareResult, CommitAnalysisMode, CommitAnalysisModelOption, CommitAnalysisResult, CommitDetail, CommitFileChange, CommitSummary, DiffRequest, GraphFilters, GraphSnapshot, StashEntry, UndoEntry, WorkingTreeFile, WorktreeEntry } from '../../src/core/models';
 import type { ExtensionToWebviewMessage } from '../../src/shared/protocol';
+import type { RebasePlanItem } from './components/RebasePlannerModal';
 import { BranchCompareModal } from './components/BranchCompareModal';
 import { CommitAnalysisModelModal } from './components/CommitAnalysisModelModal';
 import { CommitDetails } from './components/CommitDetails';
@@ -9,6 +10,7 @@ import { DeleteBranchesModal } from './components/DeleteBranchesModal';
 import { GraphCanvas } from './components/GraphCanvas';
 import { LocalChangesPanel } from './components/LocalChangesPanel';
 import { RepoSettingsModal } from './components/RepoSettingsModal';
+import { RebasePlannerModal } from './components/RebasePlannerModal';
 import { StashModal } from './components/StashModal';
 import { UndoModal } from './components/UndoModal';
 import { WorktreeModal } from './components/WorktreeModal';
@@ -58,6 +60,12 @@ export function App() {
     const [undoOpen, setUndoOpen] = useState(false);
     const [worktrees, setWorktrees] = useState<WorktreeEntry[]>([]);
     const [compareResult, setCompareResult] = useState<BranchCompareResult | null>(null);
+    const [rebasePlannerOpen, setRebasePlannerOpen] = useState(false);
+    const [rebaseInitialBaseRef, setRebaseInitialBaseRef] = useState<string>();
+    const [rebasePlanCommits, setRebasePlanCommits] = useState<CommitSummary[]>([]);
+    const [rebasePreviewFiles, setRebasePreviewFiles] = useState<BranchCompareResult['files']>([]);
+    const [rebaseMergeCommitCount, setRebaseMergeCommitCount] = useState(0);
+    const [rebasePlanBaseRef, setRebasePlanBaseRef] = useState<string>();
     const [undoEntries, setUndoEntries] = useState<UndoEntry[]>([]);
     const [worktreeError, setWorktreeError] = useState<{ message: string; path?: string; canForce?: boolean } | null>(null);
     const [isUncommittedSelected, setIsUncommittedSelected] = useState(false);
@@ -140,6 +148,12 @@ export function App() {
                     return;
                 case 'branchCompareResult':
                     setCompareResult(message.payload);
+                    return;
+                case 'rebasePlan':
+                    setRebasePlanCommits(message.payload.commits);
+                    setRebasePreviewFiles(message.payload.previewFiles);
+                    setRebaseMergeCommitCount(message.payload.mergeCommitCount);
+                    setRebasePlanBaseRef(message.payload.baseRef);
                     return;
                 case 'undoEntries':
                     setUndoEntries(message.payload.entries);
@@ -323,7 +337,11 @@ export function App() {
                 vscode.postMessage({ type: 'mergeCommit', payload: { repoRoot: snapshot.repoRoot, commitHash: contextMenu.commit.hash } });
                 break;
             case 'rebase':
-                vscode.postMessage({ type: 'rebaseOnCommit', payload: { repoRoot: snapshot.repoRoot, commitHash: contextMenu.commit.hash } });
+                setRebasePlanCommits([]);
+                setRebaseMergeCommitCount(0);
+                setRebasePlanBaseRef(undefined);
+                setRebaseInitialBaseRef(contextMenu.commit.hash);
+                setRebasePlannerOpen(true);
                 break;
             case 'reset':
                 vscode.postMessage({ type: 'resetToCommit', payload: { repoRoot: snapshot.repoRoot, commitHash: contextMenu.commit.hash } });
@@ -355,7 +373,7 @@ export function App() {
         vscode.postMessage({ type: 'loadMore', payload: { limit } });
     }, []);
 
-    const handleBannerAction = useCallback((action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'fetch') => {
+    const handleBannerAction = useCallback((action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch') => {
         if (!snapshot) return;
         const repoRoot = snapshot.repoRoot;
         const state = snapshot.localChanges.specialState ?? '';
@@ -364,6 +382,7 @@ export function App() {
         else if (action === 'abort') vscode.postMessage({ type: 'abortOperation', payload: { repoRoot, state } });
         else if (action === 'pull') vscode.postMessage({ type: 'pullRepo', payload: { repoRoot } });
         else if (action === 'push') vscode.postMessage({ type: 'pushRepo', payload: { repoRoot } });
+        else if (action === 'push-with-lease') vscode.postMessage({ type: 'pushWithLeaseRepo', payload: { repoRoot } });
         else if (action === 'fetch') vscode.postMessage({ type: 'fetchRepo', payload: { repoRoot } });
     }, [snapshot]);
 
@@ -390,6 +409,26 @@ export function App() {
         setCompareResult(null);
         setBranchCompareOpen(true);
     }, []);
+
+    const handleOpenRebasePlanner = useCallback(() => {
+        setRebasePlanCommits([]);
+        setRebaseMergeCommitCount(0);
+        setRebasePlanBaseRef(undefined);
+        setRebaseInitialBaseRef(undefined);
+        setRebasePlannerOpen(true);
+    }, []);
+
+    const handleLoadRebasePlan = useCallback((baseRef: string) => {
+        if (!snapshot) return;
+        setRebasePlanBaseRef(undefined);
+        vscode.postMessage({ type: 'loadRebasePlan', payload: { repoRoot: snapshot.repoRoot, baseRef } });
+    }, [snapshot]);
+
+    const handleStartRebasePlan = useCallback((baseRef: string, plan: RebasePlanItem[]) => {
+        if (!snapshot) return;
+        setRebasePlannerOpen(false);
+        vscode.postMessage({ type: 'startRebasePlan', payload: { repoRoot: snapshot.repoRoot, baseRef, plan } });
+    }, [snapshot]);
 
     const handleOpenUndoModal = useCallback(() => {
         if (snapshot) {
@@ -441,6 +480,7 @@ export function App() {
                     onOpenWorktreeModal={handleOpenWorktreeModal}
                     onOpenBranchCompareModal={handleOpenBranchCompareModal}
                     onOpenUndoModal={handleOpenUndoModal}
+                    onOpenRebasePlanner={handleOpenRebasePlanner}
                     onBannerAction={handleBannerAction}
                     onOpenConflictFile={handleOpenConflictFile}
                 />
@@ -562,6 +602,24 @@ export function App() {
                     snapshot={snapshot}
                     result={compareResult}
                     onClose={() => setBranchCompareOpen(false)}
+                />
+            ) : null}
+            {rebasePlannerOpen && snapshot ? (
+                <RebasePlannerModal
+                    branches={snapshot.branches}
+                    currentBranch={snapshot.localChanges.currentBranch}
+                    upstream={snapshot.localChanges.upstream}
+                    initialBaseRef={rebaseInitialBaseRef}
+                    commits={rebasePlanCommits}
+                    previewFiles={rebasePreviewFiles}
+                    mergeCommitCount={rebaseMergeCommitCount}
+                    loadedBaseRef={rebasePlanBaseRef}
+                    busy={busy.value}
+                    hasLocalChanges={Boolean(snapshot.localChanges.specialState) || snapshot.localChanges.staged.length + snapshot.localChanges.unstaged.length + snapshot.localChanges.conflicted.length > 0}
+                    onLoad={handleLoadRebasePlan}
+                    onStart={handleStartRebasePlan}
+                    onOpenFile={handleOpenConflictFile}
+                    onClose={() => setRebasePlannerOpen(false)}
                 />
             ) : null}
             {undoOpen && snapshot ? (

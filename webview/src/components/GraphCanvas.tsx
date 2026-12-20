@@ -24,6 +24,7 @@ interface GraphCanvasProps {
     onOpenWorktreeModal: () => void;
     onOpenBranchCompareModal: () => void;
     onOpenUndoModal: () => void;
+    onOpenRebasePlanner: () => void;
     onBannerAction: (action: RepoBannerAction) => void;
     onOpenConflictFile: (filePath: string) => void;
 }
@@ -43,6 +44,7 @@ export function GraphCanvas({
     onOpenWorktreeModal,
     onOpenBranchCompareModal,
     onOpenUndoModal,
+    onOpenRebasePlanner,
     onBannerAction,
     onOpenConflictFile
 }: GraphCanvasProps) {
@@ -182,6 +184,7 @@ export function GraphCanvas({
                     onOpenStashModal={onOpenStashModal}
                     onOpenBranchCompareModal={onOpenBranchCompareModal}
                     onOpenUndoModal={onOpenUndoModal}
+                    onOpenRebasePlanner={onOpenRebasePlanner}
                     onOpenDeleteBranches={onOpenDeleteBranches}
                     onOpenSettings={onOpenSettings}
                 />
