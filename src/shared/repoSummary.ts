@@ -70,7 +70,7 @@ export function buildRepoSummary(status: WorkingTreeStatus): string {
  */
 // repoSummary.ts — só aparece quando há algo relevante além do branch
 export function buildRepoStatusBarText(status: WorkingTreeStatus): string {
-  const tokens: string[] = ['$(source-control) Git Graph Explorer'];
+  const tokens: string[] = ['$(git-branch) Git Graph Explorer'];
 
   if (status.specialState && status.specialState !== 'detached') {
     const label = SPECIAL_STATE_LABEL[status.specialState] ?? status.specialState;

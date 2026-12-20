@@ -1,16 +1,5 @@
 # Changelog
 
-## 1.3.10 - 2026-12-20
-
-- **Changed:** The status bar, graph command, and webview tab now use VS Code's native source-control product icon, including support for product icon themes.
-- **Changed:** Operation notices use VS Code notification colors and show a themed progress icon. The minimum supported VS Code version is now 1.110.
-- **Changed:** The graph sidebar now prioritizes commit subjects, keeps search and secondary actions usable in narrow panels, and moves remaining actions into its menu.
-
-## Included commits - 1.3.10
-
-- [3cb9ce8](https://github.com/farigab/repoFlow/commit/3cb9ce8708682bc8668b51a0b79c53b308895418) - fix: use native VS Code product icons
-- [d87f2ed](https://github.com/farigab/repoFlow/commit/d87f2edd1092be71de1b1a9288cc3a9ab0f1b5c7) - fix: improve graph sidebar in narrow panels
-
 ## 1.3.8 - 2026-12-20
 
 - **Changed:** The commit graph now keeps lanes aligned, presents commit metadata in clearer columns, and adapts its layout to narrow panels.
@@ -21,12 +10,18 @@
 - **Changed:** File details now include path filtering and controls to expand or collapse folders in bulk.
 - **Changed:** The webview and dialogs follow VS Code theme colors and typography, including hover and disabled button states.
 - **Changed:** Product labels, command titles, icons, and the loading screen now use the Git Graph Explorer name and branding.
+- **Changed:** The graph command, sidebar, webview tab, and status bar now consistently use VS Code's native Git branch icon.
+- **Changed:** The Marketplace listing uses the Git Graph Explorer brand image configured in `media/icon.png`; the listing updates when this version is published.
+- **Changed:** Operation notices use VS Code notification colors and show a themed progress icon. The minimum supported VS Code version is now 1.110.
+- **Changed:** The graph sidebar now prioritizes commit subjects, keeps search and secondary actions usable in narrow panels, and moves remaining actions into its menu.
 
 ## Included commits - 1.3.8
 
 - [7f73023](https://github.com/farigab/repoFlow/commit/7f73023a5a7b23b92094d57eea9f63cc8fe7d947) - feat: align graph, blame, and file theme icons
 - [aa35ac5](https://github.com/farigab/repoFlow/commit/aa35ac531d6d8034f7c7fbb052588099f07743ec) - fix: improve auto-fetch and rebase selection
 - [38bd03a](https://github.com/farigab/repoFlow/commit/38bd03ad9191cd35fb5b91a0dcca825d1e8ad239) - feat: add bulk actions and theme branding
+- [3cb9ce8](https://github.com/farigab/repoFlow/commit/3cb9ce8708682bc8668b51a0b79c53b308895418) - fix: use native VS Code product icons
+- [d87f2ed](https://github.com/farigab/repoFlow/commit/d87f2edd1092be71de1b1a9288cc3a9ab0f1b5c7) - fix: improve graph sidebar in narrow panels
 
 ## 1.3.7 - 2026-12-20
 

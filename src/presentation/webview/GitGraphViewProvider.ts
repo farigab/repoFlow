@@ -178,7 +178,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       }
     );
 
-    panel.iconPath = new vscode.ThemeIcon('source-control');
+    panel.iconPath = new vscode.ThemeIcon('git-branch');
     panel.webview.html = renderHtml(this.extensionUri, panel.webview);
 
     panel.webview.onDidReceiveMessage(

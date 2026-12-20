@@ -78,7 +78,7 @@
         {
           "id": "repoFlow.branchesView",
           "name": "Branches",
-          "icon": "$(source-control)",
+          "icon": "$(git-branch)",
           "when": "gitOpenRepositoryCount != 0"
         }
       ]
@@ -87,7 +87,7 @@
       {
         "command": "repoFlow.openView",
         "title": "Git Graph Explorer: Open Graph",
-        "icon": "$(source-control)"
+        "icon": "$(git-branch)"
       },
       {
         "command": "repoFlow.refresh",

@@ -28,7 +28,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const repoStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   repoStatusBar.command = 'repoFlow.showRepoActions';
-  repoStatusBar.text = '$(source-control) Git Graph Explorer';
+  repoStatusBar.text = '$(git-branch) Git Graph Explorer';
   repoStatusBar.tooltip = 'Git Graph Explorer: Click to see repo actions';
   repoStatusBar.show();
 
