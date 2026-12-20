@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { MouseEvent } from 'react';
-import type { BranchCompareResult, BranchSummary, CommitSummary } from '../../../src/core/models';
+import type { BranchCompareResult, BranchSummary, CommitSummary, DiffRequest } from '../../../src/core/models';
 
 export type RebaseAction = 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge';
 export interface RebasePlanItem { hash: string; action: RebaseAction; message?: string; }
@@ -19,10 +19,13 @@ interface RebasePlannerModalProps {
     onLoad: (baseRef: string) => void;
     onStart: (baseRef: string, plan: RebasePlanItem[]) => void;
     onOpenFile: (filePath: string) => void;
+    onOpenDiff: (request: Omit<DiffRequest, 'repoRoot'>) => void;
+    preflightResult: { baseRef: string; planKey: string; conflicts: string[]; error?: string } | null;
+    onCheckConflicts: (baseRef: string, plan: RebasePlanItem[]) => void;
     onClose: () => void;
 }
 
-export function RebasePlannerModal({ branches, currentBranch, upstream, initialBaseRef, commits, mergeCommitCount, previewFiles, loadedBaseRef, busy, hasLocalChanges, onLoad, onStart, onOpenFile, onClose }: RebasePlannerModalProps) {
+export function RebasePlannerModal({ branches, currentBranch, upstream, initialBaseRef, commits, mergeCommitCount, previewFiles, loadedBaseRef, busy, hasLocalChanges, onLoad, onStart, onOpenFile, onOpenDiff, preflightResult, onCheckConflicts, onClose }: RebasePlannerModalProps) {
     const options = useMemo(() => {
         const available = branches.filter((branch) => branch.name.startsWith('refs/remotes/') || !branch.remote);
         if (initialBaseRef && !available.some((branch) => branch.shortName === initialBaseRef || branch.name === initialBaseRef)) {
@@ -62,6 +65,8 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
     const planReady = loadedBaseRef === baseRef;
     const firstActionValid = plan[0]?.action !== 'squash' && plan[0]?.action !== 'fixup';
     const preservesMerges = plan.some((item) => item.action === 'merge');
+    const planKey = JSON.stringify(plan);
+    const currentPreflight = preflightResult?.baseRef === baseRef && preflightResult.planKey === planKey ? preflightResult : null;
     const keptCount = plan.filter((item) => ['pick', 'reword', 'edit', 'merge'].includes(item.action)).length;
     const previewItems = useMemo(() => {
         const rows: Array<{ key: string; label: string; combined: boolean; sourceCommits: Array<{ hash: string; shortHash: string; subject: string }> }> = [];
@@ -264,9 +269,15 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                         {mergeCommitCount > 0 ? <p className="rebase-planner__notice"><i className="codicon codicon-info" /> {mergeCommitCount} merge commit{mergeCommitCount > 1 ? 's will be' : ' will be'} preserved. Commit reordering and combining are locked to keep the merge structure intact.</p> : null}
                         <details className="rebase-preview__files">
                             <summary><i className="codicon codicon-files" /> {previewFiles.length} changed file{previewFiles.length === 1 ? '' : 's'} in this branch</summary>
-                            {previewFiles.length ? <ul>{previewFiles.map((file) => <li key={`${file.status}:${file.path}`}><span className="rebase-preview__file-status">{file.status}</span><button type="button" className="rebase-preview__file-link" onClick={() => onOpenFile(file.path)} title={`Open ${file.path} in VS Code`}><i className="codicon codicon-go-to-file" aria-hidden="true" />{file.path}</button><span className="rebase-preview__file-stats">+{file.additions} −{file.deletions}</span></li>)}</ul> : <p>No changed files in the current comparison.</p>}
+                            {previewFiles.length ? <ul>{previewFiles.map((file) => <li key={`${file.status}:${file.path}`}><span className="rebase-preview__file-status">{file.status}</span><button type="button" className="rebase-preview__file-link" onClick={() => onOpenDiff({ commitHash: 'HEAD', parentHash: baseRef, filePath: file.path, originalPath: file.originalPath })} title={`Compare ${file.path} with ${baseRef} in VS Code`}><i className="codicon codicon-diff" aria-hidden="true" />{file.path}</button><span className="rebase-preview__file-stats">+{file.additions} −{file.deletions}</span></li>)}</ul> : <p>No changed files in the current comparison.</p>}
                             <small>File changes reflect the current branch compared with the selected base.</small>
                         </details>
+                        <div className="rebase-preflight">
+                            <button type="button" className="rebase-preflight__button" disabled={busy || !planReady || hasLocalChanges || !plan.length} onClick={() => onCheckConflicts(baseRef, plan)}><i className="codicon codicon-shield" /> Check for conflicts</button>
+                            {currentPreflight?.error ? <p className="rebase-preflight__result rebase-preflight__result--error"><i className="codicon codicon-error" /> {currentPreflight.error}</p> : null}
+                            {currentPreflight && !currentPreflight.error && currentPreflight.conflicts.length === 0 ? <p className="rebase-preflight__result"><i className="codicon codicon-check" /> No conflicts found in the temporary replay.</p> : null}
+                            {currentPreflight && currentPreflight.conflicts.length > 0 ? <div className="rebase-preflight__result rebase-preflight__result--warning"><p><i className="codicon codicon-warning" /> Potential conflicts in {currentPreflight.conflicts.length} file{currentPreflight.conflicts.length === 1 ? '' : 's'}:</p>{currentPreflight.conflicts.map((filePath) => <button type="button" key={filePath} onClick={() => onOpenFile(filePath)}><i className="codicon codicon-go-to-file" />{filePath}</button>)}</div> : null}
+                        </div>
                         <p className="rebase-planner__notice"><i className="codicon codicon-shield" /> Rewriting shared history may require a force-with-lease push.</p>
                     </aside>
                 </div>

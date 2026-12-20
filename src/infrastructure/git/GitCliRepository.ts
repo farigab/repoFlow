@@ -1,5 +1,4 @@
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { buildGraphRows } from '../../application/graph/buildGraphRows';
@@ -25,6 +24,7 @@ import type { GitRepository } from '../../core/ports/GitRepository';
 import { EMPTY_TREE } from '../../shared/constants';
 import { GitCache } from './GitCache';
 import { GitCommandRunner, type GitRunOptions } from './GitCommandRunner';
+import { createRebaseSequenceEditor, preflightRebasePlan as runRebasePreflight } from './RebaseSequenceEditor';
 import {
   escapePathSpec,
   parseCompareCommits,
@@ -609,31 +609,26 @@ export class GitCliRepository implements GitRepository {
       if (item.action === 'pick' || item.action === 'reword' || item.action === 'edit') hasKeptPrevious = true;
     }
 
-    const editorPath = path.join(os.tmpdir(), `repoflow-sequence-editor-${Date.now()}-${Math.random().toString(36).slice(2)}.cjs`);
-    const planBase64 = Buffer.from(JSON.stringify(plan), 'utf8').toString('base64');
-    const editorSource = [
-      "const fs = require('node:fs');",
-      "const plan = JSON.parse(Buffer.from(process.argv[2], 'base64').toString('utf8'));",
-      "const todoPath = process.argv[3];",
-      "const lines = fs.readFileSync(todoPath, 'utf8').split(/\\r?\\n/);",
-      "const picks = lines.map((line) => [line.match(/^\\s*pick\\s+([0-9a-f]+)/i)?.[1], line]).filter(([hash]) => hash);",
-      "const quote = (value) => \"'\" + value.replace(/'/g, \"'\\\\''\") + \"'\";",
-      "const applyAction = (line, action, message) => { if (action === 'reword') { const code = \"const cp=require('node:child_process');const m=Buffer.from(process.argv[1],'base64').toString('utf8');cp.execFileSync('git',['commit','--amend','-m',m],{stdio:'inherit'});\"; return [line.replace(/^\\s*pick\\b/, 'pick'), 'exec ' + quote(process.execPath) + ' -e ' + quote(code) + ' ' + Buffer.from(message.trim(), 'utf8').toString('base64')]; } return [line.replace(/^\\s*pick\\b/, action)]; };",
-      "const ordered = plan.some(({ action }) => action === 'merge') ? lines.flatMap((line) => { const match = line.match(/^\\s*pick\\s+([0-9a-f]+)/i); if (!match) return [line]; const item = plan.find(({ hash }) => hash.startsWith(match[1])); if (!item) throw new Error('Commit missing from rebase todo: ' + match[1]); return applyAction(line, item.action, item.message); }) : plan.flatMap(({ hash, action, message }) => { const line = picks.find(([shortHash]) => hash.startsWith(shortHash))?.[1]; if (!line) throw new Error('Commit missing from rebase todo: ' + hash); return applyAction(line, action, message); });",
-      "fs.writeFileSync(todoPath, ordered.join('\\n') + '\\n');"
-    ].join('\n');
-    await fs.writeFile(editorPath, editorSource, 'utf8');
+    const editor = await createRebaseSequenceEditor(plan);
     try {
       await this.runGit(repoRoot, ['-c', 'rebase.autoSquash=false', 'rebase', '-i', ...(preserveMerges ? ['--rebase-merges'] : []), baseRef], {
         env: {
-          GIT_SEQUENCE_EDITOR: `"${process.execPath}" "${editorPath}" ${planBase64}`,
+          GIT_SEQUENCE_EDITOR: editor.command,
           GIT_EDITOR: 'true'
         }
       });
     } finally {
       this.clearGraphCaches();
-      await fs.rm(editorPath, { force: true });
+      await fs.rm(editor.path, { force: true });
     }
+  }
+
+  public async preflightRebasePlan(
+    repoRoot: string,
+    onto: string,
+    plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>
+  ): Promise<{ conflicts: string[] }> {
+    return runRebasePreflight(repoRoot, onto, plan, (root, args, options) => this.runGit(root, args, options), (root, base, items) => this.rebaseWithPlan(root, base, items));
   }
 
   public async resetTo(repoRoot: string, commitHash: string, mode: 'soft' | 'mixed' | 'hard'): Promise<void> {

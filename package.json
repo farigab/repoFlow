@@ -2,7 +2,7 @@
   "name": "repoflow",
   "displayName": "Git Graph Explorer",
   "description": "Interactive Git Graph for VS Code. Explore commit history, visualize branches, inspect commits and diffs, manage stashes and worktrees, Git blame and pull requests.",
-  "version": "1.3.5",
+  "version": "1.3.6",
   "publisher": "farigab",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -260,7 +260,7 @@
     "typecheck": "tsc -p ./tsconfig.json --noEmit",
     "lint": "eslint . --ext .ts,.tsx",
     "pretest": "tsc -p ./tsconfig.json --outDir out-test",
-    "test": "node --test out-test/src/test/buildGraphRows.test.js out-test/src/test/gitParsers.test.js out-test/src/test/gitOperationParsers.test.js"
+    "test": "node --test out-test/src/test/buildGraphRows.test.js out-test/src/test/gitParsers.test.js out-test/src/test/gitOperationParsers.test.js out-test/src/test/rebaseIntegration.test.js"
   },
   "repository": {
     "type": "git",

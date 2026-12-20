@@ -66,6 +66,7 @@ export function App() {
     const [rebasePreviewFiles, setRebasePreviewFiles] = useState<BranchCompareResult['files']>([]);
     const [rebaseMergeCommitCount, setRebaseMergeCommitCount] = useState(0);
     const [rebasePlanBaseRef, setRebasePlanBaseRef] = useState<string>();
+    const [rebasePreflight, setRebasePreflight] = useState<{ baseRef: string; planKey: string; conflicts: string[]; error?: string } | null>(null);
     const [undoEntries, setUndoEntries] = useState<UndoEntry[]>([]);
     const [worktreeError, setWorktreeError] = useState<{ message: string; path?: string; canForce?: boolean } | null>(null);
     const [isUncommittedSelected, setIsUncommittedSelected] = useState(false);
@@ -76,6 +77,7 @@ export function App() {
     const [analysisModelOptions, setAnalysisModelOptions] = useState<CommitAnalysisModelOption[]>([]);
     const [analysisByCommit, setAnalysisByCommit] = useState<Record<string, CommitAnalysisViewState>>({});
     const requestedCommitHashRef = useRef<string | undefined>(undefined);
+    const activeRepoRootRef = useRef<string | undefined>(undefined);
 
     const deferredFilters = {
         ...filters,
@@ -89,6 +91,7 @@ export function App() {
 
             switch (message.type) {
                 case 'graphSnapshot':
+                    activeRepoRootRef.current = message.payload.repoRoot;
                     setSnapshot(message.payload);
                     setFilters(message.payload.filters);
                     return;
@@ -154,6 +157,9 @@ export function App() {
                     setRebasePreviewFiles(message.payload.previewFiles);
                     setRebaseMergeCommitCount(message.payload.mergeCommitCount);
                     setRebasePlanBaseRef(message.payload.baseRef);
+                    return;
+                case 'rebasePreflight':
+                    if (message.payload.repoRoot === activeRepoRootRef.current) setRebasePreflight(message.payload);
                     return;
                 case 'undoEntries':
                     setUndoEntries(message.payload.entries);
@@ -373,7 +379,7 @@ export function App() {
         vscode.postMessage({ type: 'loadMore', payload: { limit } });
     }, []);
 
-    const handleBannerAction = useCallback((action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch') => {
+    const handleBannerAction = useCallback((action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend') => {
         if (!snapshot) return;
         const repoRoot = snapshot.repoRoot;
         const state = snapshot.localChanges.specialState ?? '';
@@ -383,6 +389,7 @@ export function App() {
         else if (action === 'pull') vscode.postMessage({ type: 'pullRepo', payload: { repoRoot } });
         else if (action === 'push') vscode.postMessage({ type: 'pushRepo', payload: { repoRoot } });
         else if (action === 'push-with-lease') vscode.postMessage({ type: 'pushWithLeaseRepo', payload: { repoRoot } });
+        else if (action === 'amend') vscode.postMessage({ type: 'openRepoTerminal', payload: { repoRoot, command: 'git commit --amend' } });
         else if (action === 'fetch') vscode.postMessage({ type: 'fetchRepo', payload: { repoRoot } });
     }, [snapshot]);
 
@@ -428,6 +435,12 @@ export function App() {
         if (!snapshot) return;
         setRebasePlannerOpen(false);
         vscode.postMessage({ type: 'startRebasePlan', payload: { repoRoot: snapshot.repoRoot, baseRef, plan } });
+    }, [snapshot]);
+
+    const handlePreflightRebasePlan = useCallback((baseRef: string, plan: RebasePlanItem[]) => {
+        if (!snapshot) return;
+        setRebasePreflight(null);
+        vscode.postMessage({ type: 'preflightRebasePlan', payload: { repoRoot: snapshot.repoRoot, baseRef, plan } });
     }, [snapshot]);
 
     const handleOpenUndoModal = useCallback(() => {
@@ -619,6 +632,9 @@ export function App() {
                     onLoad={handleLoadRebasePlan}
                     onStart={handleStartRebasePlan}
                     onOpenFile={handleOpenConflictFile}
+                    onOpenDiff={(request) => { if (snapshot) vscode.postMessage({ type: 'openDiff', payload: { repoRoot: snapshot.repoRoot, ...request } }); }}
+                    preflightResult={rebasePreflight}
+                    onCheckConflicts={handlePreflightRebasePlan}
                     onClose={() => setRebasePlannerOpen(false)}
                 />
             ) : null}

@@ -20,10 +20,12 @@ export type WebviewToExtensionMessage =
   | { type: 'rebaseOnCommit'; payload: { repoRoot: string; commitHash: string } }
   | { type: 'loadRebasePlan'; payload: { repoRoot: string; baseRef: string } }
   | { type: 'startRebasePlan'; payload: { repoRoot: string; baseRef: string; plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }> } }
+  | { type: 'preflightRebasePlan'; payload: { repoRoot: string; baseRef: string; plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }> } }
   | { type: 'resetToCommit'; payload: { repoRoot: string; commitHash: string } }
   | { type: 'copyHash'; payload: { hash: string } }
   | { type: 'copySubject'; payload: { subject: string } }
   | { type: 'openInTerminal'; payload: { repoRoot: string; commitHash: string } }
+  | { type: 'openRepoTerminal'; payload: { repoRoot: string; command?: string } }
   | { type: 'stageFile'; payload: { repoRoot: string; file: WorkingTreeFile } }
   | { type: 'unstageFile'; payload: { repoRoot: string; file: WorkingTreeFile } }
   | { type: 'discardFile'; payload: { repoRoot: string; file: WorkingTreeFile } }
@@ -77,4 +79,5 @@ export type ExtensionToWebviewMessage =
   | { type: 'worktreeError'; payload: { message: string; path?: string; canForce?: boolean } }
   | { type: 'branchCompareResult'; payload: BranchCompareResult }
   | { type: 'rebasePlan'; payload: { repoRoot: string; baseRef: string; commits: CommitSummary[]; mergeCommitCount: number; previewFiles: BranchCompareResult['files'] } }
+  | { type: 'rebasePreflight'; payload: { repoRoot: string; baseRef: string; planKey: string; conflicts: string[]; error?: string } }
   | { type: 'undoEntries'; payload: { entries: UndoEntry[] } };

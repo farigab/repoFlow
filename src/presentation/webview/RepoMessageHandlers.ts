@@ -56,10 +56,12 @@ export class RepoMessageHandlers {
       rebaseOnCommit: async (payload) => this.handleRebaseOnCommit(payload),
       loadRebasePlan: async (payload) => this.handleLoadRebasePlan(payload),
       startRebasePlan: async (payload) => this.handleStartRebasePlan(payload),
+      preflightRebasePlan: async (payload) => this.handlePreflightRebasePlan(payload),
       resetToCommit: async (payload) => this.handleResetToCommit(payload),
       copyHash: async (payload) => this.handleCopyHash(payload),
       copySubject: async (payload) => this.handleCopySubject(payload),
       openInTerminal: async (payload) => this.handleOpenInTerminal(payload),
+      openRepoTerminal: async (payload) => this.handleOpenRepoTerminal(payload),
       stageFile: async (payload) => this.handleStageFile(payload),
       unstageFile: async (payload) => this.handleUnstageFile(payload),
       discardFile: async (payload) => this.handleDiscardFile(payload),
@@ -344,6 +346,22 @@ export class RepoMessageHandlers {
     }, 'Rebase plan applied. Check the repository banner if the operation is paused.');
   }
 
+  private async handlePreflightRebasePlan(payload: PayloadFor<'preflightRebasePlan'>): Promise<void> {
+    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    const baseRef = assertSafeGitRef(payload.baseRef, 'rebase base');
+    try {
+      let result: { conflicts: string[] } | undefined;
+      await this.options.host.withBusy('Checking rebase conflicts in a temporary worktree...', async () => {
+        result = await this.options.repository.preflightRebasePlan(repoRoot, baseRef, payload.plan);
+      });
+      if (!result) throw new Error('Rebase preflight did not return a result.');
+      await this.options.postMessage({ type: 'rebasePreflight', payload: { repoRoot, baseRef, planKey: JSON.stringify(payload.plan), conflicts: result.conflicts } });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await this.options.postMessage({ type: 'rebasePreflight', payload: { repoRoot, baseRef, planKey: JSON.stringify(payload.plan), conflicts: [], error: message } });
+    }
+  }
+
   private async handleResetToCommit(payload: PayloadFor<'resetToCommit'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const commitHash = assertCommitHash(payload.commitHash);
@@ -595,6 +613,13 @@ export class RepoMessageHandlers {
     const fullPath = vscode.Uri.file(path.join(repoRoot, filePath));
     const doc = await vscode.workspace.openTextDocument(fullPath);
     await vscode.window.showTextDocument(doc, { preserveFocus: false, preview: false });
+  }
+
+  private async handleOpenRepoTerminal(payload: PayloadFor<'openRepoTerminal'>): Promise<void> {
+    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    const terminal = vscode.window.createTerminal({ cwd: repoRoot, name: 'RepoFlow: Amend commit' });
+    terminal.show(true);
+    if (payload.command) terminal.sendText(payload.command);
   }
 
   private async handleCompareBranches(payload: PayloadFor<'compareBranches'>): Promise<void> {

@@ -3120,3 +3120,12 @@ select:focus {
 .rebase-preview__file-link { display: flex; align-items: center; gap: 0.35rem; min-width: 0; overflow: hidden; border: 0; padding: 0; background: transparent; color: var(--text); font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .rebase-preview__file-link i { flex: 0 0 auto; color: var(--muted); }
 .rebase-preview__file-link:hover { color: var(--accent); text-decoration: underline; }
+.rebase-preflight { display: grid; gap: 0.4rem; margin-top: 0.55rem; }
+.rebase-preflight__button { justify-self: start; display: inline-flex; align-items: center; gap: 0.35rem; border: 1px solid var(--panel-border); border-radius: 0.4rem; padding: 0.4rem 0.55rem; background: transparent; color: var(--text); font: inherit; font-size: 0.7rem; cursor: pointer; }
+.rebase-preflight__button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.rebase-preflight__button:disabled { opacity: 0.55; cursor: default; }
+.rebase-preflight__result { display: grid; gap: 0.25rem; margin: 0; color: var(--success, #5dcaa5); font-size: 0.68rem; }
+.rebase-preflight__result--warning { color: var(--warning, #e9b35f); }
+.rebase-preflight__result--error { color: var(--danger); }
+.rebase-preflight__result button { justify-self: start; display: flex; gap: 0.35rem; max-width: 100%; overflow: hidden; border: 0; padding: 0.1rem 0; background: transparent; color: var(--text); font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.rebase-preflight__result button:hover { color: var(--accent); text-decoration: underline; }

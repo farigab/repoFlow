@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { WorkingTreeStatus } from '../../../../src/core/models';
 import { buildRepoSummary } from '../../../../src/shared/repoSummary';
 
-export type RepoBannerAction = 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch';
+export type RepoBannerAction = 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend';
 
 function formatTimeAgo(isoDate: string): string {
     const seconds = Math.floor((Date.now() - new Date(isoDate).getTime()) / 1000);
@@ -80,6 +80,11 @@ export function RepoStatusBanner({ status, onAction, onOpenConflictFile }: RepoS
                     {canContinue && (
                         <button type="button" className="repo-status-banner__btn repo-status-banner__btn--primary" onClick={() => onAction('continue')} title="Continue current operation">
                             <i className="codicon codicon-play" aria-hidden="true" /> Continue
+                        </button>
+                    )}
+                    {status.specialState === 'rebasing' && !hasConflicts && (
+                        <button type="button" className="repo-status-banner__btn" onClick={() => onAction('amend')} title="Open the repository terminal and run git commit --amend">
+                            <i className="codicon codicon-terminal" aria-hidden="true" /> Amend commit
                         </button>
                     )}
                     {canSkip && (

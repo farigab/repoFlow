@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.6 - 2026-12-20
+
+- **Added:** Rebase changed files open in VS Code's native side-by-side diff view against the selected base.
+- **Added:** Rebase plans can be checked for conflicts in a disposable worktree before rewriting the current branch. The check reports conflicting paths and leaves the original branch untouched.
+- **Changed:** Edit pauses now include an **Amend commit** terminal action alongside Continue, and preflight checks continue through Edit pauses to inspect later commits.
+- **Added:** Git integration tests now cover multiline reword, squash, fixup, drop, edit/continue, merge preservation, and conflict preflight cleanup.
+
 ## 1.3.5 - 2026-12-20
 
 - **Added:** Interactive rebase planning with commit reordering, squash, fixup, drop, reword (including multiline messages), and edit/pause workflows.
