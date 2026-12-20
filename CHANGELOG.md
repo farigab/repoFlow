@@ -6,6 +6,11 @@
 - **Changed:** Operation notices use VS Code notification colors and show a themed progress icon. The minimum supported VS Code version is now 1.110.
 - **Changed:** The graph sidebar now prioritizes commit subjects, keeps search and secondary actions usable in narrow panels, and moves remaining actions into its menu.
 
+## Included commits - 1.3.10
+
+- [3cb9ce8](https://github.com/farigab/repoFlow/commit/3cb9ce8708682bc8668b51a0b79c53b308895418) - fix: use native VS Code product icons
+- [d87f2ed](https://github.com/farigab/repoFlow/commit/d87f2edd1092be71de1b1a9288cc3a9ab0f1b5c7) - fix: improve graph sidebar in narrow panels
+
 ## 1.3.8 - 2026-12-20
 
 - **Changed:** The commit graph now keeps lanes aligned, presents commit metadata in clearer columns, and adapts its layout to narrow panels.
