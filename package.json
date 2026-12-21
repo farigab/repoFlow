@@ -2,7 +2,7 @@
   "name": "repoflow",
   "displayName": "Git Graph Explorer",
   "description": "Interactive Git Graph for VS Code. Explore commit history, visualize branches, inspect commits and diffs, manage stashes and worktrees, Git blame and pull requests.",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "publisher": "farigab",
   "license": "MIT",
   "icon": "media/icon.png",
