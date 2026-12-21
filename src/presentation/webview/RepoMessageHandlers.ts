@@ -331,7 +331,7 @@ export class RepoMessageHandlers {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const baseRef = assertSafeGitRef(payload.baseRef, 'rebase base');
     if (!Array.isArray(payload.plan) || payload.plan.length === 0) throw new Error('The rebase plan has no commits.');
-    const allowedActions = new Set(['pick', 'squash', 'fixup', 'reword', 'edit', 'drop']);
+    const allowedActions = new Set(['pick', 'squash', 'fixup', 'reword', 'edit', 'drop', 'merge']);
     const plan = payload.plan.map((item) => {
       const hash = assertCommitHash(item.hash);
       if (!allowedActions.has(item.action)) throw new Error('Invalid rebase action.');

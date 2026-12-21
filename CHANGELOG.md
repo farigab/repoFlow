@@ -3,6 +3,7 @@
 ## 1.4.1 - 2026-12-20
 
 - **Changed:** Refreshed the extension icon and hero artwork with a paper-and-watercolor treatment in sage, muted blue, lavender, and terracotta.
+- **Fixed:** Rebase plans now accept merge commits preserved with the **Merge** action.
 
 ## 1.4.0 - 2026-12-20
 
