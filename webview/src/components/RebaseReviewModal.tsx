@@ -44,13 +44,35 @@ export function RebaseReviewModal({ detail, progress, onLoad, onContinue, onSkip
             </section>
             <section className="rebase-review__files">
                 <h3>Changed files</h3>
-                {!detail ? <div className="rebase-review__loading"><LoaderCircle aria-hidden="true" /> Loading commit changes…</div> : detail.files.length ? detail.files.map((file) => (
+                {!detail ? <div className="rebase-review__loading"><LoaderCircle aria-hidden="true" /> Loading commit changes…</div> : detail.files.length ? <div className="rebase-review__file-list">{detail.files.map((file) => (
                     <button key={`${file.status}:${file.path}`} type="button" className="rebase-review__file" onClick={() => onOpenDiff({ commitHash: detail.hash, parentHash: detail.parentHashes[0], filePath: file.path, originalPath: file.originalPath })}>
-                        <span><FileDiff aria-hidden="true" /><strong>{file.path}</strong><small>{file.status}</small></span>
-                        <span className="rebase-review__counts"><i className="diff-add">+{file.additions}</i><i className="diff-del">−{file.deletions}</i></span>
+                        <i className={`codicon ${getReviewFileIcon(file.path)}`} aria-hidden="true" />
+                        <span className={`status-badge status-badge--${file.status.charAt(0).toLowerCase()}`} title={`${file.status} file`}>{file.status}</span>
+                        <span className="rebase-review__path">
+                            <strong>{file.path.split('/').at(-1)}</strong>
+                            <small>{file.originalPath ? `${file.originalPath} → ` : ''}{file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : 'Root'}</small>
+                        </span>
+                        <span className="rebase-review__counts">
+                            {file.additions > 0 && <i className="diff-add">+{file.additions}</i>}
+                            {file.deletions > 0 && <i className="diff-del">−{file.deletions}</i>}
+                            {file.additions === 0 && file.deletions === 0 && <i className="rebase-review__binary">binary</i>}
+                        </span>
+                        <span className="rebase-review__open">View diff <FileDiff aria-hidden="true" /></span>
                     </button>
-                )) : <p className="rebase-review__empty">No file changes are available for this commit.</p>}
+                ))}</div> : <p className="rebase-review__empty">No file changes are available for this commit.</p>}
             </section>
         </RepoDialog>
     );
+}
+
+function getReviewFileIcon(path: string): string {
+    const extension = path.split('/').at(-1)?.split('.').at(-1)?.toLowerCase() ?? '';
+    if (['ts', 'tsx', 'java', 'class', 'kt', 'kts', 'cs', 'cpp', 'cc', 'h', 'hpp', 'rs', 'go'].includes(extension)) return 'codicon-symbol-class';
+    if (['js', 'jsx', 'mjs', 'cjs', 'vue', 'svelte', 'py', 'rb', 'php', 'sh'].includes(extension)) return 'codicon-file-code';
+    if (['css', 'scss', 'sass', 'less'].includes(extension)) return 'codicon-symbol-color';
+    if (['json', 'jsonc'].includes(extension)) return 'codicon-json';
+    if (['html', 'htm', 'xml', 'svg'].includes(extension)) return 'codicon-code';
+    if (['md', 'mdx', 'txt', 'rst'].includes(extension)) return 'codicon-file-text';
+    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico'].includes(extension)) return 'codicon-file-media';
+    return 'codicon-file';
 }

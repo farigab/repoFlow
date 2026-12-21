@@ -20,7 +20,7 @@ interface RepoStatusBannerProps {
     onAction: (action: RepoBannerAction) => void;
     onOpenConflictFile: (filePath: string) => void;
     onResolveConflict: (filePath: string) => void;
-    rebaseProgress: { completed: number; total: number; commitHash: string; subject: string; phase: 'applying' | 'review' | 'git-paused' } | null;
+    rebaseProgress: { completed: number; total: number; commitHash: string; subject: string; phase: 'applying' | 'review' | 'git-paused' | 'complete' } | null;
 }
 
 export function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResolveConflict, rebaseProgress }: RepoStatusBannerProps) {

@@ -5,7 +5,7 @@ export interface RebasePlanProgress {
   total: number;
   commitHash: string;
   subject: string;
-  phase: 'applying' | 'review' | 'git-paused';
+  phase: 'applying' | 'review' | 'git-paused' | 'complete';
 }
 
 export interface GitBranchPort {

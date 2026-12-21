@@ -641,7 +641,7 @@ export class GitCliRepository implements GitRepository {
     if (session) this.plannedRebases.set(repoRoot, session);
     let lastProgress = '';
     const pollProgress = async () => {
-      if (!progressPath || !onProgress) return;
+      if (!progressPath || !onProgress || session?.phase === 'complete') return;
       const value = await fs.readFile(progressPath, 'utf8').catch(() => '');
       if (!value || value === lastProgress) return;
       let progress: Omit<RebasePlanProgress, 'subject'> & { subject?: string };
@@ -720,6 +720,10 @@ export class GitCliRepository implements GitRepository {
       return backupRef;
     } finally {
       if (progressTimer) clearInterval(progressTimer);
+      if (session?.lastProgress) {
+        session.phase = 'complete';
+        session.onProgress({ ...session.lastProgress, phase: 'complete' });
+      }
       if (this.plannedRebases.get(repoRoot) === session) this.plannedRebases.delete(repoRoot);
       this.clearGraphCaches();
       await fs.rm(editor.path, { force: true });

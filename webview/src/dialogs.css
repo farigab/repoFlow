@@ -494,21 +494,50 @@ label.branch-row { cursor: pointer; }
 .rebase-review__commit p { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
 .rebase-review__files { margin-top: 22px; }
 .rebase-review__files h3 { margin: 0 0 8px; font-size: 13px; }
-.rebase-review__file { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 12px; border: 1px solid transparent; border-bottom-color: var(--line); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
-.rebase-review__file:hover { border-color: var(--line); border-radius: 6px; background: color-mix(in srgb, var(--text) 7%, var(--surface)); }
-.rebase-review__file > span:first-child { display: grid; min-width: 0; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 9px; }
-.rebase-review__file svg { width: 16px; height: 16px; color: var(--muted); }
-.rebase-review__file strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
-.rebase-review__file small { color: var(--muted); font-size: 10px; text-transform: uppercase; }
-.rebase-review__counts { display: flex; gap: 10px; font-size: 11px; font-style: normal; }
+.rebase-review__file-list { overflow: hidden; border: 1px solid var(--line); border-radius: 8px; }
+.repo-dialog .rebase-review__file { display: grid; grid-template-columns: 18px 20px minmax(0, 1fr) auto auto; align-items: center; justify-content: stretch; gap: 10px; width: 100%; min-height: 38px; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.repo-dialog .rebase-review__file:last-child { border-bottom: 0; }
+.repo-dialog .rebase-review__file:hover { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.rebase-review__file > .codicon { color: var(--vscode-icon-foreground, var(--muted)); font-size: 15px; }
+.rebase-review__file > .codicon-symbol-class { color: var(--vscode-symbolIcon-classForeground, var(--accent)); }
+.rebase-review__file > .codicon-file-code { color: var(--vscode-symbolIcon-functionForeground, var(--accent)); }
+.rebase-review__file > .codicon-json { color: var(--vscode-symbolIcon-constantForeground, var(--accent)); }
+.rebase-review__path { display: grid; min-width: 0; gap: 1px; }
+.rebase-review__path strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
+.rebase-review__path small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.rebase-review__counts { display: flex; gap: 8px; min-width: 76px; justify-content: flex-end; font-size: 11px; font-variant-numeric: tabular-nums; font-style: normal; }
 .rebase-review__counts i { font-style: normal; }
+.rebase-review__binary { color: var(--muted); font-size: 10px; }
+.rebase-review__open { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.rebase-review__open svg { width: 13px; height: 13px; }
 .rebase-review__loading, .rebase-review__empty { display: flex; align-items: center; gap: 8px; padding: 14px 0; color: var(--muted); font-size: 12px; }
 .rebase-review__loading svg { width: 15px; height: 15px; animation: rebase-review-spin 900ms linear infinite; }
 @keyframes rebase-review-spin { to { transform: rotate(360deg); } }
 
+.rebase-backups { width: min(560px, 100%); }
+.rebase-backups .repo-dialog__body { padding-block: 18px; }
+.rebase-backups__list { display: grid; gap: 8px; }
+.rebase-backup { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--text) 3%, var(--surface)); }
+.rebase-backup__info { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.rebase-backup__info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.rebase-backup__info > span { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; }
+.rebase-backup__info > span svg { width: 13px; height: 13px; }
+.rebase-backup__info code { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.rebase-backup__actions, .rebase-backup__confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.rebase-backup__confirm > span { color: var(--warn); font-size: 11px; }
+.rebase-backup__delete { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 6px 10px; border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--line)); border-radius: 6px; background: transparent; color: var(--danger); cursor: pointer; }
+.rebase-backup__delete:hover { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.rebase-backup__delete svg { width: 15px; height: 15px; }
+.rebase-backups__empty { padding: 20px 0; color: var(--muted); text-align: center; }
+
 @media (max-width: 520px) {
+  .rebase-backup { align-items: flex-start; flex-direction: column; }
+  .rebase-backup__actions, .rebase-backup__confirm { align-self: flex-end; }
+  .rebase-backup__confirm > span { width: 100%; text-align: right; }
   .rebase-review__progress { align-items: flex-start; flex-direction: column; }
   .rebase-review__progress > div { width: 100%; flex: none; }
-  .rebase-review__file > span:first-child { grid-template-columns: 16px minmax(0, 1fr); }
-  .rebase-review__file small { display: none; }
+  .repo-dialog .rebase-review__file { grid-template-columns: 16px 18px minmax(0, 1fr) auto; gap: 7px; padding-inline: 7px; }
+  .rebase-review__path small { display: none; }
+  .rebase-review__counts { min-width: auto; gap: 5px; }
+  .rebase-review__open { display: none; }
 }

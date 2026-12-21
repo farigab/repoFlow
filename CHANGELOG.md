@@ -1,10 +1,14 @@
 # Changelog
 
+## 1.4.5 - 2026-12-20
+
+- **Changed:** Planned rebases now use a visual per-commit review with changed-file summaries and direct diff access, plus Continue, Skip, and Abort actions; conflicts and edit stops resume in the same guided session.
+- **Changed:** The rebase review file list is more compact and easier to scan, with file names, paths, statuses, and change counts aligned consistently.
+
 ## 1.4.1 - 2026-12-20
 
 - **Changed:** Refreshed the extension icon and hero artwork with a paper-and-watercolor treatment in sage, muted blue, lavender, and terracotta.
 - **Fixed:** Rebase plans now accept merge commits preserved with the **Merge** action.
-- **Changed:** Planned rebases now use a visual per-commit review with changed-file summaries and direct diff access, plus Continue, Skip, and Abort actions; conflicts and edit stops resume in the same guided session.
 
 ## 1.4.0 - 2026-12-20
 

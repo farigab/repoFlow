@@ -71,7 +71,7 @@ export function App() {
     const [rebaseMergeCommitCount, setRebaseMergeCommitCount] = useState(0);
     const [rebasePlanBaseRef, setRebasePlanBaseRef] = useState<string>();
     const [rebasePreflight, setRebasePreflight] = useState<{ baseRef: string; planKey: string; conflicts: string[]; conflictCommit?: { hash: string; subject: string }; error?: string } | null>(null);
-    const [rebaseProgress, setRebaseProgress] = useState<{ completed: number; total: number; commitHash: string; subject: string; phase: 'applying' | 'review' | 'git-paused' } | null>(null);
+    const [rebaseProgress, setRebaseProgress] = useState<{ completed: number; total: number; commitHash: string; subject: string; phase: 'applying' | 'review' | 'git-paused' | 'complete' } | null>(null);
     const [rebaseReviewDetail, setRebaseReviewDetail] = useState<CommitDetail | null>(null);
     const [undoEntries, setUndoEntries] = useState<UndoEntry[]>([]);
     const [worktreeError, setWorktreeError] = useState<{ message: string; path?: string; canForce?: boolean } | null>(null);
@@ -143,7 +143,6 @@ export function App() {
                 }
                 case 'busy':
                     setBusy(message.payload);
-                    if (!message.payload.value) setRebaseProgress(null);
                     return;
                 case 'notification':
                     setNotification(message.payload);
@@ -173,8 +172,13 @@ export function App() {
                     return;
                 case 'rebaseProgress':
                     if (message.payload.repoRoot === activeRepoRootRef.current) {
-                        setRebaseProgress(message.payload);
-                        if (message.payload.phase !== 'review') setRebaseReviewDetail(null);
+                        if (message.payload.phase === 'complete') {
+                            setRebaseProgress(null);
+                            setRebaseReviewDetail(null);
+                        } else {
+                            setRebaseProgress(message.payload);
+                            if (message.payload.phase !== 'review') setRebaseReviewDetail(null);
+                        }
                     }
                     return;
                 case 'rebaseReviewDetail':

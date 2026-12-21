@@ -88,5 +88,5 @@ export type ExtensionToWebviewMessage =
   | { type: 'branchCompareResult'; payload: BranchCompareResult }
   | { type: 'rebasePlan'; payload: { repoRoot: string; baseRef: string; commits: CommitSummary[]; mergeCommitCount: number; previewFiles: BranchCompareResult['files'] } }
   | { type: 'rebasePreflight'; payload: { repoRoot: string; baseRef: string; planKey: string; conflicts: string[]; conflictCommit?: { hash: string; subject: string }; error?: string } }
-  | { type: 'rebaseProgress'; payload: { repoRoot: string; completed: number; total: number; commitHash: string; subject: string; phase: 'applying' | 'review' | 'git-paused' } }
+  | { type: 'rebaseProgress'; payload: { repoRoot: string; completed: number; total: number; commitHash: string; subject: string; phase: 'applying' | 'review' | 'git-paused' | 'complete' } }
   | { type: 'undoEntries'; payload: { entries: UndoEntry[] } };
