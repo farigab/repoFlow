@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
 import { buildGraphRows } from '../../application/graph/buildGraphRows';
 import { validateRebasePlan } from '../../core/RebasePlanValidation';
@@ -631,7 +632,7 @@ export class GitCliRepository implements GitRepository {
     const preserveMerges = plan.some((item) => item.action === 'merge');
 
     const backupRef = options?.createBackup === false ? '' : await this.createRebaseBackup(repoRoot, 'HEAD');
-    const sessionId = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const sessionId = randomUUID();
     const progressPath = onProgress ? path.join(os.tmpdir(), `repoflow-rebase-progress-${sessionId}.json`) : undefined;
     const controlPath = onProgress ? path.join(os.tmpdir(), `repoflow-rebase-control-${sessionId}.txt`) : undefined;
     const editor = await createRebaseSequenceEditor(plan, progressPath, controlPath);

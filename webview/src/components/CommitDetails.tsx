@@ -104,6 +104,11 @@ function getFileIconClass(path: string): string {
     return 'codicon-file';
 }
 
+function getSafeThemeIcon(value: string | undefined): string | undefined {
+    if (!value || !/^data:image\/(?:png|gif|jpeg|webp);base64,[a-z\d+/]+={0,2}$/i.test(value)) return undefined;
+    return value;
+}
+
 function renderCommitFile(
     file: CommitFileChange,
     detail: CommitDetail,
@@ -113,7 +118,7 @@ function renderCommitFile(
     const filename = file.path.split('/').at(-1) ?? file.path;
     const extension = filename.includes('.') ? filename.split('.').at(-1)!.toLowerCase() : '';
     const origFilename = file.originalPath ? (file.originalPath.split('/').at(-1) ?? file.originalPath) : null;
-    const themedIcon = fileThemeIcons[`name:${filename.toLowerCase()}`] ?? fileThemeIcons[`ext:${extension}`];
+    const themedIcon = getSafeThemeIcon(fileThemeIcons[`name:${filename.toLowerCase()}`] ?? fileThemeIcons[`ext:${extension}`]);
 
     return (
         <button

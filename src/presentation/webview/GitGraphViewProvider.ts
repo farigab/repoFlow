@@ -330,8 +330,11 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       for (const [id, icon] of Object.entries(definition.iconDefinitions ?? {})) {
         if (!icon.iconPath) continue;
         const iconPath = path.resolve(path.dirname(themePath), icon.iconPath);
+        const relativePath = path.relative(themeExtension.extensionPath, iconPath);
+        if (relativePath === '..' || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) continue;
+        const mime = ({ '.png': 'image/png', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' } as Record<string, string>)[path.extname(iconPath).toLowerCase()];
+        if (!mime) continue;
         const bytes = await readFile(iconPath);
-        const mime = path.extname(iconPath).toLowerCase() === '.svg' ? 'image/svg+xml' : 'image/png';
         iconData.set(id, `data:${mime};base64,${bytes.toString('base64')}`);
       }
       const mapped: Record<string, string> = {};

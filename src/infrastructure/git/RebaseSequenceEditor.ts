@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import type { GitRunOptions } from './GitCommandRunner';
 
 export type RebasePlanAction = 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge';
@@ -8,7 +9,7 @@ export interface RebasePlanEntry { hash: string; action: RebasePlanAction; messa
 export type GitCommand = (repoRoot: string, args: string[], options?: GitRunOptions) => Promise<string>;
 
 export async function createRebaseSequenceEditor(plan: RebasePlanEntry[], progressPath?: string, controlPath?: string): Promise<{ path: string; command: string }> {
-  const editorPath = path.join(os.tmpdir(), `repoflow-sequence-editor-${Date.now()}-${Math.random().toString(36).slice(2)}.cjs`);
+  const editorPath = path.join(os.tmpdir(), `repoflow-sequence-editor-${randomUUID()}.cjs`);
   const planBase64 = Buffer.from(JSON.stringify(plan), 'utf8').toString('base64');
   const source = [
     "const fs = require('node:fs');",
@@ -39,7 +40,7 @@ export async function preflightRebasePlan(
   runGit: GitCommand,
   runPlan: (root: string, baseRef: string, items: RebasePlanEntry[]) => Promise<unknown>
 ): Promise<{ conflicts: string[]; conflictCommit?: { hash: string; subject: string } }> {
-  const worktreePath = path.join(os.tmpdir(), `repoflow-rebase-check-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const worktreePath = path.join(os.tmpdir(), `repoflow-rebase-check-${randomUUID()}`);
   await runGit(repoRoot, ['worktree', 'add', '--detach', worktreePath, 'HEAD']);
   const unmergedPaths = async () => (await runGit(worktreePath, ['diff', '--name-only', '--diff-filter=U', '-z'], { logErrors: false }).catch(() => '')).split('\0').filter(Boolean);
   const stoppedCommit = async () => {
