@@ -664,8 +664,9 @@ export class GitCliRepository implements GitRepository {
       if (session && plan.length > 0) {
         const firstCommit = plan.find((item) => item.action !== 'drop') ?? plan[0];
         const subject = await this.runGit(repoRoot, ['show', '-s', '--format=%s', firstCommit.hash], { logErrors: false }).catch(() => '');
-        session.lastProgress = { completed: 0, total: plan.filter((item) => item.action !== 'drop').length, commitHash: firstCommit.hash, subject: subject.trim() };
-        onProgress({ ...session.lastProgress, phase: 'applying' });
+        const initialProgress = { completed: 0, total: plan.filter((item) => item.action !== 'drop').length, commitHash: firstCommit.hash, subject: subject.trim() };
+        session.lastProgress = initialProgress;
+        session.onProgress({ ...initialProgress, phase: 'applying' });
       }
       let args = ['-c', 'rebase.autoSquash=false', 'rebase', '-i', ...(preserveMerges ? ['--rebase-merges'] : []), baseRef];
       while (true) {
