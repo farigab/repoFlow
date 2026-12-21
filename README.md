@@ -11,7 +11,7 @@ Explore Git history, review changes, and handle everyday repository work from an
 - **Work with branches:** Create, check out, merge, delete, and compare branches from the graph and Branches view.
 - **Manage the working tree:** Stage, unstage, or discard files; review staged, unstaged, and conflicted changes; commit or amend without leaving the panel.
 - **Use Git worktrees:** Add worktrees from a branch or commit, open them in another VS Code window, and lock, move, or remove them.
-- **Edit history with a recovery path:** Reorder, squash, fix up, reword, edit, or drop commits. Preview the result, check conflicts in a disposable worktree, and save or restore local history snapshots.
+- **Edit history with a recovery path:** Reorder, squash, fix up, reword, edit, or drop commits. Preview the result, check conflicts in a disposable worktree, then review each applied commit as the rebase runs. Save or restore local history snapshots.
 - **Inspect line history:** View Git Blame annotations and commit details alongside the code.
 - **Get commit summaries:** Ask a GitHub Copilot model to explain a selected commit or its changes.
 - **Run remote actions:** Fetch, pull, and push through Git. Automatic fetch is enabled by default while the VS Code window is focused.

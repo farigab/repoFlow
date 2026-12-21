@@ -42,6 +42,7 @@ export class RepoMessageHandlers {
       loadMore: async (payload) => this.handleLoadMore(payload),
       applyFilters: async (payload) => this.handleApplyFilters(payload),
       selectCommit: async (payload) => this.handleSelectCommit(payload),
+      loadRebaseReview: async (payload) => this.handleLoadRebaseReview(payload),
       analyzeCommit: async (payload) => this.handleAnalyzeCommit(payload),
       copyCommitAnalysis: async (payload) => this.handleCopyCommitAnalysis(payload),
       insertCommitAnalysisNote: async (payload) => this.handleInsertCommitAnalysisNote(payload),
@@ -127,6 +128,13 @@ export class RepoMessageHandlers {
     this.options.setSelectedCommitHash(commitHash);
     const detail = await this.options.repository.getCommitDetail(repoRoot, commitHash);
     await this.options.postMessage({ type: 'commitDetail', payload: detail });
+  }
+
+  private async handleLoadRebaseReview(payload: PayloadFor<'loadRebaseReview'>): Promise<void> {
+    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    const commitHash = assertCommitHash(payload.commitHash);
+    const detail = await this.options.repository.getCommitDetail(repoRoot, commitHash);
+    await this.options.postMessage({ type: 'rebaseReviewDetail', payload: { repoRoot, detail } });
   }
 
   private async handleAnalyzeCommit(payload: PayloadFor<'analyzeCommit'>): Promise<void> {
@@ -340,12 +348,6 @@ export class RepoMessageHandlers {
       }
       return { hash, action: item.action, message: item.message };
     });
-    const confirmed = await vscode.window.showWarningMessage(
-      `Rebase ${plan.length} commits onto ${baseRef}? This rewrites commit history.`,
-      { modal: true },
-      'Start Rebase'
-    );
-    if (confirmed !== 'Start Rebase') return;
     await this.options.host.executeRepositoryAction('Rebasing commits...', async () => {
       await this.options.repository.rebaseWithPlan(repoRoot, baseRef, plan, (progress) => {
         void this.options.postMessage({ type: 'rebaseProgress', payload: { repoRoot, ...progress } });
@@ -638,6 +640,7 @@ export class RepoMessageHandlers {
 
   private async handleContinueOperation(payload: PayloadFor<'continueOperation'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    if (await this.options.repository.continuePlannedRebase(repoRoot)) return;
     const state = assertRepoSpecialState(payload.state);
     await this.options.host.executeRepositoryAction('Continuing...', async () => {
       await this.options.repository.continueOperation(repoRoot, state);
@@ -646,6 +649,7 @@ export class RepoMessageHandlers {
 
   private async handleSkipOperation(payload: PayloadFor<'skipOperation'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    if (await this.options.repository.skipPlannedRebaseCommit(repoRoot)) return;
     await this.options.host.executeRepositoryAction('Skipping...', async () => {
       await this.options.repository.skipRebaseOperation(repoRoot);
     });
@@ -653,6 +657,7 @@ export class RepoMessageHandlers {
 
   private async handleAbortOperation(payload: PayloadFor<'abortOperation'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    if (await this.options.repository.abortPlannedRebase(repoRoot)) return;
     const state = assertRepoSpecialState(payload.state);
     await this.options.host.executeRepositoryAction('Aborting...', async () => {
       await this.options.repository.abortOperation(repoRoot, state);

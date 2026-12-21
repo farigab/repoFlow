@@ -14,11 +14,12 @@ interface RepoDialogProps {
     onCancel?: (() => void) | null;
     dismissOnBackdrop?: boolean;
     busy?: boolean;
+    showClose?: boolean;
 }
 
 export function RepoDialog({
     title, description, context, children, onClose, className = '', action, hint,
-    onCancel = onClose, dismissOnBackdrop = true, busy = false
+    onCancel = onClose, dismissOnBackdrop = true, busy = false, showClose = true
 }: RepoDialogProps) {
     const id = useId();
     const dialogRef = useRef<HTMLDivElement>(null);
@@ -36,9 +37,9 @@ export function RepoDialog({
                         <h2 id={id}>{title}</h2>
                         {description && <p>{description}</p>}
                     </div>
-                    <button ref={closeRef} className="icon-action" type="button" aria-label="Close" onClick={onClose} disabled={busy}>
+                    {showClose && <button ref={closeRef} className="icon-action" type="button" aria-label="Close" onClick={onClose} disabled={busy}>
                         <X aria-hidden="true" />
-                    </button>
+                    </button>}
                 </header>
                 <div className="repo-dialog__body">{children}</div>
                 {action && (

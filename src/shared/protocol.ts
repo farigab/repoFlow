@@ -6,6 +6,7 @@ export type WebviewToExtensionMessage =
   | { type: 'loadMore'; payload: { limit: number } }
   | { type: 'applyFilters'; payload: Partial<GraphFilters> }
   | { type: 'selectCommit'; payload: { repoRoot: string; commitHash: string } }
+  | { type: 'loadRebaseReview'; payload: { repoRoot: string; commitHash: string } }
   | { type: 'analyzeCommit'; payload: { repoRoot: string; commitHash: string; mode: CommitAnalysisMode } }
   | { type: 'copyCommitAnalysis'; payload: { content: string } }
   | { type: 'insertCommitAnalysisNote'; payload: { commitHash: string; subject: string; mode: CommitAnalysisMode; content: string } }
@@ -74,6 +75,7 @@ export type ExtensionToWebviewMessage =
   | { type: 'fileIconTheme'; payload: { icons: Record<string, string> } }
   | { type: 'graphSnapshot'; payload: GraphSnapshot }
   | { type: 'commitDetail'; payload: CommitDetail }
+  | { type: 'rebaseReviewDetail'; payload: { repoRoot: string; detail: CommitDetail } }
   | { type: 'commitAnalysis'; payload: CommitAnalysisResult }
   | { type: 'commitAnalysisError'; payload: { commitHash: string; mode: CommitAnalysisMode; modelSelection: string; message: string } }
   | { type: 'commitAnalysisModels'; payload: { selection: string; options: CommitAnalysisModelOption[] } }
@@ -86,5 +88,5 @@ export type ExtensionToWebviewMessage =
   | { type: 'branchCompareResult'; payload: BranchCompareResult }
   | { type: 'rebasePlan'; payload: { repoRoot: string; baseRef: string; commits: CommitSummary[]; mergeCommitCount: number; previewFiles: BranchCompareResult['files'] } }
   | { type: 'rebasePreflight'; payload: { repoRoot: string; baseRef: string; planKey: string; conflicts: string[]; conflictCommit?: { hash: string; subject: string }; error?: string } }
-  | { type: 'rebaseProgress'; payload: { repoRoot: string; completed: number; total: number; commitHash: string; subject: string } }
+  | { type: 'rebaseProgress'; payload: { repoRoot: string; completed: number; total: number; commitHash: string; subject: string; phase: 'applying' | 'review' | 'git-paused' } }
   | { type: 'undoEntries'; payload: { entries: UndoEntry[] } };

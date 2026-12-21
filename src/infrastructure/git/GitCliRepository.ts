@@ -23,6 +23,7 @@ import type {
   WorktreeEntry
 } from '../../core/models';
 import type { GitRepository } from '../../core/ports/GitRepository';
+import type { RebasePlanProgress } from '../../core/ports/GitBranchPort';
 import { EMPTY_TREE } from '../../shared/constants';
 import { GitCache } from './GitCache';
 import { GitCommandRunner, type GitRunOptions } from './GitCommandRunner';
@@ -61,10 +62,28 @@ interface GitExtensionExports {
   getAPI(version: 1): GitExtensionApi;
 }
 
+interface PlannedRebaseSession {
+  controlPath: string;
+  phase: RebasePlanProgress['phase'];
+  abortRequested: boolean;
+  skipRequested: boolean;
+  lastProgress?: Omit<RebasePlanProgress, 'phase'>;
+  onProgress: (progress: RebasePlanProgress) => void;
+  resolveAction?: (action: 'continue' | 'skip' | 'abort') => void;
+}
+
+class RebaseAbortedError extends Error {
+  public constructor() {
+    super('Rebase aborted.');
+    this.name = 'RebaseAbortedError';
+  }
+}
+
 export class GitCliRepository implements GitRepository {
   private readonly graphCache = new GitCache<GraphSnapshot>(3_000);
   private readonly graphInFlight = new Map<string, Promise<GraphSnapshot>>();
   private readonly gitRunner: GitCommandRunner;
+  private readonly plannedRebases = new Map<string, PlannedRebaseSession>();
   private graphCacheVersion = 0;
   private selectedRepoRoot?: string;
 
@@ -601,7 +620,7 @@ export class GitCliRepository implements GitRepository {
     repoRoot: string,
     onto: string,
     plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>,
-    onProgress?: (progress: { completed: number; total: number; commitHash: string; subject: string }) => void,
+    onProgress?: (progress: RebasePlanProgress) => void,
     options?: { createBackup?: boolean }
   ): Promise<string> {
     const baseRef = onto.trim();
@@ -612,36 +631,152 @@ export class GitCliRepository implements GitRepository {
     const preserveMerges = plan.some((item) => item.action === 'merge');
 
     const backupRef = options?.createBackup === false ? '' : await this.createRebaseBackup(repoRoot, 'HEAD');
-    const progressPath = onProgress ? path.join(os.tmpdir(), `repoflow-rebase-progress-${process.pid}-${Date.now()}.txt`) : undefined;
-    const editor = await createRebaseSequenceEditor(plan, progressPath);
+    const sessionId = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const progressPath = onProgress ? path.join(os.tmpdir(), `repoflow-rebase-progress-${sessionId}.json`) : undefined;
+    const controlPath = onProgress ? path.join(os.tmpdir(), `repoflow-rebase-control-${sessionId}.txt`) : undefined;
+    const editor = await createRebaseSequenceEditor(plan, progressPath, controlPath);
+    const session: PlannedRebaseSession | undefined = onProgress && controlPath
+      ? { controlPath, phase: 'applying', abortRequested: false, skipRequested: false, onProgress }
+      : undefined;
+    if (session) this.plannedRebases.set(repoRoot, session);
     let lastProgress = '';
     const pollProgress = async () => {
       if (!progressPath || !onProgress) return;
       const value = await fs.readFile(progressPath, 'utf8').catch(() => '');
       if (!value || value === lastProgress) return;
-      lastProgress = value;
-      const match = /^(\d+)\/(\d+)\s+([0-9a-f]+)/i.exec(value.trim());
-      if (match) {
-        const subject = await this.runGit(repoRoot, ['show', '-s', '--format=%s', match[3]], { logErrors: false }).catch(() => '');
-        onProgress({ completed: Number(match[1]), total: Number(match[2]), commitHash: match[3], subject: subject.trim() });
+      let progress: Omit<RebasePlanProgress, 'subject'> & { subject?: string };
+      try {
+        progress = JSON.parse(value) as Omit<RebasePlanProgress, 'subject'> & { subject?: string };
+      } catch {
+        return;
       }
+      lastProgress = value;
+      const subject = progress.subject ?? await this.runGit(repoRoot, ['show', '-s', '--format=%s', progress.commitHash], { logErrors: false }).catch(() => '');
+      const normalized = { ...progress, subject: subject.trim() } as RebasePlanProgress;
+      if (session) {
+        session.phase = normalized.phase;
+        session.lastProgress = { completed: normalized.completed, total: normalized.total, commitHash: normalized.commitHash, subject: normalized.subject };
+      }
+      onProgress(normalized);
     };
     const progressTimer = progressPath ? setInterval(() => { void pollProgress(); }, 150) : undefined;
     try {
-      await this.runGit(repoRoot, ['-c', 'rebase.autoSquash=false', 'rebase', '-i', ...(preserveMerges ? ['--rebase-merges'] : []), baseRef], {
-        env: {
-          GIT_SEQUENCE_EDITOR: editor.command,
-          GIT_EDITOR: 'true'
+      if (session && plan.length > 0) {
+        const firstCommit = plan.find((item) => item.action !== 'drop') ?? plan[0];
+        const subject = await this.runGit(repoRoot, ['show', '-s', '--format=%s', firstCommit.hash], { logErrors: false }).catch(() => '');
+        session.lastProgress = { completed: 0, total: plan.filter((item) => item.action !== 'drop').length, commitHash: firstCommit.hash, subject: subject.trim() };
+        onProgress({ ...session.lastProgress, phase: 'applying' });
+      }
+      let args = ['-c', 'rebase.autoSquash=false', 'rebase', '-i', ...(preserveMerges ? ['--rebase-merges'] : []), baseRef];
+      while (true) {
+        let commandError: unknown;
+        try {
+          await this.runGit(repoRoot, args, { env: { GIT_SEQUENCE_EDITOR: editor.command, GIT_EDITOR: 'true' } });
+        } catch (error) {
+          commandError = error;
         }
-      });
+        await pollProgress();
+        if (session?.abortRequested) {
+          await this.runGit(repoRoot, ['rebase', '--abort'], { logErrors: false }).catch(() => undefined);
+          throw new RebaseAbortedError();
+        }
+        if (session?.skipRequested) {
+          session.skipRequested = false;
+          session.phase = 'applying';
+          args = ['rebase', '--skip'];
+          continue;
+        }
+        const status = await this.getLocalChanges(repoRoot).catch(() => undefined);
+        if (session && status?.specialState === 'rebasing') {
+          const operationCommit = status.operationCommit;
+          const last = session.lastProgress ?? { completed: 0, total: plan.length, commitHash: plan[0].hash, subject: '' };
+          const completed = status.conflicted.length === 0 && operationCommit
+            ? Math.min(last.total, last.completed + 1)
+            : last.completed;
+          const pausedProgress: RebasePlanProgress = {
+            ...last,
+            completed,
+            commitHash: operationCommit?.hash ?? last.commitHash,
+            subject: operationCommit?.subject || last.subject,
+            phase: 'git-paused'
+          };
+          session.phase = 'git-paused';
+          session.lastProgress = { completed, total: pausedProgress.total, commitHash: pausedProgress.commitHash, subject: pausedProgress.subject };
+          session.onProgress(pausedProgress);
+          const action = await new Promise<'continue' | 'skip' | 'abort'>((resolve) => { session.resolveAction = resolve; });
+          session.resolveAction = undefined;
+          if (action === 'abort') {
+            session.abortRequested = true;
+            await this.runGit(repoRoot, ['rebase', '--abort'], { logErrors: false }).catch(() => undefined);
+            throw new RebaseAbortedError();
+          }
+          args = ['rebase', action === 'skip' ? '--skip' : '--continue'];
+          continue;
+        }
+        if (commandError) throw commandError;
+        break;
+      }
       await pollProgress();
       return backupRef;
     } finally {
       if (progressTimer) clearInterval(progressTimer);
+      if (this.plannedRebases.get(repoRoot) === session) this.plannedRebases.delete(repoRoot);
       this.clearGraphCaches();
       await fs.rm(editor.path, { force: true });
       if (progressPath) await fs.rm(progressPath, { force: true });
+      if (controlPath) await fs.rm(controlPath, { force: true });
     }
+  }
+
+  public async continuePlannedRebase(repoRoot: string): Promise<boolean> {
+    const session = this.plannedRebases.get(repoRoot);
+    if (!session) return false;
+    if (session.phase === 'review') {
+      session.phase = 'applying';
+      await fs.writeFile(session.controlPath, 'continue', 'utf8');
+      if (session.lastProgress) session.onProgress({ ...session.lastProgress, phase: 'applying' });
+      return true;
+    }
+    if (session.phase === 'git-paused' && session.resolveAction) {
+      session.phase = 'applying';
+      session.resolveAction('continue');
+      if (session.lastProgress) session.onProgress({ ...session.lastProgress, phase: 'applying' });
+      return true;
+    }
+    return false;
+  }
+
+  public async skipPlannedRebaseCommit(repoRoot: string): Promise<boolean> {
+    const session = this.plannedRebases.get(repoRoot);
+    if (!session) return false;
+    if (session.phase === 'review') {
+      session.skipRequested = true;
+      await fs.writeFile(session.controlPath, 'skip', 'utf8');
+      session.phase = 'applying';
+      if (session.lastProgress) session.onProgress({ ...session.lastProgress, phase: 'applying' });
+      return true;
+    }
+    if (session.phase !== 'git-paused' || !session.resolveAction) return false;
+    session.phase = 'applying';
+    session.resolveAction('skip');
+    if (session.lastProgress) session.onProgress({ ...session.lastProgress, phase: 'applying' });
+    return true;
+  }
+
+  public async abortPlannedRebase(repoRoot: string): Promise<boolean> {
+    const session = this.plannedRebases.get(repoRoot);
+    if (!session) return false;
+    session.abortRequested = true;
+    if (session.phase === 'git-paused' && session.resolveAction) {
+      session.phase = 'applying';
+      session.resolveAction('abort');
+      if (session.lastProgress) session.onProgress({ ...session.lastProgress, phase: 'applying' });
+      return true;
+    }
+    await fs.writeFile(session.controlPath, 'abort', 'utf8');
+    session.phase = 'applying';
+    if (session.lastProgress) session.onProgress({ ...session.lastProgress, phase: 'applying' });
+    return true;
   }
 
   public async restoreRebaseBackup(repoRoot: string, backupRef: string): Promise<void> {

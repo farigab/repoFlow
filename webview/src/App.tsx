@@ -11,6 +11,7 @@ import { GraphCanvas } from './components/GraphCanvas';
 import { LocalChangesPanel } from './components/LocalChangesPanel';
 import { RepoSettingsModal } from './components/RepoSettingsModal';
 import { RebasePlannerModal } from './components/RebasePlannerModal';
+import { RebaseReviewModal } from './components/RebaseReviewModal';
 import { RebaseBackupManagerModal } from './components/RebaseBackupManagerModal';
 import { StashModal } from './components/StashModal';
 import { UndoModal } from './components/UndoModal';
@@ -70,7 +71,8 @@ export function App() {
     const [rebaseMergeCommitCount, setRebaseMergeCommitCount] = useState(0);
     const [rebasePlanBaseRef, setRebasePlanBaseRef] = useState<string>();
     const [rebasePreflight, setRebasePreflight] = useState<{ baseRef: string; planKey: string; conflicts: string[]; conflictCommit?: { hash: string; subject: string }; error?: string } | null>(null);
-    const [rebaseProgress, setRebaseProgress] = useState<{ completed: number; total: number; commitHash: string; subject: string } | null>(null);
+    const [rebaseProgress, setRebaseProgress] = useState<{ completed: number; total: number; commitHash: string; subject: string; phase: 'applying' | 'review' | 'git-paused' } | null>(null);
+    const [rebaseReviewDetail, setRebaseReviewDetail] = useState<CommitDetail | null>(null);
     const [undoEntries, setUndoEntries] = useState<UndoEntry[]>([]);
     const [worktreeError, setWorktreeError] = useState<{ message: string; path?: string; canForce?: boolean } | null>(null);
     const [isUncommittedSelected, setIsUncommittedSelected] = useState(false);
@@ -170,7 +172,13 @@ export function App() {
                     if (message.payload.repoRoot === activeRepoRootRef.current) setRebasePreflight(message.payload);
                     return;
                 case 'rebaseProgress':
-                    if (message.payload.repoRoot === activeRepoRootRef.current) setRebaseProgress(message.payload);
+                    if (message.payload.repoRoot === activeRepoRootRef.current) {
+                        setRebaseProgress(message.payload);
+                        if (message.payload.phase !== 'review') setRebaseReviewDetail(null);
+                    }
+                    return;
+                case 'rebaseReviewDetail':
+                    if (message.payload.repoRoot === activeRepoRootRef.current) setRebaseReviewDetail(message.payload.detail);
                     return;
                 case 'undoEntries':
                     setUndoEntries(message.payload.entries);
@@ -409,6 +417,20 @@ export function App() {
         else if (action === 'restore-rebase') vscode.postMessage({ type: 'restoreRebaseBackup', payload: { repoRoot } });
         else if (action === 'manage-rebase-backups') setRebaseBackupManagerOpen(true);
         else if (action === 'fetch') vscode.postMessage({ type: 'fetchRepo', payload: { repoRoot } });
+    }, [snapshot]);
+
+    const handleLoadRebaseReview = useCallback(() => {
+        if (!snapshot || !rebaseProgress || rebaseProgress.phase !== 'review') return;
+        if (rebaseReviewDetail?.hash === rebaseProgress.commitHash) return;
+        vscode.postMessage({ type: 'loadRebaseReview', payload: { repoRoot: snapshot.repoRoot, commitHash: rebaseProgress.commitHash } });
+    }, [snapshot, rebaseProgress, rebaseReviewDetail]);
+
+    const handleRebaseReviewAction = useCallback((action: 'continue' | 'skip' | 'abort') => {
+        if (!snapshot) return;
+        const payload = { repoRoot: snapshot.repoRoot, state: snapshot.localChanges.specialState ?? '' };
+        if (action === 'continue') vscode.postMessage({ type: 'continueOperation', payload });
+        else if (action === 'skip') vscode.postMessage({ type: 'skipOperation', payload: { repoRoot: snapshot.repoRoot } });
+        else vscode.postMessage({ type: 'abortOperation', payload });
     }, [snapshot]);
 
     const handleOpenConflictFile = useCallback((filePath: string) => {
@@ -674,6 +696,17 @@ export function App() {
                     preflightResult={rebasePreflight}
                     onCheckConflicts={handlePreflightRebasePlan}
                     onClose={() => setRebasePlannerOpen(false)}
+                />
+            ) : null}
+            {rebaseProgress?.phase === 'review' && snapshot ? (
+                <RebaseReviewModal
+                    detail={rebaseReviewDetail?.hash === rebaseProgress.commitHash ? rebaseReviewDetail : null}
+                    progress={rebaseProgress}
+                    onLoad={handleLoadRebaseReview}
+                    onContinue={() => handleRebaseReviewAction('continue')}
+                    onSkip={() => handleRebaseReviewAction('skip')}
+                    onAbort={() => handleRebaseReviewAction('abort')}
+                    onOpenDiff={(request) => vscode.postMessage({ type: 'openDiff', payload: { repoRoot: snapshot.repoRoot, ...request } })}
                 />
             ) : null}
             {rebaseBackupManagerOpen && snapshot ? (

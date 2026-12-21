@@ -7,25 +7,29 @@ export type RebasePlanAction = 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' |
 export interface RebasePlanEntry { hash: string; action: RebasePlanAction; message?: string; }
 export type GitCommand = (repoRoot: string, args: string[], options?: GitRunOptions) => Promise<string>;
 
-export async function createRebaseSequenceEditor(plan: RebasePlanEntry[], progressPath?: string): Promise<{ path: string; command: string }> {
+export async function createRebaseSequenceEditor(plan: RebasePlanEntry[], progressPath?: string, controlPath?: string): Promise<{ path: string; command: string }> {
   const editorPath = path.join(os.tmpdir(), `repoflow-sequence-editor-${Date.now()}-${Math.random().toString(36).slice(2)}.cjs`);
   const planBase64 = Buffer.from(JSON.stringify(plan), 'utf8').toString('base64');
   const source = [
     "const fs = require('node:fs');",
     "const plan = JSON.parse(Buffer.from(process.argv[2], 'base64').toString('utf8'));",
     "const progressPath = process.argv[3] === '-' ? '' : Buffer.from(process.argv[3], 'base64').toString('utf8');",
-    "const todoPath = process.argv[4];",
+    "const controlPath = process.argv[4] === '-' ? '' : Buffer.from(process.argv[4], 'base64').toString('utf8');",
+    "const todoPath = process.argv[5];",
     "const lines = fs.readFileSync(todoPath, 'utf8').split(/\\r?\\n/);",
     "const picks = lines.map((line) => [line.match(/^\\s*pick\\s+([0-9a-f]+)/i)?.[1], line]).filter(([hash]) => hash);",
     "const quote = (value) => \"'\" + value.replace(/'/g, \"'\\\\''\") + \"'\";",
     "const applyAction = (line, action, message) => { if (action === 'reword') { const code = \"const cp=require('node:child_process');const m=Buffer.from(process.argv[1],'base64').toString('utf8');cp.execFileSync('git',['commit','--amend','-m',m],{stdio:'inherit'});\"; return [line.replace(/^\\s*pick\\b/, 'pick'), 'exec ' + quote(process.execPath) + ' -e ' + quote(code) + ' ' + Buffer.from(message.trim(), 'utf8').toString('base64')]; } return [line.replace(/^\\s*pick\\b/, action)]; };",
     "const ordered = plan.some(({ action }) => action === 'merge') ? lines.flatMap((line) => { const match = line.match(/^\\s*pick\\s+([0-9a-f]+)/i); if (!match) return [line]; const item = plan.find(({ hash }) => hash.startsWith(match[1])); if (!item) throw new Error('Commit missing from rebase todo: ' + match[1]); return applyAction(line, item.action, item.message); }) : plan.flatMap(({ hash, action, message }) => { const line = picks.find(([shortHash]) => hash.startsWith(shortHash))?.[1]; if (!line) throw new Error('Commit missing from rebase todo: ' + hash); return applyAction(line, action, message); });",
-    "const sequence = progressPath ? ordered.flatMap((line) => { const match = line.match(/^\\s*(?:pick|squash|fixup|edit)\\s+([0-9a-f]+)/i) || line.match(/^\\s*merge\\s+-[Cc]\\s+([0-9a-f]+)/i); if (!match) return [line]; const index = ordered.slice(0, ordered.indexOf(line) + 1).filter((entry) => /^\\s*(?:pick|squash|fixup|edit)\\s+[0-9a-f]+/i.test(entry) || /^\\s*merge\\s+-[Cc]\\s+[0-9a-f]+/i.test(entry)).length; const value = index + '/' + ordered.filter((entry) => /^\\s*(?:pick|squash|fixup|edit)\\s+[0-9a-f]+/i.test(entry) || /^\\s*merge\\s+-[Cc]\\s+[0-9a-f]+/i.test(entry)).length + ' ' + match[1]; const code = \"require('node:fs').writeFileSync(\" + JSON.stringify(progressPath) + \",\" + JSON.stringify(value) + \")\"; return ['exec ' + quote(process.execPath) + ' -e ' + quote(code), line]; }) : ordered;",
+    "const isCommitLine = (line) => /^\\s*(?:pick|squash|fixup|edit)\\s+[0-9a-f]+/i.test(line) || /^\\s*merge\\s+-[Cc]\\s+[0-9a-f]+/i.test(line);",
+    "const sequence = progressPath && controlPath ? (() => { const commits = ordered.filter(isCommitLine); let completed = 0; return ordered.flatMap((line, index) => { if (!isCommitLine(line)) { const previous = ordered[index - 1]; const previousHash = previous?.match(/^\\s*pick\\s+([0-9a-f]+)/i)?.[1]; const previousItem = previousHash ? plan.find(({ hash }) => hash.startsWith(previousHash)) : undefined; if (/^\\s*exec\\b/i.test(line) && previousItem?.action === 'reword') { const step = { completed, total: commits.length, commitHash: previousItem.hash }; return [line, makePause(step)]; } return [line]; } const match = line.match(/^\\s*(?:pick|squash|fixup|edit)\\s+([0-9a-f]+)/i) || line.match(/^\\s*merge\\s+-[Cc]\\s+([0-9a-f]+)/i); const item = plan.find(({ hash }) => hash.startsWith(match[1])); if (!item) return [line]; completed += 1; if (item.action === 'edit' || item.action === 'reword') return [line]; return [line, makePause({ completed, total: commits.length, commitHash: item.hash })]; }); })() : ordered;",
+    "function makePause(step) { const progress = Buffer.from(progressPath, 'utf8').toString('base64'); const control = Buffer.from(controlPath, 'utf8').toString('base64'); const data = Buffer.from(JSON.stringify(step), 'utf8').toString('base64'); const code = \"const fs=require('node:fs');const p=Buffer.from(process.argv[1],'base64').toString('utf8');const c=Buffer.from(process.argv[2],'base64').toString('utf8');const s=JSON.parse(Buffer.from(process.argv[3],'base64').toString('utf8'));fs.writeFileSync(p,JSON.stringify({...s,phase:'review'}));const wait=new Int32Array(new SharedArrayBuffer(4));while(!fs.existsSync(c))Atomics.wait(wait,0,0,100);const action=fs.readFileSync(c,'utf8').trim();fs.rmSync(c,{force:true});if(action==='abort')process.exit(125);if(action==='skip')process.exit(124);fs.writeFileSync(p,JSON.stringify({...s,phase:'applying'}));\"; return 'exec ' + quote(process.execPath) + ' -e ' + quote(code) + ' ' + progress + ' ' + control + ' ' + data; }",
     "fs.writeFileSync(todoPath, sequence.join('\\n') + '\\n');"
   ].join('\n');
   await fs.writeFile(editorPath, source, 'utf8');
   const progressBase64 = progressPath ? Buffer.from(progressPath, 'utf8').toString('base64') : '-';
-  return { path: editorPath, command: `"${process.execPath}" "${editorPath}" ${planBase64} ${progressBase64}` };
+  const controlBase64 = controlPath ? Buffer.from(controlPath, 'utf8').toString('base64') : '-';
+  return { path: editorPath, command: `"${process.execPath}" "${editorPath}" ${planBase64} ${progressBase64} ${controlBase64}` };
 }
 
 export async function preflightRebasePlan(

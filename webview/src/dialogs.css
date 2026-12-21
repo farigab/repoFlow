@@ -476,3 +476,39 @@ label.branch-row { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .repo-dialog :is(button, summary, input, select, textarea) { transition: none; }
 }
+
+.rebase-review { width: min(720px, 100%); }
+.rebase-review .repo-dialog__header .dialog-caption { display: flex; align-items: center; gap: 6px; }
+.rebase-review .repo-dialog__footer .dialog-actions { flex-wrap: wrap; }
+.rebase-review .dialog-danger { color: var(--danger); }
+.rebase-review .dialog-danger svg, .rebase-review .dialog-actions svg { width: 15px; height: 15px; }
+.rebase-review__progress { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; color: var(--muted); }
+.rebase-review__progress > div { height: 6px; flex: 1; overflow: hidden; border-radius: 999px; background: var(--line); }
+.rebase-review__progress > div > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 180ms ease; }
+.rebase-review__progress small { white-space: nowrap; }
+.rebase-review__commit { padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--vscode-editor-background, var(--surface)); }
+.rebase-review__eyebrow { display: flex; align-items: center; gap: 7px; color: var(--accent); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.rebase-review__eyebrow svg { width: 15px; height: 15px; }
+.rebase-review__commit h3 { margin: 10px 0 8px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
+.rebase-review__commit code { color: var(--muted); font-size: 12px; }
+.rebase-review__commit p { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
+.rebase-review__files { margin-top: 22px; }
+.rebase-review__files h3 { margin: 0 0 8px; font-size: 13px; }
+.rebase-review__file { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 12px; border: 1px solid transparent; border-bottom-color: var(--line); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.rebase-review__file:hover { border-color: var(--line); border-radius: 6px; background: color-mix(in srgb, var(--text) 7%, var(--surface)); }
+.rebase-review__file > span:first-child { display: grid; min-width: 0; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 9px; }
+.rebase-review__file svg { width: 16px; height: 16px; color: var(--muted); }
+.rebase-review__file strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
+.rebase-review__file small { color: var(--muted); font-size: 10px; text-transform: uppercase; }
+.rebase-review__counts { display: flex; gap: 10px; font-size: 11px; font-style: normal; }
+.rebase-review__counts i { font-style: normal; }
+.rebase-review__loading, .rebase-review__empty { display: flex; align-items: center; gap: 8px; padding: 14px 0; color: var(--muted); font-size: 12px; }
+.rebase-review__loading svg { width: 15px; height: 15px; animation: rebase-review-spin 900ms linear infinite; }
+@keyframes rebase-review-spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 520px) {
+  .rebase-review__progress { align-items: flex-start; flex-direction: column; }
+  .rebase-review__progress > div { width: 100%; flex: none; }
+  .rebase-review__file > span:first-child { grid-template-columns: 16px minmax(0, 1fr); }
+  .rebase-review__file small { display: none; }
+}

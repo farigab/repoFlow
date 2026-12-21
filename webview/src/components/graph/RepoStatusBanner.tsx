@@ -20,7 +20,7 @@ interface RepoStatusBannerProps {
     onAction: (action: RepoBannerAction) => void;
     onOpenConflictFile: (filePath: string) => void;
     onResolveConflict: (filePath: string) => void;
-    rebaseProgress: { completed: number; total: number; commitHash: string; subject: string } | null;
+    rebaseProgress: { completed: number; total: number; commitHash: string; subject: string; phase: 'applying' | 'review' | 'git-paused' } | null;
 }
 
 export function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResolveConflict, rebaseProgress }: RepoStatusBannerProps) {
@@ -65,9 +65,11 @@ export function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResol
                 ? 'codicon-arrow-up'
                 : 'codicon-check';
 
-    const canContinue = hasSpecialState && status.specialState !== 'detached' && status.specialState !== 'bisecting' && !hasConflicts;
-    const canSkip = status.specialState === 'rebasing';
-    const canAbort = hasSpecialState && status.specialState !== 'detached';
+    const stepReview = rebaseProgress?.phase === 'review';
+    const canContinue = (stepReview || (hasSpecialState && status.specialState !== 'detached' && status.specialState !== 'bisecting' && !hasConflicts))
+        && (!rebaseProgress || rebaseProgress.phase === 'review' || rebaseProgress.phase === 'git-paused');
+    const canSkip = stepReview || (status.specialState === 'rebasing' && (!rebaseProgress || rebaseProgress.phase === 'git-paused'));
+    const canAbort = stepReview || (hasSpecialState && status.specialState !== 'detached');
 
     return (
         <div className={`repo-status-banner repo-status-banner--${variant}`} role="status" aria-live="polite">
@@ -130,11 +132,14 @@ export function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResol
                     </button>
                 </div>
             </div>
-            {status.specialState === 'rebasing' && !hasConflicts && (
+            {status.specialState === 'rebasing' && !hasConflicts && (!rebaseProgress || rebaseProgress.phase === 'git-paused') && (
                 <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-info" aria-hidden="true" /> Rebase paused{status.operationCommit ? ` at ${status.operationCommit.subject || status.operationCommit.hash.slice(0, 8)} (${status.operationCommit.hash.slice(0, 8)})` : ''}. Amend the commit if needed, then select Continue.</div>
             )}
-            {rebaseProgress && (
+            {rebaseProgress?.phase === 'applying' && (
                 <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" /> Applying {rebaseProgress.completed} of {rebaseProgress.total}: {rebaseProgress.subject || rebaseProgress.commitHash.slice(0, 8)}</div>
+            )}
+            {rebaseProgress?.phase === 'review' && (
+                <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-eye" aria-hidden="true" /> Review commit {rebaseProgress.completed} of {rebaseProgress.total}: {rebaseProgress.subject || rebaseProgress.commitHash.slice(0, 8)}. Continue when ready.</div>
             )}
             {hasConflicts && (
                 <div className="repo-status-banner__conflicts">

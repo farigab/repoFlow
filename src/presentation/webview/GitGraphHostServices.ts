@@ -157,7 +157,9 @@ export class GitGraphHostServices {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.options.output.appendLine(`[ui-error] ${message}`);
-      await this.postNotification('error', message);
+      const cancelled = error instanceof Error && error.name === 'RebaseAbortedError';
+      if (cancelled && this.options.onRepositoryChanged) this.options.onRepositoryChanged();
+      await this.postNotification(cancelled ? 'info' : 'error', message);
       return false;
     }
   }

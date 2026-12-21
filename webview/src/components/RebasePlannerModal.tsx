@@ -159,13 +159,13 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
             className="rebase-planner"
             title="Plan your rebase"
             context={<>History editor · <code>{currentBranch ?? 'current branch'}</code></>}
-            description="Choose a base, shape the commit stack, then review the preview."
+            description="Choose a base and shape the commit stack, then review each applied commit as the rebase runs."
             onClose={onClose}
             dismissOnBackdrop={!hasPlanEdits}
             busy={busy}
             hint={
                 <small role={planIssue ? 'alert' : undefined}>
-                    {planIssue ?? 'Squash combines messages. Fixup keeps the earlier message. Merge commits keep their topology.'}
+                    {planIssue ?? 'After starting, the rebase pauses after each commit so you can review and continue. Merge commits keep their topology.'}
                 </small>
             }
             action={
