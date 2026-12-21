@@ -284,15 +284,15 @@
     "@types/vscode": "^1.110.0",
     "@typescript-eslint/eslint-plugin": "^8.59.1",
     "@typescript-eslint/parser": "^8.59.2",
-    "@vscode/test-cli": "^0.0.12",
     "@vscode/test-electron": "^2.5.2",
-    "@vscode/vsce": "^3.9.1",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.1",
     "eslint": "^10.3.0",
     "typescript": "^6.0.3"
   },
   "overrides": {
     "diff": "^8.0.3",
+    "minimatch": "^11.0.21",
     "serialize-javascript": "^7.0.5"
   }
 }
