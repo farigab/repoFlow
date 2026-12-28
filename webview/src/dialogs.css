@@ -278,6 +278,32 @@ body[data-vscode-theme-kind="vscode-high-contrast-light"] .repo-dialog { color-s
 .branch-pair svg { justify-self: center; margin-bottom: 14px; color: var(--muted); }
 .branch-pair select { font: 400 13px var(--mono); }
 .pr-details { display: grid; gap: 12px; padding-block: 8px 24px; }
+.pr-template-picker { display: grid; gap: 8px; }
+.pr-template-picker__controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.pr-template-picker__controls select { height: 40px; }
+.pr-template-picker__controls button { min-height: 40px; padding-inline: 12px; }
+.pr-template-picker__loaded { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-description { gap: 8px; }
+.pr-description__header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.pr-editor-tabs { display: inline-flex; gap: 4px; }
+.repo-dialog .pr-editor-tabs button { min-height: 32px; padding: 4px 10px; border-color: transparent; color: var(--muted); }
+.repo-dialog .pr-editor-tabs button[aria-selected=true] { border-color: var(--line-input); color: var(--text); }
+.repo-dialog .pr-description textarea { height: 180px; resize: vertical; margin: 0; font-family: var(--mono); font-size: 12px; }
+.pr-preview { min-height: 180px; max-height: 340px; overflow: auto; padding: 12px; border: 1px solid var(--line-input); border-radius: 8px; color: var(--text); font-size: 13px; line-height: 1.55; }
+.pr-preview--empty { color: var(--muted); }
+.markdown-preview :is(h1, h2, h3, h4, h5, h6) { margin: 12px 0 6px; font-weight: 600; }
+.markdown-preview :is(h1, h2) { padding-bottom: 4px; border-bottom: 1px solid var(--line-soft); }
+.markdown-preview p, .markdown-preview ul, .markdown-preview ol, .markdown-preview blockquote, .markdown-preview table, .markdown-preview pre { margin-block: 8px; }
+.markdown-preview :is(ul, ol) { padding-left: 22px; list-style: revert; }
+.markdown-preview li { min-height: 0; align-content: initial; }
+.markdown-preview li + li { border: 0; }
+.markdown-preview blockquote { padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
+.markdown-preview code, .markdown-preview pre { font-family: var(--mono); }
+.markdown-preview :not(pre) > code { padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.markdown-preview pre { overflow: auto; padding: 10px; border-radius: 6px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.markdown-preview table { width: 100%; border-collapse: collapse; }
+.markdown-preview :is(th, td) { padding: 5px 8px; border: 1px solid var(--line-soft); text-align: left; }
+.markdown-preview a { color: var(--vscode-textLink-foreground, var(--text)); }
 .branch-row, .undo-entry { display: flex; align-items: center; min-height: 56px; gap: 12px; padding-block: 8px; }
 label.branch-row { cursor: pointer; }
 .repo-dialog .branch-row__upstream { margin-left: auto; max-width: 46%; text-align: right; }

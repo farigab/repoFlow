@@ -12,6 +12,7 @@ import type {
   CommitDetail,
   CommitSummary,
   CommitStats,
+  ConflictFileContext,
   DiffRequest,
   GraphFilters,
   GraphSnapshot,
@@ -400,6 +401,101 @@ export class GitCliRepository implements GitRepository {
       this.output.appendLine(`[readBlob] ${ref}:${targetPath} — ${error instanceof Error ? error.message : String(error)}`);
       return '';
     }
+  }
+
+  public async getConflictFileContext(repoRoot: string, filePath: string): Promise<ConflictFileContext> {
+    const [context] = await this.getConflictFileContexts(repoRoot, [filePath]);
+    if (!context) throw new Error(`Git no longer has conflict stages for '${filePath}'. Refresh the repository and try again.`);
+    return context;
+  }
+
+  public async getConflictFileContexts(repoRoot: string, filePaths: string[]): Promise<ConflictFileContext[]> {
+    const requestedPaths = [...new Set(filePaths)];
+    if (requestedPaths.length === 0) return [];
+
+    const status = await this.getLocalChanges(repoRoot);
+    const currentConflictPaths = new Set(status.conflicted.map((file) => file.path));
+    for (const filePath of requestedPaths) {
+      if (!currentConflictPaths.has(filePath)) {
+        throw new Error(`'${filePath}' is no longer a conflicted file.`);
+      }
+    }
+
+    const rawStages = await this.runGit(
+      repoRoot,
+      ['ls-files', '-u', '-z'],
+      { logErrors: false, trimOutput: false }
+    );
+    const stageHashesByPath = new Map<string, Map<number, string>>();
+    for (const entry of rawStages.split('\0')) {
+      if (!entry) continue;
+      const tab = entry.indexOf('\t');
+      if (tab === -1) continue;
+      const path = entry.slice(tab + 1);
+      if (!currentConflictPaths.has(path)) continue;
+      const match = /^(?:\d{6}) ([0-9a-f]{40}|[0-9a-f]{64}) ([123])$/i.exec(entry.slice(0, tab));
+      if (match) {
+        let stages = stageHashesByPath.get(path);
+        if (!stages) {
+          stages = new Map<number, string>();
+          stageHashesByPath.set(path, stages);
+        }
+        stages.set(Number(match[2]), match[1]!);
+      }
+    }
+
+    for (const filePath of requestedPaths) {
+      if (!stageHashesByPath.get(filePath)?.size) {
+        throw new Error(`Git no longer has conflict stages for '${filePath}'. Refresh the repository and try again.`);
+      }
+    }
+
+    const operation = status.specialState === 'merging'
+      || status.specialState === 'rebasing'
+      || status.specialState === 'cherry-picking'
+      || status.specialState === 'reverting'
+      ? status.specialState
+      : 'unknown';
+    const operationRef = {
+      merging: 'MERGE_HEAD',
+      rebasing: 'REBASE_HEAD',
+      'cherry-picking': 'CHERRY_PICK_HEAD',
+      reverting: 'REVERT_HEAD',
+      unknown: ''
+    }[operation];
+
+    let operationCommit: ConflictFileContext['operationCommit'];
+    if (operationRef) {
+      const hash = (await this.runGit(
+        repoRoot,
+        ['rev-parse', '--verify', '--quiet', `${operationRef}^{commit}`],
+        { logErrors: false }
+      ).catch(() => '')).split(/\r?\n/, 1)[0]?.trim();
+      if (hash) {
+        const subject = (await this.runGit(repoRoot, ['show', '-s', '--format=%s', hash], { logErrors: false }).catch(() => '')).trim();
+        const reference = (await this.runGit(repoRoot, ['name-rev', '--name-only', hash], { logErrors: false }).catch(() => '')).trim();
+        operationCommit = { hash, subject, reference: reference && reference !== 'undefined' ? reference : undefined };
+      }
+    }
+
+    return Promise.all(requestedPaths.map(async (filePath): Promise<ConflictFileContext> => {
+      const stageHashes = stageHashesByPath.get(filePath)!;
+      const readStage = async (stage: number): Promise<string | undefined> => {
+        const hash = stageHashes.get(stage);
+        if (!hash) return undefined;
+        return this.runGit(repoRoot, ['cat-file', 'blob', hash], { logErrors: false, trimOutput: false });
+      };
+      const [base, ours, theirs] = await Promise.all([readStage(1), readStage(2), readStage(3)]);
+      return {
+        filePath,
+        operation,
+        currentBranch: status.currentBranch,
+        operationCommit,
+        base,
+        ours,
+        theirs
+      };
+    }));
   }
 
   public async stageFile(repoRoot: string, targetPath: string): Promise<void> {
@@ -1127,16 +1223,16 @@ export class GitCliRepository implements GitRepository {
   public async continueOperation(repoRoot: string, state: RepoSpecialState): Promise<void> {
     switch (state) {
       case 'merging':
-        await this.runGit(repoRoot, ['merge', '--continue', '--no-edit']);
+        await this.runGit(repoRoot, ['merge', '--continue'], { env: { GIT_EDITOR: 'true' } });
         break;
       case 'rebasing':
         await this.runGit(repoRoot, ['rebase', '--continue'], { env: { GIT_EDITOR: 'true' } });
         break;
       case 'cherry-picking':
-        await this.runGit(repoRoot, ['cherry-pick', '--continue', '--no-edit']);
+        await this.runGit(repoRoot, ['cherry-pick', '--continue'], { env: { GIT_EDITOR: 'true' } });
         break;
       case 'reverting':
-        await this.runGit(repoRoot, ['revert', '--continue', '--no-edit']);
+        await this.runGit(repoRoot, ['revert', '--continue'], { env: { GIT_EDITOR: 'true' } });
         break;
       default:
         break;

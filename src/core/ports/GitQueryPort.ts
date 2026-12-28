@@ -1,6 +1,7 @@
 import type {
   BlameEntry,
   BranchSummary,
+  ConflictFileContext,
   CommitDetail,
   CommitStats,
   GraphFilters,
@@ -21,6 +22,8 @@ export interface GitQueryPort {
   getCommitPatch(repoRoot: string, commitHash: string): Promise<string>;
   getBranches(repoRoot: string): Promise<BranchSummary[]>;
   getLocalChanges(repoRoot: string): Promise<WorkingTreeStatus>;
+  getConflictFileContext(repoRoot: string, filePath: string): Promise<ConflictFileContext>;
+  getConflictFileContexts(repoRoot: string, filePaths: string[]): Promise<ConflictFileContext[]>;
   readBlobContent(repoRoot: string, ref: string, path: string): Promise<string>;
   getRepoConfig(repoRoot: string): Promise<RepoGitConfig>;
   listStashes(repoRoot: string): Promise<StashEntry[]>;

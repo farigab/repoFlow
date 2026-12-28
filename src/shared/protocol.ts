@@ -1,5 +1,10 @@
 import type { BranchCompareResult, CommitAnalysisMode, CommitAnalysisModelOption, CommitAnalysisResult, CommitDetail, CommitSummary, DiffRequest, GraphFilters, GraphSnapshot, StashEntry, UndoEntry, WorkingTreeFile, WorktreeEntry } from '../core/models';
 
+export interface PullRequestTemplate {
+  path: string;
+  content: string;
+}
+
 export type WebviewToExtensionMessage =
   | { type: 'ready' }
   | { type: 'setCommitAnalysisModelSelection'; payload: { selection: string } }
@@ -42,6 +47,7 @@ export type WebviewToExtensionMessage =
   | { type: 'openHooksFolder'; payload: { repoRoot: string; hooksPath: string } }
   | { type: 'openHookScript'; payload: { repoRoot: string; hooksPath: string; hookName: string } }
   | { type: 'setRemoteUrl'; payload: { repoRoot: string; remoteName: string; url: string } }
+  | { type: 'loadPullRequestTemplates'; payload: { repoRoot: string } }
   | { type: 'openPullRequest'; payload: { repoRoot: string; sourceBranch: string; targetBranch: string; title: string; description: string } }
   | { type: 'listStashes'; payload: { repoRoot: string } }
   | { type: 'stashChanges'; payload: { repoRoot: string; message?: string; includeUntracked: boolean; paths?: string[] } }
@@ -79,6 +85,7 @@ export type ExtensionToWebviewMessage =
   | { type: 'commitAnalysis'; payload: CommitAnalysisResult }
   | { type: 'commitAnalysisError'; payload: { commitHash: string; mode: CommitAnalysisMode; modelSelection: string; message: string } }
   | { type: 'commitAnalysisModels'; payload: { selection: string; options: CommitAnalysisModelOption[] } }
+  | { type: 'pullRequestTemplates'; payload: { repoRoot: string; templates: PullRequestTemplate[]; error?: string } }
   | { type: 'revealCommit'; payload: { commitHash: string } }
   | { type: 'busy'; payload: { value: boolean; label?: string } }
   | { type: 'notification'; payload: { kind: 'info' | 'error'; message: string } }

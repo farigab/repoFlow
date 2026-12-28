@@ -14,6 +14,7 @@ Explore Git history, review changes, and handle everyday repository work from an
 - **Edit history with a recovery path:** Reorder, squash, fix up, reword, edit, or drop commits. Preview the result, check conflicts in a disposable worktree, then review each applied commit as the rebase runs. Save or restore local history snapshots.
 - **Inspect line history:** View Git Blame annotations and commit details alongside the code.
 - **Get commit summaries:** Ask a GitHub Copilot model to explain a selected commit or its changes.
+- **Review conflict suggestions:** Ask Copilot to resolve multiple text conflicts together, including delete/modify and rename cases Git reports as conflicted paths. Inspect each diff, apply only the suggestions you accept, then mark files resolved and continue a merge or rebase.
 - **Run remote actions:** Fetch, pull, and push through Git. Automatic fetch is enabled by default while the VS Code window is focused.
 
 ## Open the graph
@@ -36,6 +37,7 @@ Explore Git history, review changes, and handle everyday repository work from an
 | **Git Graph Explorer: Commit Changes** | Commit or amend staged changes. |
 | **Git Graph Explorer: Compare Branches** | Compare two branches. |
 | **Git Graph Explorer: Undo Last Operation** | Choose a recent operation from the reflog. |
+| **Git Graph Explorer: Analyze Conflict with AI** | Ask Copilot for reviewed suggestions for selected conflicted files. |
 
 The graph also includes context actions for checkout, cherry-pick, branch creation, rebase planning, and copying a commit hash.
 
@@ -45,20 +47,22 @@ The graph also includes context actions for checkout, cherry-pick, branch creati
 | --- | --- | --- |
 | `repoFlow.autoFetch.enabled` | `true` | Check remote refs while the VS Code window is focused. |
 | `repoFlow.autoFetch.intervalSeconds` | `120` | Seconds between automatic fetch checks; the minimum is 30. |
-| `repoFlow.commitAnalysis.modelSelection` | `auto` | Choose a GitHub Copilot model for commit analysis, or let the extension select one. |
+| `repoFlow.commitAnalysis.modelSelection` | `auto` | Choose a GitHub Copilot model for commit analysis and conflict assistance, or let the extension select one. |
 
 ## Requirements
 
 - Visual Studio Code 1.110 or later.
 - Git installed and available in `PATH`.
 - A Git repository open in the workspace.
-- GitHub Copilot access to use commit analysis.
+- GitHub Copilot access to use commit analysis and AI conflict assistance.
 
 ## Privacy
 
 Git Graph Explorer runs repository operations through the local Git CLI. Fetch, pull, push, and automatic fetch contact the remotes configured in Git and use Git's own credential handling. The extension does not send repository data to a RepoFlow service.
 
-Commit analysis is optional. When requested, the selected commit details and a limited portion of its diff are sent to the GitHub Copilot model through VS Code's language model API, subject to your Copilot settings and terms.
+Commit analysis and conflict assistance are optional. When requested, selected commit details and a limited portion of its diff, or the selected conflicted files with their Git stages and applicable `AGENTS.md` / `.github/copilot-instructions.md` guidance, are sent to the selected GitHub Copilot model through VS Code's language model API, subject to your Copilot settings and terms. Conflict suggestions are shown as diffs and are only written to files you select. You can then explicitly mark those files resolved and continue the merge or rebase.
+
+Binary conflicts are not sent to the model and must be resolved manually.
 
 ## Feedback
 

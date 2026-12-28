@@ -2,7 +2,7 @@
   "name": "repoflow",
   "displayName": "Git Graph Explorer",
   "description": "Interactive Git Graph for VS Code. Explore commit history, visualize branches, inspect commits and diffs, manage stashes and worktrees, Git blame and pull requests.",
-  "version": "1.4.5",
+  "version": "1.4.6",
   "publisher": "farigab",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -139,6 +139,16 @@
         "icon": "$(trash)"
       },
       {
+        "command": "repoFlow.branches.deleteFolder",
+        "title": "Delete Branches in Folder",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "repoFlow.resolveConflictWithAI",
+        "title": "Git Graph Explorer: Analyze Conflict with AI",
+        "icon": "$(sparkle)"
+      },
+      {
         "command": "repoFlow.branches.merge",
         "title": "Merge Branch into Current",
         "icon": "$(git-merge)"
@@ -191,6 +201,11 @@
           "group": "inline@2"
         },
         {
+          "command": "repoFlow.branches.deleteFolder",
+          "when": "view == repoFlow.branchesView && viewItem == localBranchFolder",
+          "group": "inline@1"
+        },
+        {
           "command": "repoFlow.branches.checkout",
           "when": "view == repoFlow.branchesView && viewItem == branch",
           "group": "1_actions@1"
@@ -203,6 +218,11 @@
         {
           "command": "repoFlow.branches.delete",
           "when": "view == repoFlow.branchesView && viewItem == branch",
+          "group": "2_destructive@1"
+        },
+        {
+          "command": "repoFlow.branches.deleteFolder",
+          "when": "view == repoFlow.branchesView && viewItem == localBranchFolder",
           "group": "2_destructive@1"
         }
       ],
@@ -247,6 +267,13 @@
           "when": "false"
         },
         {
+          "command": "repoFlow.branches.deleteFolder",
+          "when": "false"
+        },
+        {
+          "command": "repoFlow.resolveConflictWithAI"
+        },
+        {
           "command": "repoFlow.branches.merge",
           "when": "false"
         }
@@ -274,6 +301,7 @@
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@vscode/codicons": "^0.0.45",
     "lucide-react": "^1.94.0",
+    "marked": "^18.0.11",
     "react": "^19.2.5",
     "react-dom": "^19.2.6"
   },

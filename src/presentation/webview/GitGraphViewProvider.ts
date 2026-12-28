@@ -40,11 +40,11 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
     fetchCoordinator: GitFetchCoordinator,
     private readonly output: vscode.OutputChannel,
     private readonly repoStatusBar?: vscode.StatusBarItem,
-    private readonly onRepositoryChanged?: () => void
+    private readonly onRepositoryChanged?: () => void,
+    commitAnalysis = new CommitAnalysisService(repository, output)
   ) {
     const postMessage = (message: ExtensionToWebviewMessage) => this.postMessage(message);
     const refresh = () => this.refresh();
-    const commitAnalysis = new CommitAnalysisService(repository, output);
     this.host = new GitGraphHostServices({
       repository,
       output,

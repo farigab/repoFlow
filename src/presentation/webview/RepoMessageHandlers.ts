@@ -14,7 +14,7 @@ import {
   assertSafeRelativeGitPath,
   assertSafeRemoteName
 } from '../../shared/gitInputValidation';
-import type { ExtensionToWebviewMessage } from '../../shared/protocol';
+import type { ExtensionToWebviewMessage, PullRequestTemplate } from '../../shared/protocol';
 import type { GitGraphHostServices } from './GitGraphHostServices';
 import type { MessageHandlerMap, PayloadFor } from './GitGraphMessageTypes';
 import { buildPrUrl, resolvePreferredRemoteForPullRequest } from './GitGraphUtils';
@@ -78,6 +78,7 @@ export class RepoMessageHandlers {
       openHooksFolder: async (payload) => this.handleOpenHooksFolder(payload),
       openHookScript: async (payload) => this.handleOpenHookScript(payload),
       setRemoteUrl: async (payload) => this.handleSetRemoteUrl(payload),
+      loadPullRequestTemplates: async (payload) => this.handleLoadPullRequestTemplates(payload),
       openPullRequest: async (payload) => this.handleOpenPullRequest(payload),
       continueOperation: async (payload) => this.handleContinueOperation(payload),
       skipOperation: async (payload) => this.handleSkipOperation(payload),
@@ -616,6 +617,62 @@ export class RepoMessageHandlers {
     const remoteUrl = payload.url.trim();
     await this.options.host.executeRepositoryAction('Saving remote URL...', async () => {
       await this.options.repository.setRemoteUrl(repoRoot, remoteName, remoteUrl);
+    });
+  }
+
+  private async handleLoadPullRequestTemplates(payload: PayloadFor<'loadPullRequestTemplates'>): Promise<void> {
+    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    const rootUri = vscode.Uri.file(repoRoot);
+    const templateFiles = new Map<string, vscode.Uri>();
+
+    for (const parent of ['', '.github', 'docs', '.gitlab']) {
+      const parentUri = parent ? vscode.Uri.joinPath(rootUri, parent) : rootUri;
+      let entries: [string, vscode.FileType][];
+      try {
+        entries = await vscode.workspace.fs.readDirectory(parentUri);
+      } catch {
+        continue;
+      }
+
+      for (const [name, type] of entries) {
+        const entryUri = vscode.Uri.joinPath(parentUri, name);
+        const lowerName = name.toLowerCase();
+        if (type === vscode.FileType.File && (lowerName === 'pull_request_template.md' || lowerName === 'merge_request_template.md')) {
+          templateFiles.set(entryUri.fsPath, entryUri);
+        } else if (type === vscode.FileType.Directory && (lowerName === 'pull_request_template' || lowerName === 'merge_request_templates')) {
+          try {
+            const templateEntries = await vscode.workspace.fs.readDirectory(entryUri);
+            for (const [templateName, templateType] of templateEntries) {
+              if (templateType === vscode.FileType.File && templateName.toLowerCase().endsWith('.md')) {
+                const templateUri = vscode.Uri.joinPath(entryUri, templateName);
+                templateFiles.set(templateUri.fsPath, templateUri);
+              }
+            }
+          } catch {
+            // A missing or unreadable optional template folder should not block PR creation.
+          }
+        }
+      }
+    }
+
+    const templates: PullRequestTemplate[] = [];
+    for (const uri of templateFiles.values()) {
+      try {
+        const bytes = await vscode.workspace.fs.readFile(uri);
+        const relativePath = path.relative(repoRoot, uri.fsPath).replace(/\\/g, '/');
+        templates.push({
+          path: relativePath,
+          content: new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, '')
+        });
+      } catch {
+        // Skip templates that disappear or cannot be read while the dialog is open.
+      }
+    }
+    templates.sort((left, right) => left.path.localeCompare(right.path));
+
+    await this.options.postMessage({
+      type: 'pullRequestTemplates',
+      payload: { repoRoot, templates }
     });
   }
 

@@ -126,11 +126,11 @@ async function pickCreateBranch(
   if (!fromBranch) return;
 
   const branchType = await vscode.window.showQuickPick([
-    { label: 'Feature', description: 'feat/' },
+    { label: 'Feature', description: 'feature/' },
     { label: 'Hotfix', description: 'hotfix/' },
     { label: 'Bugfix', description: 'bugfix/' },
     { label: 'Release', description: 'release/' },
-    { label: 'Other', description: '' }
+    { label: 'Custom', description: '' }
   ], {
     title: 'Select Branch Type',
     placeHolder: 'Choose a branch type',

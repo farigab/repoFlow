@@ -45,15 +45,15 @@ async function deleteLocalBranchWithConfirm(
   repository: GitRepository,
   repoRoot: string,
   branchName: string
-): Promise<void> {
+): Promise<boolean> {
   try {
     await repository.deleteBranch(repoRoot, branchName);
-    return;
+    return true;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     if (!msg.includes('not fully merged')) {
       void vscode.window.showErrorMessage(`Git Graph Explorer: ${msg}`);
-      return;
+      return false;
     }
   }
 
@@ -62,13 +62,15 @@ async function deleteLocalBranchWithConfirm(
     { modal: true },
     'Force Delete'
   );
-  if (force !== 'Force Delete') return;
+  if (force !== 'Force Delete') return false;
 
   try {
     await repository.deleteBranch(repoRoot, branchName, true);
+    return true;
   } catch (forceError) {
     const forceMsg = forceError instanceof Error ? forceError.message : String(forceError);
     void vscode.window.showErrorMessage(`Git Graph Explorer: ${forceMsg}`);
+    return false;
   }
 }
 
@@ -135,6 +137,51 @@ export function registerBranchCommands(
       }
 
       onRepositoryChanged();
+    }),
+    vscode.commands.registerCommand('repoFlow.branches.deleteFolder', async (item: BranchTreeItem) => {
+      if (item?.kind !== 'prefix-folder' || item.contextValue !== 'localBranchFolder') return;
+
+      const containedBranches = (item.containedBranches ?? []).filter((branch) => !branch.remote);
+      const branchesToDelete = containedBranches.filter((branch) => !branch.current);
+      if (branchesToDelete.length === 0) {
+        void vscode.window.showWarningMessage(`No deletable local branches inside '${item.label}'.`);
+        return;
+      }
+
+      const currentBranch = containedBranches.find((branch) => branch.current);
+      const currentNote = currentBranch
+        ? ` The checked-out branch '${currentBranch.shortName}' will be kept.`
+        : '';
+      const noun = branchesToDelete.length === 1 ? 'branch' : 'branches';
+      const answer = await vscode.window.showWarningMessage(
+        `Delete ${branchesToDelete.length} local ${noun} inside '${item.label}'?${currentNote}`,
+        { modal: true },
+        'Delete Branches'
+      );
+      if (answer !== 'Delete Branches') return;
+
+      let repoRoot: string;
+      try {
+        repoRoot = await repository.resolveRepositoryRoot();
+      } catch {
+        void vscode.window.showErrorMessage('Git Graph Explorer: No Git repository found.');
+        return;
+      }
+
+      let deletedCount = 0;
+      for (const branch of branchesToDelete) {
+        if (await deleteLocalBranchWithConfirm(repository, repoRoot, branch.shortName)) {
+          deletedCount++;
+        }
+      }
+
+      onRepositoryChanged();
+      if (deletedCount > 0) {
+        const resultNoun = deletedCount === 1 ? 'branch' : 'branches';
+        void vscode.window.showInformationMessage(
+          `Deleted ${deletedCount} local ${resultNoun} inside '${item.label}'.`
+        );
+      }
     }),
     vscode.commands.registerCommand('repoFlow.branches.merge', async (item: BranchTreeItem) => {
       if (!item?.branch) return;

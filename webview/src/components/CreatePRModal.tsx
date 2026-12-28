@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BranchSummary, GraphSnapshot } from '../../../src/core/models';
+import type { ExtensionToWebviewMessage, PullRequestTemplate } from '../../../src/shared/protocol';
 import { vscode } from '../vscode';
 import { BranchPair } from './BranchPair';
+import { MarkdownPreview } from './MarkdownPreview';
 import { RepoDialog } from './RepoDialog';
 
 interface CreatePRModalProps {
@@ -27,7 +29,44 @@ export function CreatePRModal({ snapshot, onClose }: CreatePRModalProps) {
         ?? ''
     );
     const [description, setDescription] = useState('');
+    const [templates, setTemplates] = useState<PullRequestTemplate[] | null>(null);
+    const [selectedTemplatePath, setSelectedTemplatePath] = useState('');
+    const [loadedTemplatePath, setLoadedTemplatePath] = useState('');
+    const [descriptionView, setDescriptionView] = useState<'edit' | 'preview'>('edit');
+    const descriptionEditedRef = useRef(false);
     const canSubmit = sourceBranch && targetBranch && sourceBranch !== targetBranch;
+
+    useEffect(() => {
+        const handleMessage = (event: MessageEvent<ExtensionToWebviewMessage>) => {
+            const message = event.data;
+            if (message.type !== 'pullRequestTemplates' || message.payload.repoRoot !== snapshot.repoRoot) return;
+            setTemplates(message.payload.templates);
+        };
+
+        window.addEventListener('message', handleMessage);
+        vscode.postMessage({ type: 'loadPullRequestTemplates', payload: { repoRoot: snapshot.repoRoot } });
+        return () => window.removeEventListener('message', handleMessage);
+    }, [snapshot.repoRoot]);
+
+    useEffect(() => {
+        if (templates?.length !== 1) return;
+        const template = templates[0];
+        if (!template) return;
+        setSelectedTemplatePath(template.path);
+        if (!descriptionEditedRef.current) {
+            setLoadedTemplatePath(template.path);
+            setDescription(template.content);
+        }
+    }, [templates]);
+
+    const loadSelectedTemplate = () => {
+        const template = templates?.find((candidate) => candidate.path === selectedTemplatePath);
+        if (!template) return;
+        descriptionEditedRef.current = true;
+        setDescription(template.content);
+        setLoadedTemplatePath(template.path);
+        setDescriptionView('edit');
+    };
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -71,10 +110,51 @@ export function CreatePRModal({ snapshot, onClose }: CreatePRModalProps) {
                             placeholder={sourceBranch ? `Merge ${sourceBranch} → ${targetBranch}` : 'Pull request title'}
                         />
                     </label>
-                    <label className="dialog-field">
-                        Description
-                        <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional description…" />
-                    </label>
+                    <div className="pr-template-picker">
+                        {templates === null ? <small>Looking for a pull request template…</small> : templates.length === 0 ? (
+                            <small>No pull request template found in this repository.</small>
+                        ) : (
+                            <>
+                                <label className="dialog-field" htmlFor="pr-template-select">Template</label>
+                                <div className="pr-template-picker__controls">
+                                    <select
+                                        id="pr-template-select"
+                                        value={selectedTemplatePath}
+                                        onChange={(event) => setSelectedTemplatePath(event.target.value)}
+                                    >
+                                        {templates.length > 1 ? <option value="">Choose a template…</option> : null}
+                                        {templates.map((template) => <option key={template.path} value={template.path}>{template.path}</option>)}
+                                    </select>
+                                    <button type="button" onClick={loadSelectedTemplate} disabled={!selectedTemplatePath}>Load template</button>
+                                </div>
+                                {loadedTemplatePath ? <small className="pr-template-picker__loaded">Loaded: {loadedTemplatePath}</small> : null}
+                            </>
+                        )}
+                    </div>
+                    <div className="dialog-field pr-description">
+                        <div className="pr-description__header">
+                            <span>Description</span>
+                            <div className="pr-editor-tabs" role="tablist" aria-label="Description view">
+                                <button type="button" role="tab" aria-selected={descriptionView === 'edit'} onClick={() => setDescriptionView('edit')}>Edit</button>
+                                <button type="button" role="tab" aria-selected={descriptionView === 'preview'} onClick={() => setDescriptionView('preview')}>Preview</button>
+                            </div>
+                        </div>
+                        {descriptionView === 'edit' ? (
+                            <textarea
+                                aria-label="Pull request description in Markdown"
+                                value={description}
+                                onChange={(event) => {
+                                    descriptionEditedRef.current = true;
+                                    setDescription(event.target.value);
+                                }}
+                                placeholder="Optional description…"
+                            />
+                        ) : description.trim() ? (
+                            <MarkdownPreview markdown={description} />
+                        ) : (
+                            <div className="pr-preview pr-preview--empty">Nothing to preview yet.</div>
+                        )}
+                    </div>
                 </section>
             </form>
         </RepoDialog>

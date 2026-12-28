@@ -1,5 +1,6 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { CommitAnalysisService } from './application/analysis/CommitAnalysisService';
 import { GitFetchCoordinator } from './application/fetch/GitFetchCoordinator';
 import { RefreshCoordinator } from './application/refresh/RefreshCoordinator';
 import type { DiffRequest } from './core/models';
@@ -9,6 +10,7 @@ import { registerGitWatchers } from './infrastructure/watchers/gitWatchers';
 import { GitBlameController } from './presentation/blame/GitBlameController';
 import { BranchTreeDataProvider } from './presentation/branches/BranchTreeDataProvider';
 import { registerBranchCommands } from './presentation/commands/registerBranchCommands';
+import { registerConflictCommands } from './presentation/commands/registerConflictCommands';
 import { registerRepoCommands } from './presentation/commands/registerRepoCommands';
 import { GitContentProvider } from './presentation/diff/GitContentProvider';
 import { GitGraphViewProvider } from './presentation/webview/GitGraphViewProvider';
@@ -25,6 +27,7 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   contentProvider = new GitContentProvider(repository);
   const fetchCoordinator = new GitFetchCoordinator(repository, output);
+  const commitAnalysis = new CommitAnalysisService(repository, output);
 
   const repoStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   repoStatusBar.command = 'repoFlow.showRepoActions';
@@ -39,7 +42,8 @@ export function activate(context: vscode.ExtensionContext): void {
     fetchCoordinator,
     output,
     repoStatusBar,
-    () => refreshCoordinator.requestRefresh('webview-action')
+    () => refreshCoordinator.requestRefresh('webview-action'),
+    commitAnalysis
   );
   const blameController = new GitBlameController(repository, output);
   const branchTreeProvider = new BranchTreeDataProvider(repository);
@@ -86,6 +90,12 @@ export function activate(context: vscode.ExtensionContext): void {
     fetchCoordinator,
     branchTreeProvider,
     () => refreshCoordinator.requestRefresh('branch-command'),
+    context.subscriptions
+  );
+  registerConflictCommands(
+    repository,
+    commitAnalysis,
+    () => refreshCoordinator.requestRefresh('conflict-assistance'),
     context.subscriptions
   );
 }

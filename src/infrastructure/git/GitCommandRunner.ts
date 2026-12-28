@@ -12,6 +12,7 @@ export interface GitOutputChannel {
 export interface GitRunOptions {
   logErrors?: boolean;
   logCommand?: boolean;
+  trimOutput?: boolean;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -83,7 +84,7 @@ export class GitCommandRunner {
         env: options?.env ? { ...process.env, ...options.env } : process.env
       });
 
-      return result.stdout.trimEnd();
+      return options?.trimOutput === false ? result.stdout : result.stdout.trimEnd();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (options?.logErrors !== false) {
