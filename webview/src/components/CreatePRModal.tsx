@@ -17,17 +17,34 @@ function branchSort(left: BranchSummary, right: BranchSummary): number {
     return left.shortName.localeCompare(right.shortName);
 }
 
+function getLastTemplatePath(repoRoot: string): string | undefined {
+    const state = vscode.getState<{ lastPullRequestTemplates?: Record<string, string> }>();
+    return state?.lastPullRequestTemplates?.[repoRoot];
+}
+
+function rememberTemplatePath(repoRoot: string, templatePath: string): void {
+    const state = vscode.getState<Record<string, unknown>>() ?? {};
+    const lastPullRequestTemplates = state.lastPullRequestTemplates && typeof state.lastPullRequestTemplates === 'object'
+        ? state.lastPullRequestTemplates as Record<string, string>
+        : {};
+    vscode.setState({
+        ...state,
+        lastPullRequestTemplates: { ...lastPullRequestTemplates, [repoRoot]: templatePath }
+    });
+}
+
 export function CreatePRModal({ snapshot, onClose }: CreatePRModalProps) {
     const localBranches = snapshot.branches.filter((b) => !b.remote).sort(branchSort);
     const currentBranch = snapshot.localChanges.currentBranch ?? localBranches[0]?.shortName ?? '';
+    const defaultTargetBranch = localBranches.find((branch) =>
+        (branch.shortName === 'main' || branch.shortName === 'master') && branch.shortName !== currentBranch
+    )?.shortName
+        ?? localBranches.find((branch) => branch.shortName !== currentBranch)?.shortName
+        ?? currentBranch;
 
     const [title, setTitle] = useState('');
     const [sourceBranch, setSourceBranch] = useState(currentBranch);
-    const [targetBranch, setTargetBranch] = useState(
-        localBranches.find((b) => b.shortName === 'main' || b.shortName === 'master')?.shortName
-        ?? localBranches.find((b) => !b.current)?.shortName
-        ?? ''
-    );
+    const [targetBranch, setTargetBranch] = useState(defaultTargetBranch);
     const [description, setDescription] = useState('');
     const [templates, setTemplates] = useState<PullRequestTemplate[] | null>(null);
     const [selectedTemplatePath, setSelectedTemplatePath] = useState('');
@@ -41,6 +58,18 @@ export function CreatePRModal({ snapshot, onClose }: CreatePRModalProps) {
             const message = event.data;
             if (message.type !== 'pullRequestTemplates' || message.payload.repoRoot !== snapshot.repoRoot) return;
             setTemplates(message.payload.templates);
+            const rememberedPath = getLastTemplatePath(snapshot.repoRoot);
+            const rememberedTemplate = message.payload.templates.find((template) => template.path === rememberedPath);
+            const onlyTemplate = message.payload.templates.length === 1 ? message.payload.templates[0] : undefined;
+            const initialTemplate = rememberedTemplate ?? onlyTemplate;
+            if (initialTemplate) {
+                setSelectedTemplatePath(initialTemplate.path);
+                if (!descriptionEditedRef.current) {
+                    setLoadedTemplatePath(initialTemplate.path);
+                    setDescription(initialTemplate.content);
+                    rememberTemplatePath(snapshot.repoRoot, initialTemplate.path);
+                }
+            }
         };
 
         window.addEventListener('message', handleMessage);
@@ -48,23 +77,13 @@ export function CreatePRModal({ snapshot, onClose }: CreatePRModalProps) {
         return () => window.removeEventListener('message', handleMessage);
     }, [snapshot.repoRoot]);
 
-    useEffect(() => {
-        if (templates?.length !== 1) return;
-        const template = templates[0];
-        if (!template) return;
-        setSelectedTemplatePath(template.path);
-        if (!descriptionEditedRef.current) {
-            setLoadedTemplatePath(template.path);
-            setDescription(template.content);
-        }
-    }, [templates]);
-
     const loadSelectedTemplate = () => {
         const template = templates?.find((candidate) => candidate.path === selectedTemplatePath);
         if (!template) return;
         descriptionEditedRef.current = true;
         setDescription(template.content);
         setLoadedTemplatePath(template.path);
+        rememberTemplatePath(snapshot.repoRoot, template.path);
         setDescriptionView('edit');
     };
 

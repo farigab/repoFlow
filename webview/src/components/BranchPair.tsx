@@ -14,7 +14,7 @@ export function BranchPair({ branches, source, target, onSourceChange, onTargetC
     const first = compare ? 'Base' : 'Source';
     const same = Boolean(source && source === target);
     const warning = branches.length < 2
-        ? 'At least two branches are required.'
+        ? 'Create or fetch another branch to open a pull request.'
         : same && !compare ? `${first} and target branches must be different.` : null;
     const options = branches.map((branch) => (
         <option key={branch.name} value={branch.shortName}>
