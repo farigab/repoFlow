@@ -320,7 +320,7 @@
   },
   "overrides": {
     "diff": "^8.0.3",
-    "minimatch": "^11.0.21",
+    "minimatch": "^11.0.31",
     "serialize-javascript": "^7.0.5"
   }
 }
