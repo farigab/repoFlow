@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.4.8 - 2026-12-31
+
+### History and navigation
+
+- **Added:** Choose **Focus Mode** from More Actions or the History command palette to follow the first-parent history of a local or remote branch without checking it out. **Exit focus** restores the full graph.
+- **Changed:** History, Local Changes, commit details and GitHub views remember scroll positions during navigation. The pull request list also remembers the current page.
+- **Changed:** Resize the History split with a pointer or arrow keys. Horizontal and vertical layouts remember their sizes independently. Double-click the divider or press Enter to reset it.
+
+### Performance and feedback
+
+- **Changed:** Background refreshes keep the selected commit open, even outside the visible history, and avoid fetching its details again.
+- **Added:** Concurrent Git operations have individual progress indicators. File actions show the affected path and batch staging shows the file count.
+- **Added:** Visual regression tests compare History and Local Changes in light and dark themes. Automated tests also cover first-parent history, selection during refresh, concurrent progress, scroll restoration and panel sizing.
+
+## Included commits - 1.4.8
+
+- [de3cf28](https://github.com/farigab/repoFlow/commit/de3cf28d95d1b066a99e89422a6e79afecbc1274) - feat: add branch focus, preserve navigation and show individual Git operations
 
 ## 1.4.7 - 2026-12-30
 
