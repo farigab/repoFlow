@@ -4,7 +4,7 @@
 
 ### History and navigation
 
-- **Added:** Choose **Focus Mode** from More Actions or the History command palette to follow the first-parent history of a local or remote branch without checking it out. **Exit focus** restores the full graph.
+- **Added:** Choose **Focus** beside the branch summary or **Focus Mode** in the History command palette to follow the first-parent history of a local or remote branch without checking it out. The status bar shows the focused branch. Select its name to switch focus or use **×** to restore the full graph.
 - **Changed:** History, Local Changes, commit details and GitHub views remember scroll positions during navigation. The pull request list also remembers the current page.
 - **Changed:** Resize the History split with a pointer or arrow keys. Horizontal and vertical layouts remember their sizes independently. Double-click the divider or press Enter to reset it.
 
@@ -16,6 +16,8 @@
 
 ## Included commits - 1.4.8
 
+- [3c497f8](https://github.com/farigab/repoFlow/commit/3c497f82b26500383494dd133c95c517fabfb16b) - feat: move Focus Mode to the History branch status bar
+- [ae3beab](https://github.com/farigab/repoFlow/commit/ae3beabfcdcac31dc73855740b0b19941839570f) - chore: prepare 1.4.8 and document included changes
 - [de3cf28](https://github.com/farigab/repoFlow/commit/de3cf28d95d1b066a99e89422a6e79afecbc1274) - feat: add branch focus, preserve navigation and show individual Git operations
 
 ## 1.4.7 - 2026-12-30
