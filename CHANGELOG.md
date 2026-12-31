@@ -53,6 +53,8 @@
 
 ### Interface and maintenance
 
+- **Removed:** The redundant Mini Graph view and its extra Git history queries. **Branches** and the built-in VS Code **Graph** remain available in Source Control.
+
 - **Added:** Local branch and commit favorites, recent repositories and branches, tag management, compact spacing and controls for notifications and prefetching.
 - **Changed:** Filter Local Changes by path, collapse file groups and open files in the editor. Theme icons and compact actions make long lists easier to scan.
 - **Changed:** Review discussion cards show the author and file context. Preview Markdown before posting and use **Hide bots** to focus on human replies.
