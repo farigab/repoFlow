@@ -1,3 +1,5 @@
+import { Skeleton } from './Skeleton';
+import { FileIcon } from './FileIcon';
 import { useEffect, useMemo, useState } from 'react';
 import type { CommitAnalysisMode, CommitAnalysisModelOption, CommitAnalysisResult, CommitDetail, CommitFileChange } from '../../../src/core/models';
 
@@ -90,25 +92,6 @@ function compressFolder(labelParts: string[], node: DirNode): { labelParts: stri
     return { labelParts: currentLabelParts, node: currentNode };
 }
 
-function getFileIconClass(path: string): string {
-    const extension = path.split('/').at(-1)?.split('.').at(-1)?.toLowerCase() ?? '';
-    if (['ts', 'tsx', 'java', 'class', 'kt', 'kts', 'cs', 'cpp', 'cc', 'h', 'hpp', 'rs', 'go'].includes(extension)) return 'codicon-symbol-class';
-    if (['js', 'jsx', 'mjs', 'cjs', 'vue', 'svelte', 'py', 'rb', 'php', 'sh'].includes(extension)) return 'codicon-file-code';
-    if (['css', 'scss', 'sass', 'less'].includes(extension)) return 'codicon-symbol-color';
-    if (['json', 'jsonc'].includes(extension)) return 'codicon-json';
-    if (['html', 'htm', 'xml', 'svg'].includes(extension)) return 'codicon-code';
-    if (['md', 'mdx', 'txt', 'rst'].includes(extension)) return 'codicon-file-text';
-    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico'].includes(extension)) return 'codicon-file-media';
-    if (extension === 'pdf') return 'codicon-file-pdf';
-    if (['zip', 'gz', 'tar', '7z'].includes(extension)) return 'codicon-file-zip';
-    return 'codicon-file';
-}
-
-function getSafeThemeIcon(value: string | undefined): string | undefined {
-    if (!value || !/^data:image\/(?:png|gif|jpeg|webp);base64,[a-z\d+/]+={0,2}$/i.test(value)) return undefined;
-    return value;
-}
-
 function renderCommitFile(
     file: CommitFileChange,
     detail: CommitDetail,
@@ -116,10 +99,7 @@ function renderCommitFile(
     fileThemeIcons: Record<string, string>
 ) {
     const filename = file.path.split('/').at(-1) ?? file.path;
-    const extension = filename.includes('.') ? filename.split('.').at(-1)!.toLowerCase() : '';
     const origFilename = file.originalPath ? (file.originalPath.split('/').at(-1) ?? file.originalPath) : null;
-    const themedIcon = getSafeThemeIcon(fileThemeIcons[`name:${filename.toLowerCase()}`] ?? fileThemeIcons[`ext:${extension}`]);
-
     return (
         <button
             key={`${detail.hash}-${file.path}`}
@@ -127,7 +107,7 @@ function renderCommitFile(
             className="file-card"
             onClick={() => onOpenDiff(file, detail)}
         >
-            {themedIcon ? <img className="file-card__theme-icon" src={themedIcon} aria-hidden="true" /> : <i className={`codicon ${getFileIconClass(file.path)}`} aria-hidden="true" />}
+            <FileIcon path={file.path} icons={fileThemeIcons} />
             <span className={`status-badge status-badge--${file.status.toLowerCase()}`} title={`${file.status} file`} aria-label={`${file.status} file`}>{file.status}</span>
             <span className="file-card__path">
                 {origFilename ? <span className="file-card__rename">{origFilename} {'->'} </span> : null}
@@ -301,7 +281,7 @@ function FolderGroup({ labelParts, node, depth, detail, onOpenDiff, fileThemeIco
 function renderAnalysisContent(state: CommitAnalysisViewState) {
     switch (state.status) {
         case 'loading':
-            return <p className="details__analysis-placeholder">Generating analysis from the commit message and diff...</p>;
+            return <Skeleton label="Generating commit analysis" variant="text" rows={6} />;
         case 'error':
             return <p className="details__analysis-error">{state.message}</p>;
         case 'success':
@@ -344,7 +324,7 @@ export function CommitDetails({ detail, repoRoot, fileThemeIcons, analysisMode, 
     const [activeTab, setActiveTab] = useState<'analysis' | 'files'>('files');
 
     if (!detail || !tree) {
-        return null;
+        return <Skeleton label="Loading commit details" variant="details" rows={6} />;
     }
 
     const analysisButtonLabel = analysisState.status === 'loading'

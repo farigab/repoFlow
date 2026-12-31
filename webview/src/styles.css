@@ -87,11 +87,6 @@ select:focus {
   overflow: hidden;
 }
 
-.shell--loading {
-  align-items: center;
-  justify-content: center;
-  background: var(--bg);
-}
 
 .panel {
   border: 1px solid var(--panel-border);
@@ -121,8 +116,7 @@ select:focus {
   gap: 0.65rem;
 }
 
-.panel__header h2,
-.loading-card h1 {
+.panel__header h2 {
   margin: 0;
   font-size: 1.05rem;
   font-weight: 650;
@@ -1048,73 +1042,9 @@ select:focus {
   font-size: 1.4rem;
 }
 
-.empty-state,
-.loading-card {
+.empty-state {
   padding: 1.5rem;
   color: var(--muted);
-}
-
-.loading-card {
-  max-width: 24rem;
-  text-align: center;
-}
-
-.loading-card__mark {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  width: 5.5rem;
-  height: 5.5rem;
-  margin-bottom: 1rem;
-}
-
-.loading-card__hero {
-  width: 4.25rem;
-  height: 4.25rem;
-  filter: drop-shadow(0 4px 16px color-mix(in srgb, var(--accent) 30%, transparent));
-}
-
-.loading-card__spinner {
-  position: absolute;
-  inset: 0;
-  border: 2px solid color-mix(in srgb, var(--accent) 18%, transparent);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: loading-card-spin 1.4s linear infinite;
-}
-
-.loading-card__eyebrow {
-  margin-bottom: 0.35rem;
-  color: var(--accent);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.loading-card h1 {
-  color: var(--text);
-  font-size: 1.15rem;
-}
-
-.loading-card > p:last-child {
-  margin-top: 0.55rem;
-  color: var(--muted);
-}
-
-.loading-card__dots {
-  display: inline-block;
-  width: 1.2em;
-  overflow: hidden;
-  vertical-align: bottom;
-  animation: loading-card-dots 1.2s steps(4, end) infinite;
-}
-
-@keyframes loading-card-spin { to { transform: rotate(360deg); } }
-@keyframes loading-card-dots { from { width: 0; } to { width: 1.2em; } }
-
-@media (prefers-reduced-motion: reduce) {
-  .loading-card__spinner, .loading-card__dots { animation: none; }
 }
 
 .context-menu {

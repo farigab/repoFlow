@@ -60,6 +60,26 @@ The graph also includes context actions for checkout, cherry-pick, branch creati
 
 Git Graph Explorer runs repository operations through the local Git CLI. Fetch, pull, push, and automatic fetch contact the remotes configured in Git and use Git's own credential handling. The extension does not send repository data to a RepoFlow service.
 
+Open **GitHub** beside the search button in **History** to connect through VS Code and browse open pull requests. Choose a repository and remote, search by title or number, or filter by author and direct review requests. The extension reads GitHub.com remotes from the built-in Git extension. Lists are sorted by most recent update and shown in groups of 30.
+
+**Open Pull Request in Browser** in History opens a prefilled web form. To publish directly, choose **New pull request** in the GitHub view. Select two published branches in the same repository, check the comparison, and edit the Markdown description. Choose **Create as draft** for a draft. The extension sends the title, description and branch names to GitHub when you click the creation button.
+
+Select a PR title to read the description, discussion and file changes. List badges show CI status, conversation comments and approvals. The branch tree shows open PR numbers for matching branches. Filter changed files by path or switch between tree and list views. Select a file to open a read-only VS Code diff of its GitHub revisions (UTF-8 text up to 5 MB per side). Use the chevron for an inline patch. The comparison preview shows up to 300 files with up to 12,000 characters per patch.
+
+In **Files**, check a file to sync its viewed status with GitHub. **Show unreviewed only** and **Unresolved** narrow the list without changing the overall progress. Filter by change type, expand or collapse folders, and use the copy action for repository-relative paths. Use Up/Down or Home/End on file rows and Enter to open. In a PR diff, use **Previous PR File** and **Next PR File** (Alt+Shift+Up/Down) to follow the filtered list. Use the gutter on a GitHub diff hunk to post a line comment. The sparkle action sends only the selected path and patch preview to Copilot.
+
+Raster images open in a side-by-side comparison (10 MB per side). For SVG, select the filename for the XML diff or the image icon for the visual comparison.
+
+The composer checks for duplicate pull requests and autosaves edits in the current webview per account and repository. Choose reviewers, labels and assignees before publishing. These are applied after creation, subject to repository permissions. **Draft with Copilot** sends the current title and description, commit subjects and a limited diff to the configured Copilot model. Review the suggestion before applying it.
+
+The GitHub badge counts direct review requests on the current History repository (origin, or the first GitHub remote). While the graph is open, the extension checks every two minutes and notifies you about new requests after the initial sync. Use the status selector to search open, merged or closed pull requests.
+
+In PR details, **Review & discussion** supports approvals, change requests, comments, mentions and replies to review threads. **Checks** shows check output and links to logs when available. **Check out PR** fetches the reviewed commit into a separate local branch and requires a clean working tree. Merge actions require confirmation and use the reviewed commit SHA. GitHub applies repository rules and permissions.
+
+**Review with Copilot** sends a limited text diff from the selected GitHub comparison to your configured model for an optional review before publishing. Suggestions stay in the composer.
+
+GitHub authentication uses the repo scope, which includes write access to private repositories. The extension host requests pull requests from GitHub and the view loads the account avatar from GitHub. The token stays in the extension host. Disconnecting clears the list and disables automatic reconnection until you connect again. To sign out of VS Code, use Accounts.
+
 Commit analysis and conflict assistance are optional. When requested, selected commit details and a limited portion of its diff, or the selected conflicted files with their Git stages and applicable `AGENTS.md` / `.github/copilot-instructions.md` guidance, are sent to the selected GitHub Copilot model through VS Code's language model API, subject to your Copilot settings and terms. Conflict suggestions are shown as diffs and are only written to files you select. You can then explicitly mark those files resolved and continue the merge or rebase.
 
 Binary conflicts are not sent to the model and must be resolved manually.

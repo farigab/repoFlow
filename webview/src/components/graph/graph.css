@@ -21,6 +21,7 @@
 .graph .panel__settings-btn { color: var(--graph-muted); width: 36px; height: 36px; }
 .graph .panel__settings-btn:hover { color: var(--text); }
 .graph .panel__settings-btn .codicon { font-size: 16px; }
+.graph .codicon-github[data-connected=true] { color: var(--vscode-testing-iconPassed, #73c991); }
 .graph-toolbar__compact-action { display: none !important; }
 .graph button:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--text)); outline-offset: -2px; }
 .graph__viewport { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
@@ -403,3 +404,6 @@ mark.find-highlight { background: color-mix(in srgb, var(--warning) 45%, transpa
   .graph button { transition: none; }
   .graph .codicon-modifier-spin { animation: none; }
 }
+
+#github-history:has(.review-count) { width: auto; gap: 4px; padding-inline: 6px; }
+.review-count { font: 600 11px/17px var(--font); min-width: 17px; padding-inline: 4px; border-radius: 10px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }

@@ -1,5 +1,6 @@
+import { Skeleton } from './Skeleton';
 import { useEffect } from 'react';
-import { Check, Eye, FileDiff, GitCommitHorizontal, LoaderCircle, SkipForward, X } from 'lucide-react';
+import { Check, Eye, FileDiff, GitCommitHorizontal, SkipForward, X } from 'lucide-react';
 import type { CommitDetail, DiffRequest } from '../../../src/core/models';
 import { RepoDialog } from './RepoDialog';
 
@@ -44,7 +45,7 @@ export function RebaseReviewModal({ detail, progress, onLoad, onContinue, onSkip
             </section>
             <section className="rebase-review__files">
                 <h3>Changed files</h3>
-                {!detail ? <div className="rebase-review__loading"><LoaderCircle aria-hidden="true" /> Loading commit changes…</div> : detail.files.length ? <div className="rebase-review__file-list">{detail.files.map((file) => (
+                {!detail ? <Skeleton label="Loading commit changes" /> : detail.files.length ? <div className="rebase-review__file-list">{detail.files.map((file) => (
                     <button key={`${file.status}:${file.path}`} type="button" className="rebase-review__file" onClick={() => onOpenDiff({ commitHash: detail.hash, parentHash: detail.parentHashes[0], filePath: file.path, originalPath: file.originalPath })}>
                         <i className={`codicon ${getReviewFileIcon(file.path)}`} aria-hidden="true" />
                         <span className={`status-badge status-badge--${file.status.charAt(0).toLowerCase()}`} title={`${file.status} file`}>{file.status}</span>

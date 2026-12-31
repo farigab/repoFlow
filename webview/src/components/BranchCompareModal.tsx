@@ -1,3 +1,4 @@
+import { Skeleton } from './Skeleton';
 import { useEffect, useMemo, useState } from 'react';
 import type { BranchCompareFile, BranchCompareResult, DiffRequest, GraphSnapshot } from '../../../src/core/models';
 import { vscode } from '../vscode';
@@ -79,7 +80,7 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
         onSourceChange={setBaseRef}
         onTargetChange={setTargetRef}
       />
-      {isComparing && <p className="dialog-empty" role="status">Comparing <code>{targetRef}</code> with <code>{baseRef}</code>…</p>}
+      {isComparing && <Skeleton label="Comparing branches" />}
       {matchingResult ? (
         <section className="dialog-section compare-result">
           <h3 className="dialog-caption">Result</h3>

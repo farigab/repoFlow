@@ -97,7 +97,8 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
 
   private roots: BranchTreeItem[] = [];
 
-  public constructor(private readonly repository: GitQueryPort) { }
+  private badges?: Map<string, string>;
+  public constructor(private readonly repository: GitQueryPort, private readonly getBadges?: (root: string) => Map<string, string>) { }
 
   public refresh(): void {
     this._onDidChangeTreeData.fire();
@@ -144,6 +145,7 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
       return;
     }
 
+    this.badges = this.getBadges?.(repoRoot);
     const local = branches.filter((b) => !b.remote);
     const remote = branches.filter((b) => b.remote);
 
@@ -218,7 +220,13 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
 
     for (const b of sortedUngrouped) {
       const displayLabel = b.shortName.slice(offset);
-      children.push(new BranchTreeItem({ kind: 'branch', branch: b, displayLabel }));
+      const item = new BranchTreeItem({ kind: 'branch', branch: b, displayLabel });
+      const badge = this.badges?.get(b.remote ? b.shortName : b.upstream || 'local:' + b.shortName);
+      if (badge) {
+        item.description = [item.description, 'PR ' + badge].filter(Boolean).join('  ');
+        item.tooltip = b.shortName + ' · Open pull requests: ' + badge;
+      }
+      children.push(item);
     }
 
     return children;

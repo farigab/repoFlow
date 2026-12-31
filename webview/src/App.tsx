@@ -1,6 +1,9 @@
-import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Skeleton } from './components/Skeleton';
+import { FileTheme } from './components/FileIcon';
+import { startTransition, useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import type { BranchCompareResult, CommitAnalysisMode, CommitAnalysisModelOption, CommitAnalysisResult, CommitDetail, CommitFileChange, CommitSummary, DiffRequest, GraphFilters, GraphSnapshot, StashEntry, UndoEntry, WorkingTreeFile, WorktreeEntry } from '../../src/core/models';
-import type { ExtensionToWebviewMessage } from '../../src/shared/protocol';
+import { GitHubScreen } from './components/GitHubScreen';
+import type { ExtensionToWebviewMessage, GitHubAuth } from '../../src/shared/protocol';
 import type { RebasePlanItem } from './components/RebasePlannerModal';
 import { BranchCompareModal } from './components/BranchCompareModal';
 import { CommitAnalysisModelModal } from './components/CommitAnalysisModelModal';
@@ -54,6 +57,9 @@ export function App() {
     const [notification, setNotification] = useState<{ kind: 'info' | 'error'; message: string } | null>(null);
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
+    const [githubOpen, setGithubOpen] = useState(false);
+    const [reviewCount, setReviewCount] = useState(0);
+    const [githubAuth, setGithubAuth] = useState<GitHubAuth>();
     const [prOpen, setPrOpen] = useState(false);
     const [deleteBranchesOpen, setDeleteBranchesOpen] = useState(false);
     const [stashOpen, setStashOpen] = useState(false);
@@ -85,6 +91,16 @@ export function App() {
     const requestedCommitHashRef = useRef<string | undefined>(undefined);
     const activeRepoRootRef = useRef<string | undefined>(undefined);
 
+    const reviewRoot = snapshot?.repoRoot;
+    useEffect(() => {
+        setReviewCount(0);
+        if (!githubAuth?.connected || !reviewRoot) return;
+        const poll = () => vscode.postMessage({ type: 'pollReviews', payload: { root: reviewRoot } });
+        poll();
+        const timer = window.setInterval(poll, 120000);
+        return () => window.clearInterval(timer);
+    }, [reviewRoot, githubAuth?.connected, githubAuth?.avatarId]);
+
     const deferredFilters = {
         ...filters,
         search: useDeferredValue(filters.search),
@@ -96,6 +112,16 @@ export function App() {
             const message = event.data;
 
             switch (message.type) {
+                case 'reviewCount':
+                    if (message.payload.root === activeRepoRootRef.current) setReviewCount(message.payload.count);
+                    return;
+                case 'githubAuthStatus':
+                    if (!message.payload.connected && !message.payload.connecting) {
+                        const state = vscode.getState<Record<string, unknown>>();
+                        if (state?.pullDrafts) vscode.setState({ ...state, pullDrafts: {} });
+                    }
+                    setGithubAuth(message.payload);
+                    return;
                 case 'fileIconTheme':
                     setFileThemeIcons(message.payload.icons);
                     return;
@@ -193,6 +219,7 @@ export function App() {
         };
 
         window.addEventListener('message', handler);
+        vscode.postMessage({ type: 'checkGitHubAuth' });
         vscode.postMessage({ type: 'ready' });
         return () => window.removeEventListener('message', handler);
     }, []);
@@ -230,7 +257,6 @@ export function App() {
         return () => window.removeEventListener('click', closeMenu);
     }, []);
 
-    const assets = useMemo(() => window.__REPOFLOW_ASSETS__ ?? {}, []);
     const { leftPercent, topPercent, containerRef, onDividerMouseDown } = useResizableSplit(62, 45);
     const showSidebar = isUncommittedSelected || isCommitDetailsOpen;
 
@@ -505,18 +531,21 @@ export function App() {
         ? (analysisByCommit[getAnalysisKey(selectedCommit.hash, analysisMode, analysisModelSelection)] ?? { status: 'idle' })
         : { status: 'idle' } satisfies CommitAnalysisViewState;
 
+    if (githubOpen) {
+        return <FileTheme.Provider value={fileThemeIcons}><GitHubScreen auth={githubAuth} root={snapshot?.repoRoot ?? ''} onBack={() => {
+            setGithubOpen(false);
+            requestAnimationFrame(() => document.getElementById('github-history')?.focus());
+        }} />
+            {notification && <div className={`toast toast--${notification.kind}`} role="status">{notification.message}</div>}
+        </FileTheme.Provider>;
+    }
+
     if (!snapshot) {
         return (
-            <main className="shell shell--loading" role="status" aria-live="polite">
-                <div className="loading-card panel">
-                    <span className="loading-card__mark">
-                        {assets.hero ? <img className="loading-card__hero" src={assets.hero} alt="" /> : null}
-                        <span className="loading-card__spinner" aria-hidden="true" />
-                    </span>
-                    <p className="loading-card__eyebrow">Git history</p>
-                    <h1>Git Graph Explorer</h1>
-                    <p>Opening repository history<span className="loading-card__dots" aria-hidden="true">…</span></p>
-                </div>
+            <main className="shell">
+                <header className="panel__header"><h2>History</h2></header>
+                {notification?.kind === 'error' && <div role="alert">{notification.message}</div>}
+                <Skeleton label="Opening repository history" variant="history" rows={50} />
             </main>
         );
     }
@@ -540,6 +569,12 @@ export function App() {
                     onOpenContextMenu={handleOpenContextMenu}
                     onLoadMore={handleLoadMore}
                     onOpenSettings={() => setSettingsOpen(true)}
+                    reviewCount={reviewCount}
+                    githubAccount={githubAuth?.connected ? githubAuth.accountLabel : undefined}
+                    onOpenGithub={() => {
+                        setGithubOpen(true);
+                        vscode.postMessage({ type: 'checkGitHubAuth' });
+                    }}
                     onOpenPR={() => setPrOpen(true)}
                     onOpenDeleteBranches={() => setDeleteBranchesOpen(true)}
                     onOpenStashModal={handleOpenStashModal}
@@ -569,7 +604,7 @@ export function App() {
                             />
                             : <CommitDetails
                                 fileThemeIcons={fileThemeIcons}
-                                detail={selectedCommit}
+                                detail={selectedCommitHash && selectedCommit?.hash !== selectedCommitHash ? null : selectedCommit}
                                 repoRoot={snapshot.repoRoot}
                                 analysisMode={analysisMode}
                                 analysisModelSelection={analysisModelSelection}

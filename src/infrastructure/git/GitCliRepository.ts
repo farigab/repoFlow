@@ -159,7 +159,7 @@ export class GitCliRepository implements GitRepository {
       }
     }
 
-    throw new Error('Nenhum repositório Git foi encontrado no workspace atual.');
+    throw new Error('No Git repository found in the current workspace.');
   }
 
   public async setSelectedRepositoryRoot(repoRoot: string): Promise<void> {
@@ -606,6 +606,21 @@ export class GitCliRepository implements GitRepository {
 
     await this.runGit(repoRoot, ['merge', sanitized]);
     this.clearGraphCaches();
+  }
+
+  public async checkoutPullRequest(root: string, remote: string, number: number, sha: string): Promise<string> {
+    if (!Number.isSafeInteger(number) || number < 1 || !/^[a-f0-9]{40}$/.test(sha) || !/^[\w.-]+$/.test(remote) || remote.startsWith('-')) {
+      throw new Error('Invalid pull request reference.');
+    }
+    if (await this.runGit(root, ['status', '--porcelain'])) throw new Error('Commit or stash local changes before checking out this PR.');
+    await this.runGit(root, ['fetch', '--no-tags', remote, 'refs/pull/' + number + '/head']);
+    if (await this.runGit(root, ['rev-parse', 'FETCH_HEAD']) !== sha) throw new Error('The PR changed. Refresh before checking out.');
+    const branch = 'pr/' + number + '-' + sha.slice(0, 8);
+    const existing = await this.runGit(root, ['rev-parse', '--verify', 'refs/heads/' + branch], { logErrors: false }).catch(() => '');
+    if (existing && existing !== sha) throw new Error('The local PR branch has diverged. Rename it before retrying.');
+    await this.runGit(root, existing ? ['switch', branch] : ['switch', '-c', branch, sha]);
+    this.clearGraphCaches();
+    return branch;
   }
 
   public async fetch(repoRoot: string, options?: { quiet?: boolean }): Promise<void> {

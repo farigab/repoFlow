@@ -2,7 +2,7 @@
   "name": "repoflow",
   "displayName": "Git Graph Explorer",
   "description": "Interactive Git Graph for VS Code. Explore commit history, visualize branches, inspect commits and diffs, manage stashes and worktrees, Git blame and pull requests.",
-  "version": "1.4.6",
+  "version": "1.4.7",
   "publisher": "farigab",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -83,7 +83,14 @@
         }
       ]
     },
+    "keybindings": [
+      { "command": "repoFlow.previousPRFile", "key": "alt+shift+up", "when": "resourceScheme == repoflow-pr && isInDiffEditor || activeWebviewPanelId == repoFlow.imageDiff" },
+      { "command": "repoFlow.nextPRFile", "key": "alt+shift+down", "when": "resourceScheme == repoflow-pr && isInDiffEditor || activeWebviewPanelId == repoFlow.imageDiff" }
+    ],
     "commands": [
+      { "command": "repoFlow.previousPRFile", "title": "Previous PR File", "icon": "$(arrow-up)" },
+      { "command": "repoFlow.nextPRFile", "title": "Next PR File", "icon": "$(arrow-down)" },
+      { "command": "repoFlow.postPRComment", "title": "Post comment" },
       {
         "command": "repoFlow.openView",
         "title": "Git Graph Explorer: Open Graph",
@@ -155,6 +162,13 @@
       }
     ],
     "menus": {
+      "editor/title": [
+        { "command": "repoFlow.previousPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff", "group": "navigation@1" },
+        { "command": "repoFlow.nextPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff", "group": "navigation@2" }
+      ],
+      "comments/commentThread/context": [
+        { "command": "repoFlow.postPRComment", "when": "commentController == repoFlowPR && !commentIsEmpty", "group": "inline@1" }
+      ],
       "scm/title": [
         {
           "command": "repoFlow.openView",
@@ -227,6 +241,9 @@
         }
       ],
       "commandPalette": [
+        { "command": "repoFlow.previousPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff" },
+        { "command": "repoFlow.nextPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff" },
+        { "command": "repoFlow.postPRComment", "when": "false" },
         {
           "command": "repoFlow.openView"
         },

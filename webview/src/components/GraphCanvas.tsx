@@ -1,3 +1,4 @@
+import { Skeleton } from './Skeleton';
 import type { CSSProperties, MouseEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CommitSummary, GraphSnapshot } from '../../../src/core/models';
@@ -18,6 +19,9 @@ interface GraphCanvasProps {
     onOpenContextMenu: (commit: CommitSummary, point: { x: number; y: number }) => void;
     onLoadMore: (limit: number) => void;
     onOpenSettings: () => void;
+    reviewCount: number;
+    githubAccount?: string;
+    onOpenGithub: () => void;
     onOpenPR: () => void;
     onOpenDeleteBranches: () => void;
     onOpenStashModal: () => void;
@@ -40,6 +44,7 @@ export function GraphCanvas({
     onOpenContextMenu,
     onLoadMore,
     onOpenSettings,
+    reviewCount, githubAccount, onOpenGithub,
     onOpenPR,
     onOpenDeleteBranches,
     onOpenStashModal,
@@ -59,6 +64,7 @@ export function GraphCanvas({
 
     const viewportRef = useRef<HTMLDivElement>(null);
     const loadingRef = useRef(false);
+    const [loadingMore, setLoadingMore] = useState(false);
     const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -72,6 +78,7 @@ export function GraphCanvas({
 
     useEffect(() => {
         loadingRef.current = false;
+        setLoadingMore(false);
     }, [snapshot]);
 
     const handleScroll = useCallback(() => {
@@ -83,6 +90,7 @@ export function GraphCanvas({
         const { scrollTop, scrollHeight, clientHeight } = viewportRef.current;
         if (scrollTop + clientHeight >= scrollHeight - 300) {
             loadingRef.current = true;
+            setLoadingMore(true);
             onLoadMore(snapshot.filters.limit + 200);
         }
     }, [snapshot.hasMore, snapshot.filters.limit, onLoadMore]);
@@ -189,6 +197,9 @@ export function GraphCanvas({
                     <span>{snapshot.rows.length}{snapshot.hasMore ? '+' : ''} commit{snapshot.rows.length === 1 ? '' : 's'}</span>
                 </div>
                 <GraphToolbar
+                    reviewCount={reviewCount}
+                    githubAccount={githubAccount}
+                    onOpenGithub={onOpenGithub}
                     onSearch={openSearch}
                     onOpenPR={onOpenPR}
                     onOpenWorktreeModal={onOpenWorktreeModal}
@@ -258,6 +269,7 @@ export function GraphCanvas({
                                 onOpenContextMenu={onOpenContextMenu}
                             />
                         </div>
+                        {loadingMore && <Skeleton label="Loading more commits" variant="history" rows={3} />}
                     </div>
                 </div>
             </div>

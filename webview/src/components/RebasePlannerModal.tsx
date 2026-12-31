@@ -1,3 +1,4 @@
+import { Skeleton } from './Skeleton';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, TriangleAlert } from 'lucide-react';
 import type { BranchCompareResult, BranchSummary, CommitSummary, DiffRequest } from '../../../src/core/models';
@@ -204,6 +205,7 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                         placeholder="Filter by message, author or hash" aria-label="Filter commits"
                     />
                     <div className="rebase-planner__list">
+                        {!planReady && baseRef && <Skeleton label="Loading commits" rows={5} />}
                         {planReady && !plan.length && <p className="dialog-empty">No commits found between this base and the current branch.</p>}
                         {planReady && plan.length > 0 && !visiblePlan.length && <p className="dialog-empty">No commits match this filter.</p>}
                         {planReady && visiblePlan.map(({ item, displayIndex, planIndex, commit }) => {

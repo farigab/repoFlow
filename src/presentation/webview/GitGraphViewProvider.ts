@@ -11,6 +11,7 @@ import { buildRepoStatusBarText, buildRepoSummary } from '../../shared/repoSumma
 import { GitGraphHostServices } from './GitGraphHostServices';
 import type { MessageHandlerMap } from './GitGraphMessageTypes';
 import { renderHtml } from './GitGraphRenderer';
+import { GitHubIntegration } from './GitHubIntegration';
 import { RepoMessageHandlers } from './RepoMessageHandlers';
 import { StashMessageHandlers } from './StashMessageHandlers';
 import { WorktreeMessageHandlers } from './WorktreeMessageHandlers';
@@ -34,8 +35,11 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
   private refreshGeneration = 0;
   private fileThemeIcons?: Record<string, string>;
 
+  public readonly github: GitHubIntegration;
+  private readonly extensionUri: vscode.Uri;
+
   public constructor(
-    private readonly extensionUri: vscode.Uri,
+    context: vscode.ExtensionContext,
     private readonly repository: GitRepository,
     fetchCoordinator: GitFetchCoordinator,
     private readonly output: vscode.OutputChannel,
@@ -43,6 +47,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
     private readonly onRepositoryChanged?: () => void,
     commitAnalysis = new CommitAnalysisService(repository, output)
   ) {
+    this.extensionUri = context.extensionUri;
     const postMessage = (message: ExtensionToWebviewMessage) => this.postMessage(message);
     const refresh = () => this.refresh();
     this.host = new GitGraphHostServices({
@@ -53,7 +58,17 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       onRepositoryChanged: this.onRepositoryChanged
     });
 
+    const github = this.github = new GitHubIntegration(context.globalState, postMessage, commitAnalysis, repository, refresh);
+    github.registerEditor(context);
+    context.subscriptions.push(
+      vscode.workspace.registerTextDocumentContentProvider(github.diffs.scheme, github.diffs),
+      vscode.workspace.onDidCloseTextDocument(doc => github.diffs.release(doc.uri))
+    );
+    context.subscriptions.push(vscode.authentication.onDidChangeSessions(event => {
+      if (event.provider.id === 'github') void github.check();
+    }));
     this.messageHandlers = {
+      ...github.handlers(),
       ...new RepoMessageHandlers({
         commitAnalysis,
         repository,
@@ -125,7 +140,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
   public async openOrReveal(): Promise<boolean> {
     const roots = await this.repository.getRepositoryRoots();
     if (roots.length === 0) {
-      throw new Error('Nenhum repositório Git foi encontrado no workspace atual.');
+      throw new Error('No Git repository found in the current workspace.');
     }
 
     let selectedRoot = roots[0]!;
@@ -332,7 +347,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
         const iconPath = path.resolve(path.dirname(themePath), icon.iconPath);
         const relativePath = path.relative(themeExtension.extensionPath, iconPath);
         if (relativePath === '..' || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) continue;
-        const mime = ({ '.png': 'image/png', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' } as Record<string, string>)[path.extname(iconPath).toLowerCase()];
+        const mime = ({ '.svg': 'image/svg+xml', '.png': 'image/png', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' } as Record<string, string>)[path.extname(iconPath).toLowerCase()];
         if (!mime) continue;
         const bytes = await readFile(iconPath);
         iconData.set(id, `data:${mime};base64,${bytes.toString('base64')}`);

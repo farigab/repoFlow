@@ -37,7 +37,7 @@ export class GitContentProvider implements vscode.TextDocumentContentProvider {
     const targetPath = query.get('path');
 
     if (!repoRoot || !ref || !targetPath) {
-      throw new Error('URI de diff inválida.');
+      throw new Error('Invalid diff URI.');
     }
 
     return {

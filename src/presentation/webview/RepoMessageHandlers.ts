@@ -672,7 +672,7 @@ export class RepoMessageHandlers {
 
     await this.options.postMessage({
       type: 'pullRequestTemplates',
-      payload: { repoRoot, templates }
+      payload: { repoRoot: payload.repoRoot, templates }
     });
   }
 

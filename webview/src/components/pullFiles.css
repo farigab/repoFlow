@@ -1,0 +1,58 @@
+.pf { min-width: 0; overflow: auto; font-size: 13px; }
+.pf-tools, .pf-line, .github-screen .pf-folder > summary {
+  display: flex; align-items: center; gap: 7px;
+}
+.pf-tools { flex-wrap: wrap; padding-block: 12px; border-bottom: 1px solid var(--gh-line); color: var(--gh-muted); }
+.pf-tools input { flex: 1 1 180px; min-width: 100px; max-width: 340px; margin-right: auto; height: 32px; }
+.github-screen .pf button { min-height: 32px; padding: 4px 7px; }
+.github-screen .pf button[aria-pressed=true], .pf-line:hover, .github-screen .pf-folder > summary:hover {
+  background: var(--gh-hover); color: var(--text);
+}
+.github-screen .pf-folder > summary {
+  padding: 6px 4px; cursor: pointer; list-style: none; font-weight: 500; border-radius: 4px;
+}
+.pf-folder > summary span, .pf-folder .codicon-folder, .pf-line .codicon-diff { color: var(--gh-muted); }
+.pf-folder[open] > summary .codicon-chevron-right { transform: rotate(90deg); }
+.pf-folder > div { margin-left: 12px; padding-left: 7px; border-left: 1px solid var(--gh-line); }
+.pf-line { gap: 0; border-radius: 4px; min-width: 235px; }
+.github-screen .pf button.pf-file {
+  flex: 1; justify-content: flex-start; min-width: 0; text-align: left; gap: 9px; color: var(--text);
+}
+.github-screen .pf .pf-file:hover { background: transparent; }
+.pf-name, .pf-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-name { font-weight: 500; }
+.pf-path { font-size: 12px; color: var(--gh-muted); max-width: 42%; }
+.pf .status-badge { flex: none; }
+.pf .file-card__stats--add { margin-left: auto; color: var(--success); }
+.pf .file-card__stats--del { color: var(--danger); }
+.pf-line .file-card__stats--add, .pf-line .file-card__stats--del { min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
+.pf pre { padding: 10px; overflow: auto; max-height: 360px; background: var(--gh-hover); font: 12px/1.6 var(--vscode-editor-font-family, monospace); }
+.pf pre [data-change="+"] { background: var(--vscode-diffEditor-insertedTextBackground); }
+.pf pre [data-change="-"] { background: var(--vscode-diffEditor-removedTextBackground); }
+.pf [role=alert] { position: sticky; top: 0; background: var(--bg); color: var(--danger); }
+@media (max-width: 550px) {
+  .pf-path, .pf-line .codicon-diff { display: none; }
+  .github-screen .pf button.pf-file { gap: 5px; }
+}
+
+.pf-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 0; border-bottom: 1px solid var(--gh-line); font-size: 12px; }
+.pf-progress progress { width: clamp(80px, 16vw, 190px); height: 7px; appearance: none; border: 0; overflow: hidden; border-radius: 5px; }
+.pf-progress progress::-webkit-progress-bar { background: var(--gh-hover); }
+.pf-progress progress::-webkit-progress-value { background: var(--success); }
+.pf-progress strong { margin-right: auto; font-weight: 500; }
+.pf-progress label { display: inline-flex; align-items: center; gap: 5px; color: var(--gh-muted); cursor: pointer; }
+.pf input[type=checkbox] { flex: none; width: 14px; height: 14px; margin: 0 3px; accent-color: var(--vscode-checkbox-selectBackground, var(--accent)); }
+.pf-tools select { max-width: 155px; min-height: 32px; }
+.pf-line[data-viewed=true] .pf-name { color: var(--gh-muted); }
+.pf-line .pf-file[aria-disabled=true] { cursor: progress; }
+.pf-line > button[aria-expanded=true] { color: var(--text); background: var(--gh-hover); }
+.pf-note { padding: 12px; background: var(--gh-hover); border-left: 2px solid var(--accent); overflow-wrap: anywhere; }
+.pf-note p { white-space: pre-wrap; }
+.pf-note > button { float: right; }
+.pf-note .pr-preview { margin-top: 8px; }
+.pf { container-type: inline-size; }
+@container (max-width: 620px) {
+  .pf-line { flex-wrap: wrap; justify-content: flex-end; }
+  .pf-line .pf-file { flex-basis: calc(100% - 24px); }
+  .pf-line .pf-path { display: none; }
+}

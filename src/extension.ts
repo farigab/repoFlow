@@ -37,7 +37,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   let refreshCoordinator!: RefreshCoordinator;
   const graphViewProvider = new GitGraphViewProvider(
-    context.extensionUri,
+    context,
     repository,
     fetchCoordinator,
     output,
@@ -46,7 +46,8 @@ export function activate(context: vscode.ExtensionContext): void {
     commitAnalysis
   );
   const blameController = new GitBlameController(repository, output);
-  const branchTreeProvider = new BranchTreeDataProvider(repository);
+  const branchTreeProvider = new BranchTreeDataProvider(repository, root => graphViewProvider.github.branchBadges(root));
+  context.subscriptions.push(graphViewProvider.github.onBadgesChanged(() => branchTreeProvider.refresh()));
 
   const branchTreeView = vscode.window.createTreeView('repoFlow.branchesView', {
     treeDataProvider: branchTreeProvider,

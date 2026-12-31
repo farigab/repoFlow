@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.4.7 - 2026-12-30
+
+### GitHub and pull requests
+
+- **Added:** Connect through VS Code from the GitHub button beside Search in History. The button turns green when connected. RepoFlow restores the session silently and remembers when you disconnect.
+- **Added:** The GitHub badge counts direct review requests for the current repository. History checks for new requests every two minutes while open. The branch tree shows matching open PR numbers.
+- **Added:** Choose a repository and remote, switch between **Open**, **Merged**, and **Closed**, and search by title or number. Filter by author or review request, copy links, or open PRs in the browser. Results show the most recently updated PRs first in pages of 30.
+- **Fixed:** Switching repositories or remotes refreshes the PR list without reopening GitHub. Refreshing the same repository keeps the current list visible.
+
+### Creating pull requests
+
+- **Changed:** **Open Pull Request in Browser** in History opens a prefilled web form. **New pull request** in GitHub publishes a PR or draft directly from VS Code.
+- **Added:** Both forms load repository templates, support Markdown editing and preview, and warn when the source and target branches match. RepoFlow remembers the selected template.
+- **Added:** The GitHub composer compares published branches, flags duplicate PRs, saves edits per account and repository during the session, and lets you select reviewers, assignees, and labels.
+- **Added:** Ask Copilot to draft a title and description or review the proposed changes before publishing. You can inspect suggestions before applying them.
+
+### Reviewing and merging
+
+- **Added:** See CI status, comment counts, and approvals in the PR list. Open a PR to read its description, inspect check output and logs, join discussions, mention users, reply to threads, approve, or request changes.
+- **Added:** Browse changed files as a tree or list with file icons, change counts, and inline patches. Filter by path or change type, expand or collapse folders, copy paths, and ask Copilot to review a single patch.
+- **Added:** Sync viewed files with GitHub, track review progress, and filter for unreviewed files or unresolved conversations.
+- **Added:** Open read-only VS Code diffs and comment on changed lines. Navigate file rows with the arrow keys, Home, and End. Use Alt+Shift+Up or Alt+Shift+Down in a diff to follow the filtered file list.
+- **Fixed:** SVG files open as XML diffs by default. Use the image action to compare them visually. Raster images open side by side.
+- **Added:** Check out a PR on a separate local branch or confirm a merge using a repository-supported method. Merge requests verify the reviewed commit before proceeding.
+
+### Branches, conflicts, and rebase
+
+- **Changed:** Branch creation now offers **Feature** (`feature/`) and **Custom** in place of **Feat** and **Other**.
+- **Added:** Delete nested local branches from a folder after confirmation. The current branch and remote branches are preserved.
+- **Added:** Ask Copilot to suggest resolutions for multiple text conflicts during a merge or rebase. Review each diff, apply selected changes, mark files resolved, and continue the operation. Binary conflicts remain manual.
+- **Fixed:** Restored progress reporting for standalone rebases.
+
+### Interface and maintenance
+
+- **Changed:** Theme-aware skeletons now appear while loading History, additional commits, commit details, AI analysis, GitHub views, branch comparisons, and rebase previews. Animations respect reduced-motion preferences.
+- **Changed:** Updated dependencies and CI workflows, added a security policy and Dependabot merge automation, and addressed CodeQL findings.
+
 ## 1.4.5 - 2026-12-20
 
 - **Changed:** Planned rebases now use a visual per-commit review with changed-file summaries and direct diff access, plus Continue, Skip, and Abort actions; conflicts and edit stops resume in the same guided session.
