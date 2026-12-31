@@ -119,6 +119,40 @@
 - **Fixed:** Stash, Worktrees, and Undo show their list layouts while Git responds and only display an empty state after a successful lookup.
 - **Changed:** Updated dependencies and CI workflows, added a security policy and Dependabot merge automation, and addressed CodeQL findings.
 
+## Included commits - 1.4.7
+
+- [b6cf523](https://github.com/farigab/repoFlow/commit/b6cf523a8d471bf9da5835926ec8914fe497e8a4) - feat: add Git Bisect, cherry-pick previews and submodule management, and unify Webview styles
+- [aa54646](https://github.com/farigab/repoFlow/commit/aa5464699a7f95f9b52cc0eedbe1e8035c61514a) - fix: restore extension activation and toggle Local Changes on repeated clicks
+- [65a64fd](https://github.com/farigab/repoFlow/commit/65a64fdc356c9ccb2d1493220802973cd5dbfd81) - feat: manage Git ignore rules and preview merges before applying them
+- [5b0a60c](https://github.com/farigab/repoFlow/commit/5b0a60c61ba9999573adce5c04873b52c9ab54ab) - feat: guard Git writes, recover GitHub reads and verify Webview and VSIX builds
+- [fd5b1d8](https://github.com/farigab/repoFlow/commit/fd5b1d898dc84720eea30d5bcb11184f3d8edfe9) - feat: expand branch safety, batch staging, history and GitHub workflows
+- [7366956](https://github.com/farigab/repoFlow/commit/7366956f83bcd9221c5d50ed21de1dc1a1515611) - perf: reuse graph layouts, share Git reads and load webview features on demand
+- [73b1237](https://github.com/farigab/repoFlow/commit/73b12374006ddac3ca1b73161b41c5e59d5acbc4) - refactor: keep Copilot commit message drafting in Smart Commit only
+- [a358956](https://github.com/farigab/repoFlow/commit/a35895657a9e3cc5c691b3fb65e96a8b3861c721) - docs: record Mini Graph removal in the 1.4.7 changelog
+- [962c92f](https://github.com/farigab/repoFlow/commit/962c92f8a81444cdd52bdf93abefcdf39b5c418f) - fix: remove redundant Mini Graph from Source Control
+- [2848f98](https://github.com/farigab/repoFlow/commit/2848f986071a98146d644c273c39853352e846dc) - fix: add missing Mini Graph view icon
+- [21747d4](https://github.com/farigab/repoFlow/commit/21747d48aa6fadf4a67d2b7ebb610ea153113772) - feat: expand Git history, smart commits and GitHub workflows
+- [b489ba2](https://github.com/farigab/repoFlow/commit/b489ba2aab70906a42b6d54afbe16bfcda723694) - feat: refine local changes, PR discussions, repository tools and Git blame
+- [198fab4](https://github.com/farigab/repoFlow/commit/198fab480bb895cfed5b0c2f7b8521ee245f1578) - fix automerge
+- [b73eef5](https://github.com/farigab/repoFlow/commit/b73eef5db592aca8bde59c7917cf7febf2b4315c) - Merge pull request #43 from farigab/dependabot/npm_and_yarn/npm_and_yarn-eecaf74772
+- [107e989](https://github.com/farigab/repoFlow/commit/107e98920d99a74e53e8a8a2e0dee1f6589887d4) - auto merge
+- [e56ce70](https://github.com/farigab/repoFlow/commit/e56ce706891e45ec52d0c1e3fc207ea2f58c3f5c) - feat: add history tools, workspace PR dashboard and Copilot reviews
+- [a61c380](https://github.com/farigab/repoFlow/commit/a61c380a5a8cec912a64ae0c64172229481fb9f1) - perf: streamline history refreshes, GitHub requests and loading states
+- [8bbc805](https://github.com/farigab/repoFlow/commit/8bbc805dd0107915cd8d61f3f6f57e2135d787b6) - feat: conexão com github API
+- [09a773e](https://github.com/farigab/repoFlow/commit/09a773e3ba4ca6c4a8278d3b5fc829588b90cf8d) - deps: bump minimatch
+- [c01e683](https://github.com/farigab/repoFlow/commit/c01e68396fb710337d8ba5742c24b4cab0469c3f) - feat(pr): remember template selection
+- [8580546](https://github.com/farigab/repoFlow/commit/85805462efed03e492eab5b3812e00902326b37e) - feat(pr): add repository templates and Markdown preview
+- [33c4625](https://github.com/farigab/repoFlow/commit/33c46250cc2d9199233067823e41d435f9195267) - auto-merge
+- [96a9052](https://github.com/farigab/repoFlow/commit/96a90522eb9788c8251b1e0d08331753b1956d2a) - security.md
+- [ae927bf](https://github.com/farigab/repoFlow/commit/ae927bffd196654d1c41540092bedea6faf3acf3) - fix dependencies
+- [2cd7609](https://github.com/farigab/repoFlow/commit/2cd760941b5f2c7698faf8cb53dc536b50b230df) - Restore standalone rebase progress reporting
+- [061da94](https://github.com/farigab/repoFlow/commit/061da9447938963f1bdca0c10106e90cc576eada) - Fix CodeQL security findings
+- [40e440d](https://github.com/farigab/repoFlow/commit/40e440dedc5e46b3507315c378da25c6b68452dc) - ajuste no yml
+- [36f7d49](https://github.com/farigab/repoFlow/commit/36f7d496b76b643843820ae7e25a14abf6eb6fe6) - fixed possibly null
+- [00ed4a3](https://github.com/farigab/repoFlow/commit/00ed4a31af184c50a4393e378943725fe83e1b60) - Merge branch 'main' of https://github.com/farigab/repoFlow
+- [fb29d64](https://github.com/farigab/repoFlow/commit/fb29d6458cadd757172d3ae1fac32695de7bc611) - Merge pull request #42 from farigab/dependabot/npm_and_yarn/npm_and_yarn-678b280d76
+- [2fd3ecc](https://github.com/farigab/repoFlow/commit/2fd3ecc1993d61a05a6accdaf375aa5b9d32bf2a) - deps: bump cross-spawn
+
 ## 1.4.5 - 2026-12-20
 
 - **Changed:** Planned rebases now use a visual per-commit review with changed-file summaries and direct diff access, plus Continue, Skip, and Abort actions; conflicts and edit stops resume in the same guided session.
