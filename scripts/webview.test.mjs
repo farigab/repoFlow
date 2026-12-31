@@ -155,6 +155,8 @@ test('History routes repository tools from a narrow menu', async t => {
 
 test('History keeps a selection through background refresh and exits branch focus', async t => {
   const page = await open(t, 'history');
+  await page.locator('.repo-status-banner').getByRole('button', { name: 'Focus Mode' }).click();
+  assert.equal(await page.evaluate(() => window.messages.at(-1).payload.tool), 'focus');
   const selected = page.locator('[data-hash]').first();
   await selected.click();
   await page.locator('.details__revision').waitFor();

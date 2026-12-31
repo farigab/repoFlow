@@ -367,13 +367,13 @@ mark.find-highlight { background: color-mix(in srgb, var(--warning) 45%, transpa
 .repo-status-banner--ahead .repo-status-banner__row > i { color: var(--success); }
 .repo-status-banner--behind .repo-status-banner__row > i,
 .repo-status-banner--warning .repo-status-banner__row > i { color: var(--warning); }
-.repo-status-banner__text { min-width: 0; flex: 1 1 210px; }
+.repo-status-banner__text { min-width: 0; flex: 0 1 auto; }
 .repo-status-banner__text, .repo-status-banner__btn {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.repo-status-banner__fetch { font-size: max(11px, .8rem); color: var(--muted); }
+.repo-status-banner__fetch { margin-left: auto; font-size: max(11px, .8rem); color: var(--muted); }
 .repo-status-banner__actions { margin-left: auto; gap: 4px; }
 .repo-status-banner__btn {
   display: inline-flex;
@@ -409,3 +409,11 @@ mark.find-highlight { background: color-mix(in srgb, var(--warning) 45%, transpa
 .review-count { font: 600 11px/17px var(--font); min-width: 17px; padding-inline: 4px; border-radius: 10px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
 
 .graph__viewport { overflow-anchor: none; }
+
+.repo-status-banner__fetch + .repo-status-banner__actions { margin-left: 0; }
+.branch-focus { display: flex; align-items: center; margin-right: auto; min-width: 0; max-width: min(260px, 65%); border-radius: 6px; }
+.branch-focus[data-active=true] { background: var(--vscode-badge-background, var(--ui-hover)); color: var(--vscode-badge-foreground, var(--text)); }
+.branch-focus[data-active=true] button { color: inherit; }
+.branch-focus button:first-child { min-width: 0; }
+.branch-focus button:last-child:not(:first-child) { flex: none; padding-inline: 5px; }
+.branch-focus span { overflow: hidden; text-overflow: ellipsis; }

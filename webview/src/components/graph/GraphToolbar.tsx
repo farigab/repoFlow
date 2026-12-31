@@ -199,7 +199,6 @@ export function GraphToolbar({
                         <i className="codicon codicon-archive" aria-hidden="true" /> Git Stash
                     </button>
                     <div className="panel-actions-menu__group">Branches</div>
-                    <button onClick={() => runMenuAction(() => launch('focus'))}><i className="codicon codicon-target" /> Focus Mode…</button>
                     <button onClick={() => runMenuAction(() => launch('quickSwitch'))}><i className="codicon codicon-arrow-swap" /> Quick Switch</button>
                     <button onClick={() => runMenuAction(() => launch('health'))}><i className="codicon codicon-pulse" /> Branch Health</button>
                     <button type="button" onClick={() => runMenuAction(onOpenBranchCompareModal)}>

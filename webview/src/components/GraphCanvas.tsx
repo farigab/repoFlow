@@ -223,15 +223,9 @@ export function GraphCanvas({
                 />
             </header>
 
-            {focus && <div className="focus-strip">
-                <i className="codicon codicon-target" aria-hidden="true" /> Focus Mode
-                <strong title={focus}>{focus.replace(/^refs\/(heads|remotes)\//, '')}</strong>
-                <button onClick={() => graphApi.postMessage({ type: 'workspaceTool', payload: { root: snapshot.repoRoot, tool: 'exitFocus' } })}>
-                    <i className="codicon codicon-close" /> Exit focus
-                </button>
-            </div>}
             {snapshot.cachedPreview ? <small role="status">Cached history · {new Date(snapshot.generatedAt).toLocaleString('en-US')}</small> :
-                <RepoStatusBanner status={snapshot.localChanges} onAction={onBannerAction} onOpenConflictFile={onOpenConflictFile} onResolveConflict={onResolveConflict} rebaseProgress={rebaseProgress} />}
+                <RepoStatusBanner focusRef={focus} onFocusChange={tool => graphApi.postMessage({ type: 'workspaceTool', payload: { root: snapshot.repoRoot, tool } })}
+                    status={snapshot.localChanges} onAction={onBannerAction} onOpenConflictFile={onOpenConflictFile} onResolveConflict={onResolveConflict} rebaseProgress={rebaseProgress} />}
 
             {graphError && <ViewState error message={graphError} action={onRetry} />}
             {!graphError && !snapshot.rows.length && !hasUncommitted &&

@@ -80,7 +80,7 @@ Git Graph Explorer runs repository operations through the local Git CLI. Fetch, 
 
 ## History tools
 
-- **Focus Mode** under **More Actions** follows the first parent of each commit on a local or remote branch. The checkout stays unchanged. Choose **Exit focus** to restore full History.
+- **Focus** beside the branch summary follows the first parent of each commit on a local or remote branch. The checkout stays unchanged. Choose **Exit focus** to restore full History.
 - Drag the divider between History and the sidebar, or focus it and press the arrow keys. Hold Shift for larger steps. Double-click or press Enter to reset. Horizontal and vertical layouts remember their sizes independently.
 - Scroll positions are remembered within the Webview. Background refreshes keep the selected commit open. Running Git operations appear individually with their action labels.
 
