@@ -1,3 +1,4 @@
+import { reviewTabs } from './pullSession';
 import { recentDetail, rememberDetail, activityKey } from './pullSession';
 import { ViewState } from './ViewState';
 import { AssignSkeleton, ChecksSkeleton, PullSkeleton, PullTabSkeleton } from './PullSkeletons';
@@ -42,7 +43,7 @@ export function Stats({ value }: { value?: PullStats }) {
         <span title="Conversation comments"><i className="codicon codicon-comment" /> {value.comments}</span>
         <span title="Approvals"><i className="codicon codicon-thumbsup" /> {value.approvals}</span>
         {value.total !== undefined && value.viewed !== undefined && <span className="pr-viewed" title="Files viewed on GitHub">
-            <progress aria-label="Files viewed" max={value.total || 1} value={value.viewed} /> {value.viewed}/{value.total} viewed
+            <progress aria-label="Files viewed" max={value.total || 1} value={value.viewed} /> {value.viewed}/{value.total} viewed · {Math.round(value.viewed * 100 / (value.total || 1))}%
         </span>}
     </span>;
 }
@@ -66,8 +67,9 @@ export function PullDetails({ repo, number, back, stats, onViewed }: {
     }, [latest]);
     const result = latest ?? previous;
     const controls = !latest ? { ...actions, busy: true } : actions;
-    const [visited, setVisited] = useState({ files: false, discussion: false, checks: false });
-    const [tab, setTab] = useState(0);
+    const tabKey = repo.slug + '#' + number;
+    const [tab, setTab] = useState(() => reviewTabs.get(tabKey) ?? 0);
+    const [visited, setVisited] = useState({ files: tab === 2, discussion: tab === 1, checks: tab === 3 });
     const info = result && 'details' in result ? result.details : undefined;
     const [showReady, setShowReady] = useState(false);
     const ready = usePullQuery(repo, showReady && info ? { action: 'readiness', version: actions.version, sha: info.sha, number } : undefined);
@@ -81,13 +83,15 @@ export function PullDetails({ repo, number, back, stats, onViewed }: {
     return <div className="pr-inspect">
         <div className="gc-heading">
             <button autoFocus disabled={actions.busy} onClick={() => back(actions.changed)}><i className="codicon codicon-arrow-left" /> Pull requests</button>
-            <button onClick={() => vscode.postMessage({ type: 'githubLink', payload: { slug: repo.slug, number, copy: false } })}>Open on GitHub <i className="codicon codicon-link-external" /></button>
+            <div className="pr-header-actions">
+                <button type="button" title="Refresh pull request" aria-label="Refresh pull request" disabled={controls.busy} onClick={actions.refresh}>
+                    <i className="codicon codicon-refresh" aria-hidden="true" />
+                </button>
+                <button onClick={() => vscode.postMessage({ type: 'githubLink', payload: { slug: repo.slug, number, copy: false } })}>Open on GitHub <i className="codicon codicon-link-external" /></button>
+            </div>
         </div>
         <h2>{repo.slug} · #{number}</h2>
-        <div className="gc-heading">
-            {actions.version === 0 && <Stats value={stats} />}
-            <button disabled={controls.busy} onClick={actions.refresh}><i className="codicon codicon-refresh" /> Refresh</button>
-        </div>
+        {actions.version === 0 && stats && <div className="gc-heading"><Stats value={stats} /></div>}
         {actions.error && <p role="alert">{actions.error}</p>}
         {(actions.message || actions.busy) && <p role="status">{actions.busy ? 'Working…' : actions.message}</p>}
         {!result ? <PullSkeleton tab={tab} /> : 'error' in result ? <ViewState error message={result.error} action={actions.refresh} /> : info && <>
@@ -104,6 +108,8 @@ export function PullDetails({ repo, number, back, stats, onViewed }: {
                         <span>Review · {ready.readiness.decision.replaceAll('_', ' ')}</span>
                         <span>Unresolved · {ready.readiness.unresolved}</span>
                     </div>
+                    {!!ready.readiness.dependencies?.length && <div><strong>Open PRs on the base branch</strong>
+                        {ready.readiness.dependencies.map(item => <p key={item}>{item}</p>)}</div>}
                     {ready.readiness.partial && <p>Counts cover the first 100 reviews and threads.</p>}
                     <small>GitHub merge status · {info.mergeState}</small>
                 </>}
@@ -116,6 +122,7 @@ export function PullDetails({ repo, number, back, stats, onViewed }: {
             <div className="gh-filters"><div>
                 {['Description', 'Review & discussion (' + info.commentCount + ')', 'Files (' + info.fileCount + ')', 'Checks'].map((name, index) =>
                     <button key={index} disabled={actions.busy} aria-pressed={tab === index} onClick={() => {
+                        reviewTabs.set(tabKey, index);
                         setTab(index);
                         if (index) setVisited(old => ({ ...old, [index === 1 ? 'discussion' : index === 2 ? 'files' : 'checks']: true }));
                     }}>{name}</button>)}

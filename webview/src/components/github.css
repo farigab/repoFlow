@@ -167,3 +167,6 @@
 .github-screen :is(.hub-row,.merge-ready) summary { cursor: pointer; color: var(--gh-muted); padding-block: 8px; }
 .merge-ready { border-block: 1px solid var(--gh-line); margin-block: 12px; padding-block: 4px; }
 .merge-ready .hub-nav { padding-inline: 0; border: 0; }
+
+.gc-heading .pr-header-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.gc-heading .pr-header-actions button { margin-left: 0; }

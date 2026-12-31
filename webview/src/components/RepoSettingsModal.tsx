@@ -111,19 +111,37 @@ export function RepoSettingsModal({ snapshot, filters, onChangeFilters, onClose 
     };
 
     const [page, setPage] = useState('General');
+    const [search, setSearch] = useState('');
+    const categories = [
+        { page: 'General', terms: 'author email name remotes options limit path' },
+        { page: 'Branches', terms: 'local upstream tracking' },
+        { page: 'Git hooks', terms: 'script pre-commit commit-msg pre-push custom' },
+        { page: 'Extension', terms: 'protection protected branches safety checkpoints models copilot auto fetch appearance compact performance notifications github' }
+    ];
+    const matches = categories.filter(item => (item.page + ' ' + item.terms).toLowerCase().includes(search.trim().toLowerCase()));
+    const current = matches.find(item => item.page === page)?.page ?? matches[0]?.page;
     return (
         <RepoDialog className="repo-settings" title="Repository settings" context={repoName} onClose={onClose} dismissOnBackdrop={!hasUnsavedField}>
+            <label className="model-search"><i className="codicon codicon-search" />
+                <input type="search" value={search} placeholder="Find settings…" aria-label="Find settings" onChange={e => setSearch(e.target.value)} />
+            </label>
             <nav className="stash-tabs" aria-label="Repository settings sections">
-                {['General', 'Branches', 'Git hooks'].map((name, index) => <button type="button" key={name}
-                    aria-pressed={page === name} onClick={event => {
+                {matches.map(({ page: name }) => <button type="button" key={name}
+                    aria-pressed={current === name} onClick={event => {
                         setPage(name);
                         event.currentTarget.closest('.repo-dialog__body')?.scrollTo(0, 0);
                     }}>
-                    <i className={'codicon codicon-' + ['settings-gear', 'git-branch', 'terminal'][index]} />{name}
+                    <i className={'codicon codicon-' + ['settings-gear', 'git-branch', 'terminal', 'extensions'][categories.findIndex(item => item.page === name)]} />{name}
                 </button>)}
             </nav>
-            <div key={page} className="settings-page">
-            {page === 'General' && <>
+            <div key={current} className="settings-page">
+            {!current && <p className="dialog-empty">No matching settings</p>}
+            {current === 'Extension' && <section className="config-section">
+                <h3>Extension settings</h3>
+                <p>Manage branch protection, checkpoints, Copilot models, appearance, auto-fetch and notifications in VS Code.</p>
+                <button onClick={() => vscode.postMessage({ type: 'workspaceTool', payload: { tool: 'settings', root: snapshot.repoRoot } })}>Open extension settings</button>
+            </section>}
+            {current === 'General' && <>
             <section className="config-section">
                 <h3>Commit author</h3>
                 <div className="config-stack">
@@ -189,7 +207,7 @@ export function RepoSettingsModal({ snapshot, filters, onChangeFilters, onClose 
                 </label>
             </details>
             </>}
-            {page === 'Branches' && <>
+            {current === 'Branches' && <>
                 {!localBranches.length && <p className="dialog-empty">No local branches</p>}
             {localBranches.length > 0 && (
                 <section className="config-section">
@@ -205,7 +223,7 @@ export function RepoSettingsModal({ snapshot, filters, onChangeFilters, onClose 
                 </section>
             )}
             </>}
-            {page === 'Git hooks' && <>
+            {current === 'Git hooks' && <>
             <section className="config-section">
                 <h3>Git hooks</h3>
                 <div>

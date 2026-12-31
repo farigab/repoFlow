@@ -11,6 +11,7 @@ export interface GitOutputChannel {
 
 export interface GitRunOptions {
   signal?: AbortSignal;
+  input?: string;
   logErrors?: boolean;
   logCommand?: boolean;
   trimOutput?: boolean;
@@ -79,7 +80,7 @@ export class GitCommandRunner {
 
     const started = performance.now();
     try {
-      const result = await execFileAsync(this.executable, ['-C', repoRoot, ...args], {
+      const task = execFileAsync(this.executable, ['-C', repoRoot, ...args], {
         encoding: 'utf8',
         signal: options?.signal,
         windowsHide: true,
@@ -87,6 +88,12 @@ export class GitCommandRunner {
         env: options?.env ? { ...process.env, ...options.env } : process.env
       });
 
+      if (options?.input !== undefined) {
+        // A rejected pathspec can make Git exit before consuming stdin.
+        task.child.stdin?.on('error', () => task.child.kill());
+        task.child.stdin?.end(options.input);
+      }
+      const result = await task;
       return options?.trimOutput === false ? result.stdout : result.stdout.trimEnd();
     } catch (error) {
       options?.signal?.throwIfAborted();

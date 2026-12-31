@@ -54,6 +54,8 @@
     "configuration": {
       "title": "Git Graph Explorer",
       "properties": {
+        "repoFlow.safety.protectedBranches": { "type": "array", "items": { "type": "string" }, "default": [], "scope": "resource", "description": "Block direct commits, branch deletion and force pushes in Git Graph Explorer. Use exact names or prefixes such as release/*." },
+        "repoFlow.safety.checkpoints": { "type": "boolean", "default": true, "description": "Save the current commit before resets, amends, dropping commits and multi-commit cherry-picks. Keeps the ten most recent history backups." },
         "repoFlow.notifications.enabled": { "type": "boolean", "default": true, "description": "Show GitHub activity notifications." },
         "repoFlow.appearance.compact": { "type": "boolean", "default": false, "description": "Use compact spacing in History and GitHub." },
         "repoFlow.performance.prefetch": { "type": "boolean", "default": true, "description": "Preload details when hovering over commits and pull requests." },
@@ -77,6 +79,7 @@
       }
     },
     "views": {
+      "explorer": [{ "id": "repoFlow.timeline", "name": "File Timeline", "icon": "$(history)", "when": "repoFlow.timelineOpen" }],
       "scm": [
         {
           "id": "repoFlow.branchesView",
@@ -91,6 +94,14 @@
       { "command": "repoFlow.nextPRFile", "key": "alt+shift+down", "when": "resourceScheme == repoflow-pr && isInDiffEditor || activeWebviewPanelId == repoFlow.imageDiff" }
     ],
     "commands": [
+      {"command":"repoFlow.quickSwitch","title":"Git Graph Explorer: Quick Switch"},
+      {"command":"repoFlow.health","title":"Git Graph Explorer: Branch Health"},
+      {"command":"repoFlow.checkpoint","title":"Git Graph Explorer: Save Commit Checkpoint"},
+      {"command":"repoFlow.multiPick","title":"Git Graph Explorer: Cherry-pick Multiple Commits"},
+      {"command":"repoFlow.heatmap","title":"Git Graph Explorer: Commit Activity"},
+      {"command":"repoFlow.timeline","title":"Git Graph Explorer: File Timeline"},
+      {"command":"repoFlow.clipboardDiff","title":"Git Graph Explorer: Compare with Clipboard"},
+      {"command":"repoFlow.closeTimeline","title":"Git Graph Explorer: Close Timeline","icon":"$(close)"},
       {"command":"repoFlow.fileHistory","title":"Git Graph Explorer: File History"},
       {"command":"repoFlow.lineHistory","title":"Git Graph Explorer: Line History"},
       {"command":"repoFlow.fileBlame","title":"Git Graph Explorer: Toggle File Blame"},
@@ -176,7 +187,7 @@
     "submenus": [{"id":"repoFlow.fileTools","label":"Git Graph Explorer"}],
     "menus": {
       "editor/context": [{"submenu":"repoFlow.fileTools","when":"resourceScheme == file","group":"navigation@8"}],
-      "repoFlow.fileTools": [{"command":"repoFlow.fileHistory"},{"command":"repoFlow.lineHistory"},{"command":"repoFlow.fileBlame"},{"command":"repoFlow.previousRevision"},{"command":"repoFlow.permalink"}],
+      "repoFlow.fileTools": [{"command":"repoFlow.timeline"},{"command":"repoFlow.clipboardDiff"},{"command":"repoFlow.fileHistory"},{"command":"repoFlow.lineHistory"},{"command":"repoFlow.fileBlame"},{"command":"repoFlow.previousRevision"},{"command":"repoFlow.permalink"}],
       "editor/title": [
         {"command":"repoFlow.markViewed","when":"resourceScheme == repoflow-pr && isInDiffEditor || activeWebviewPanelId == repoFlow.imageDiff","group":"navigation@3"},
         { "command": "repoFlow.previousPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff", "group": "navigation@1" },
@@ -198,6 +209,7 @@
         }
       ],
       "view/title": [
+        {"command":"repoFlow.closeTimeline","when":"view == repoFlow.timeline","group":"navigation"},
         {
           "command": "repoFlow.refresh",
           "when": "view == repoFlow.graphView",
@@ -258,6 +270,7 @@
         }
       ],
       "commandPalette": [
+        {"command":"repoFlow.closeTimeline","when":"repoFlow.timelineOpen"},
         {"command":"repoFlow.favoriteBranch","when":"false"},
         {"command":"repoFlow.markViewed","when":"resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff"},
         { "command": "repoFlow.previousPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff" },

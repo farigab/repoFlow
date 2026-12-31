@@ -30,6 +30,6 @@ export async function historyTool(input: PayloadFor<'historyTool'>, repository: 
   if (!await vscode.window.showWarningMessage('Delete ' + picks.length + ' local branches?', { modal: true, detail: picks.map(item => item.label).join('\n') }, 'Delete locally')) return;
   const fresh = await cleanupCandidates(git);
   if (picks.some(item => !fresh.some(row => row.safe && row.label === item.label && row.hash === item.hash))) throw new Error('Branches changed. Run Branch Cleanup again.');
-  try { await git('branch', '-d', '--', ...picks.map(item => item.label)); }
+  try { for (const item of picks) await repository.deleteBranch(root, item.label); }
   finally { repository.clearTransientCaches(); await refresh(); }
 }

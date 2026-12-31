@@ -167,7 +167,6 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
 
     const children = this.buildChildItems(branches, 0, local);
     const group = new BranchTreeItem({ kind: 'root-group', label, icon, children });
-    group.description = String(branches.length);
     this.childrenMap.set(group, children);
     return group;
   }
@@ -208,7 +207,6 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
         containedBranches: subBranches,
         local
       });
-      folder.description = String(subBranches.length);
       this.childrenMap.set(folder, subChildren);
       children.push(folder);
     }
@@ -225,7 +223,6 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
       const item = new BranchTreeItem({ kind: 'branch', branch: b, displayLabel });
       const badge = this.badges?.get(b.remote ? b.shortName : b.upstream || 'local:' + b.shortName);
       if (badge) {
-        item.description = [item.description, 'PR ' + badge].filter(Boolean).join('  ');
         item.tooltip += ' · Open pull requests: ' + badge;
       }
       children.push(item);

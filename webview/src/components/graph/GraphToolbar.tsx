@@ -1,3 +1,4 @@
+import { ActivityCalendar } from './ActivityCalendar';
 import { RepoDialog } from '../RepoDialog';
 import { vscode } from '../../vscode';
 import { useEffect, useRef, useState } from 'react';
@@ -49,8 +50,14 @@ export function GraphToolbar({
         { name: 'Branch Cleanup', icon: 'git-branch', run: () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'cleanup' } }) },
         ...(hash ? [{ name: 'Time Machine · ' + hash.slice(0, 8), icon: 'history', run: () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'browse', hash } }), disabled: false }] : []),
     ];
-    const launch = (tool: 'tags' | 'bookmarks' | 'settings') => vscode.postMessage({ type: 'workspaceTool', payload: { root: repoRoot, tool } });
+    const [calendar, setCalendar] = useState(false);
+    const launch = (tool: 'quickSwitch' | 'health' | 'checkpoint' | 'multiPick' | 'heatmap' | 'tags' | 'bookmarks' | 'settings') => vscode.postMessage({ type: 'workspaceTool', payload: { root: repoRoot, tool } });
     const shortcuts: [string, () => void][] = [
+        ['Quick Switch', () => launch('quickSwitch')],
+        ['Branch Health', () => launch('health')],
+        ['Save Commit Checkpoint', () => launch('checkpoint')],
+        ['Cherry-pick Multiple Commits', () => launch('multiPick')],
+        ['Commit Activity', () => setCalendar(true)],
         ['Tags', () => launch('tags')], ['Favorites and Recent', () => launch('bookmarks')], ['Extension Settings', () => launch('settings')],
         ['GitHub', onOpenGithub], ['Find in History', onSearch], ['New Pull Request', onOpenPR],
         ['Worktree Manager', onOpenWorktreeModal],
@@ -83,6 +90,7 @@ export function GraphToolbar({
 
     return (
         <div className="panel__header-actions" ref={moreActionsRef}>
+            {calendar && <ActivityCalendar root={repoRoot} close={() => setCalendar(false)} />}
             {syncing && <span role="status" aria-label="Syncing history" title="Syncing history" className="codicon codicon-sync codicon-modifier-spin" />}
             {palette && <RepoDialog showClose={false} title="Command Palette" context="History" onClose={() => setPalette(false)}>
                 <section className="dialog-section rf-palette" onKeyDown={e => {
@@ -104,7 +112,7 @@ export function GraphToolbar({
                 {githubAccount && activityCount > 0 && <span className="activity-dot" />}
                 {githubAccount && reviewCount > 0 && <span className="review-count" aria-hidden="true">{reviewCount}</span>}
             </button>
-            <button type="button" className="panel__settings-btn" onClick={onSearch} title="Find in history" aria-label="Find in history">
+            <button type="button" className="panel__settings-btn" onClick={onSearch} title="Find in history (Ctrl/Cmd+F)" aria-label="Find in history">
                 <i className="codicon codicon-search" aria-hidden="true" />
             </button>
             <button
@@ -139,7 +147,7 @@ export function GraphToolbar({
                 type="button"
                 className="panel__settings-btn"
                 onClick={() => setMoreActionsOpen((open) => !open)}
-                title="More Actions"
+                title="More Actions · Command Palette (Alt+/)"
                 aria-label="More Actions"
                 aria-expanded={moreActionsOpen}
             >
@@ -156,9 +164,16 @@ export function GraphToolbar({
                     <button type="button" className="graph-toolbar__compact-action" onClick={() => runMenuAction(onOpenStashModal)}>
                         <i className="codicon codicon-archive" aria-hidden="true" /> Git Stash
                     </button>
+                    <div className="context-menu__separator" />
+                    <button onClick={() => runMenuAction(() => launch('quickSwitch'))}><i className="codicon codicon-arrow-swap" /> Quick Switch</button>
+                    <button onClick={() => runMenuAction(() => launch('health'))}><i className="codicon codicon-pulse" /> Branch Health</button>
                     <button type="button" onClick={() => runMenuAction(onOpenBranchCompareModal)}>
                         <i className="codicon codicon-git-compare" aria-hidden="true" /> Compare Branches
                     </button>
+                    <div className="context-menu__separator" />
+                    <button onClick={() => runMenuAction(() => launch('multiPick'))}><i className="codicon codicon-git-pull-request" /> Cherry-pick Multiple…</button>
+                    <button onClick={() => runMenuAction(() => launch('checkpoint'))}><i className="codicon codicon-save" /> Save Checkpoint</button>
+                    <button onClick={() => runMenuAction(() => setCalendar(true))}><i className="codicon codicon-calendar" /> Commit Activity</button>
                     <button type="button" onClick={() => runMenuAction(onOpenUndoModal)}>
                         <i className="codicon codicon-history" aria-hidden="true" /> Undo Center
                     </button>

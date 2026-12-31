@@ -1,3 +1,4 @@
+import { protectedBranch, sensitiveFiles } from './WorkflowSafety';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -517,7 +518,48 @@ export class GitCliRepository implements GitRepository {
     this.clearGraphCaches();
   }
 
+  private async checkBranch(root: string, name?: string) {
+    const rules = vscode.workspace.getConfiguration('repoFlow.safety', vscode.Uri.file(root)).get<string[]>('protectedBranches', []);
+    if (!rules.length) return;
+    const branch = name ?? await this.runGit(root, ['branch', '--show-current']);
+    if (protectedBranch(branch, rules)) throw new Error('Protected branch: ' + branch + '. Check Git Graph Explorer safety settings.');
+  }
+
+  public async checkpoint(root: string, manual = false) {
+    if (manual || vscode.workspace.getConfiguration('repoFlow.safety').get('checkpoints', true)) {
+      await this.createRebaseBackup(root, 'HEAD');
+      this.clearGraphCaches();
+    }
+  }
+
+  private async prepareSwitch(root: string, target: string, requireClean = false) {
+    const status = await this.runGit(root, ['status', '--porcelain'], { trimOutput: false });
+    if (!status) return;
+    const choices = requireClean ? ['Stash and switch'] : ['Stash and switch', 'Keep changes'];
+    const choice = await vscode.window.showWarningMessage('Switch to ' + target + '?', {
+      modal: true, detail: 'A stash includes untracked files and stays in Git Stash until you apply it.\n\n' + status.slice(0, 900)
+    }, ...choices);
+    if (!choice) throw new Error('Checkout canceled.');
+    if (choice === 'Stash and switch') {
+      await this.runGit(root, ['stash', 'push', '-u', '-m', 'Before switching to ' + target]);
+      this.clearGraphCaches();
+      void vscode.window.showInformationMessage('Local changes saved in Git Stash.');
+      if (await this.runGit(root, ['status', '--porcelain'])) throw new Error('Working tree still has changes. Checkout stopped.');
+    }
+  }
+
   public async commit(repoRoot: string, message: string, amend = false): Promise<void> {
+    await this.checkBranch(repoRoot);
+    const staged = () => this.runGit(repoRoot, ['diff', '--cached', '--name-only', '--diff-filter=ACMRT', '-z']);
+    const paths = await staged();
+    const sensitive = sensitiveFiles(paths.split('\0'));
+    if (sensitive.length) {
+      if (!await vscode.window.showWarningMessage('Potentially sensitive files are staged.', {
+        modal: true, detail: sensitive.join('\n') + '\n\nReview the contents before committing.'
+      }, 'Commit anyway')) throw new Error('Commit canceled.');
+      if (paths !== await staged()) throw new Error('Staged files changed. Review and retry.');
+    }
+    if (amend) await this.checkpoint(repoRoot);
     const args: string[] = ['commit'];
     if (amend) {
       args.push('--amend');
@@ -528,6 +570,7 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async createBranch(repoRoot: string, name: string, fromRef?: string): Promise<void> {
+    await this.prepareSwitch(repoRoot, name);
     if (fromRef) {
       // Determine whether the requested fromRef exists as a remote branch
       // (refs/remotes/...). Relying on the presence of '/' is incorrect
@@ -566,16 +609,19 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async deleteBranch(repoRoot: string, name: string, force = false): Promise<void> {
+    await this.checkBranch(repoRoot, name);
     await this.runGit(repoRoot, ['branch', force ? '-D' : '-d', '--', name]);
     this.clearGraphCaches();
   }
 
   public async deleteRemoteBranch(repoRoot: string, remote: string, name: string): Promise<void> {
+    await this.checkBranch(repoRoot, name);
     await this.runGit(repoRoot, ['push', remote, '--delete', name]);
     this.clearGraphCaches();
   }
 
   public async checkout(repoRoot: string, ref: string): Promise<void> {
+    await this.prepareSwitch(repoRoot, ref);
     const remoteBranch = this.parseRemoteBranchRef(ref);
     if (remoteBranch) {
       await this.checkoutRemoteBranch(repoRoot, remoteBranch.remoteRef, remoteBranch.localName);
@@ -583,7 +629,7 @@ export class GitCliRepository implements GitRepository {
       return;
     }
 
-    await this.runGit(repoRoot, ['checkout', ref]);
+    await this.runGit(repoRoot, ['checkout', ref, '--']);
     this.clearGraphCaches();
   }
 
@@ -609,12 +655,13 @@ export class GitCliRepository implements GitRepository {
     if (!Number.isSafeInteger(number) || number < 1 || !/^[a-f0-9]{40}$/.test(sha) || !/^[\w.-]+$/.test(remote) || remote.startsWith('-')) {
       throw new Error('Invalid pull request reference.');
     }
-    if (await this.runGit(root, ['status', '--porcelain'])) throw new Error('Commit or stash local changes before checking out this PR.');
+
     await this.runGit(root, ['fetch', '--no-tags', remote, 'refs/pull/' + number + '/head']);
     if (await this.runGit(root, ['rev-parse', 'FETCH_HEAD']) !== sha) throw new Error('The PR changed. Refresh before checking out.');
     const branch = 'pr/' + number + '-' + sha.slice(0, 8);
     const existing = await this.runGit(root, ['rev-parse', '--verify', 'refs/heads/' + branch], { logErrors: false }).catch(() => '');
     if (existing && existing !== sha) throw new Error('The local PR branch has diverged. Rename it before retrying.');
+    await this.prepareSwitch(root, branch, true);
     await this.runGit(root, existing ? ['switch', branch] : ['switch', '-c', branch, sha]);
     this.clearGraphCaches();
     return branch;
@@ -637,7 +684,24 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async pushWithLease(repoRoot: string): Promise<void> {
-    await this.runGit(repoRoot, ['push', '--force-with-lease']);
+    const rules = vscode.workspace.getConfiguration('repoFlow.safety', vscode.Uri.file(repoRoot)).get<string[]>('protectedBranches', []);
+    if (!rules.length) {
+      await this.runGit(repoRoot, ['push', '--force-with-lease']);
+      this.clearGraphCaches();
+      return;
+    }
+    await this.checkBranch(repoRoot);
+    const upstream = await this.runGit(repoRoot, ['rev-parse', '--symbolic-full-name', '@{upstream}']);
+    const branch = await this.runGit(repoRoot, ['branch', '--show-current']);
+    const remote = await this.runGit(repoRoot, ['config', '--get', 'branch.' + branch + '.remote']);
+    if (!upstream.startsWith('refs/remotes/' + remote + '/')) throw new Error('A remote upstream is required.');
+    const target = upstream.slice(('refs/remotes/' + remote + '/').length);
+    await this.checkBranch(repoRoot, target);
+    if (target !== branch || !await vscode.window.showWarningMessage('Force push ' + branch + ' to ' + remote + '/' + target + '?',
+      { modal: true, detail: 'Only the same-name upstream is supported with branch protection enabled.' }, 'Push with lease')) {
+      throw new Error('Push canceled. Check the upstream branch and protection settings.');
+    }
+    await this.runGit(repoRoot, ['push', '--force-with-lease', '--', remote, 'HEAD:refs/heads/' + target]);
     this.graphCache.clear();
   }
 
@@ -652,6 +716,7 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async dropCommit(repoRoot: string, commitHash: string): Promise<void> {
+    await this.checkpoint(repoRoot);
     await this.runGit(repoRoot, ['rebase', '--onto', `${commitHash}^`, commitHash]);
     this.clearGraphCaches();
   }
@@ -897,7 +962,7 @@ export class GitCliRepository implements GitRepository {
     const selectedHead = (await this.runGit(repoRoot, ['rev-parse', backupRef])).trim();
     if (currentHead !== selectedHead) {
       await this.createRebaseBackup(repoRoot, currentHead);
-      await this.runGit(repoRoot, ['reset', '--hard', backupRef]);
+      await this.runGit(repoRoot, ['reset', '--hard', selectedHead]);
     }
     this.clearGraphCaches();
   }
@@ -943,6 +1008,7 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async resetTo(repoRoot: string, commitHash: string, mode: 'soft' | 'mixed' | 'hard'): Promise<void> {
+    await this.checkpoint(repoRoot);
     await this.runGit(repoRoot, ['reset', `--${mode}`, commitHash]);
     this.clearGraphCaches();
   }

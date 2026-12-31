@@ -731,7 +731,7 @@ export function App() {
                     <button type="button" onClick={() => handleContextAction('createBranch')}>
                         Create Branch...
                     </button>
-                    <div className="context-menu__separator" />
+                    <div className="context-menu__separator" /><small className="rf-menu-label">Commit actions</small>
                     <button type="button" onClick={() => handleContextAction('cherryPick')}>
                         Cherry Pick...
                     </button>
@@ -741,7 +741,7 @@ export function App() {
                     <button type="button" onClick={() => handleContextAction('drop')}>
                         Drop...
                     </button>
-                    <div className="context-menu__separator" />
+                    <div className="context-menu__separator" /><small className="rf-menu-label">Branch history</small>
                     <button type="button" onClick={() => handleContextAction('merge')}>
                         Merge into current branch...
                     </button>
@@ -751,7 +751,7 @@ export function App() {
                     <button type="button" onClick={() => handleContextAction('reset')}>
                         Reset current branch to this Commit...
                     </button>
-                    <div className="context-menu__separator" />
+                    <div className="context-menu__separator" /><small className="rf-menu-label">Clipboard</small>
                     <button type="button" onClick={() => handleContextAction('copyHash')}>
                         Copy Commit Hash to Clipboard
                     </button>

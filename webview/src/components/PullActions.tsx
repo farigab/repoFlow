@@ -69,6 +69,10 @@ export function MergeControls({ info, actions }: Controls) {
                     {{ merge: 'Merge commit', squash: 'Squash and merge', rebase: 'Rebase and merge' }[value]}
                 </option>)}
             </select>
+            {(info.autoMerge || (info.allowAutoMerge && !info.draft && !allowed)) && <button disabled={actions.busy || confirm}
+                onClick={() => actions.run(info.sha, { kind: 'autoMerge', enable: !info.autoMerge, method, base: info.base })}>
+                <i className="codicon codicon-git-merge" /> {info.autoMerge ? 'Disable auto-merge…' : 'Enable auto-merge…'}
+            </button>}
             {!confirm ? <button className="gh-primary" disabled={!allowed || actions.busy} onClick={() => setConfirm(true)}>Merge…</button> :
                 <div className="pr-confirm">
                     <p>Merge {info.head} at {info.sha.slice(0, 8)} into {info.base} using {method}?</p>

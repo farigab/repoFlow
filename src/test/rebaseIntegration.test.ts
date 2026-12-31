@@ -1,3 +1,4 @@
+import { protectedBranch, sensitiveFiles, diffTotals } from '../infrastructure/git/WorkflowSafety';
 import { fileRevisions } from '../infrastructure/git/FileRevisions';
 import { cleanupCandidates } from '../infrastructure/git/BranchCleanup';
 import assert from 'node:assert/strict';
@@ -274,4 +275,43 @@ test('Tag and recent branch operations keep changes local until explicit publica
   await git(root, ['branch', 'feature/recent']);
   await git(root, ['switch', '--no-guess', '--', 'feature/recent']);
   assert.equal(await git(root, ['branch', '--show-current']), 'feature/recent');
+});
+
+test('protected names, directory prefixes and sensitive staged paths', () => {
+  assert.equal(protectedBranch('release/1', ['main', 'release/*']), true);
+  assert.equal(protectedBranch('releases/1', ['release/*']), false);
+  assert.equal(protectedBranch('main', ['main']), true);
+  assert.equal(protectedBranch('develop', []), false);
+  assert.deepEqual(sensitiveFiles(['.env.example', 'test/.env', '.env.local', 'src/main.ts', 'server.PEM', 'user/id_rsa']),
+    ['test/.env', '.env.local', 'server.PEM', 'user/id_rsa']);
+  assert.deepEqual(diffTotals('3\t2\ta\n-\t-\tb\n1\t0\tc'), { added: 4, removed: 2, binaries: 1 });
+});
+
+test('batch staging uses literal NUL-delimited paths, including spaces and brackets', async () => {
+  const { root } = await makeRepo();
+  try {
+    const runner = new GitCommandRunner(output);
+    for (const file of ['a b.txt', '[1].txt', '1.txt']) await fs.writeFile(path.join(root, file), 'content');
+    const options = { input: 'a b.txt\0[1].txt\0' };
+    const args = ['--pathspec-from-file=-', '--pathspec-file-nul'];
+    await runner.run(root, ['--literal-pathspecs', 'add', ...args], options);
+    assert.deepEqual((await git(root, ['diff', '--cached', '--name-only'])).split('\n').sort(), ['[1].txt', 'a b.txt']);
+    await runner.run(root, ['--literal-pathspecs', 'restore', '--staged', ...args], options);
+    assert.equal(await git(root, ['diff', '--cached', '--name-only']), '');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('quick switch target and multi-pick preserve parent-before-child order', async () => {
+  const { root } = await makeRepo();
+  try {
+    await git(root, ['switch', '-c', 'feature/test']);
+    const a = await commitFile(root, 'one.txt', 'one', 'one');
+    const b = await commitFile(root, 'one.txt', 'two', 'two');
+    await git(root, ['switch', 'main']);
+    assert.equal(await git(root, ['rev-parse', '--abbrev-ref', '@{-1}']), 'feature/test');
+    const commits = (await git(root, ['log', '--branches', '--remotes', '--not', 'HEAD', '--no-merges', '--topo-order', '-500', '--format=%H'])).split('\n').reverse();
+    assert.deepEqual(commits, [a, b]);
+    await git(root, ['cherry-pick', ...commits]);
+    assert.equal(await fs.readFile(path.join(root, 'one.txt'), 'utf8'), 'two');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
 });

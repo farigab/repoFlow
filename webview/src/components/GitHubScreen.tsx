@@ -1,3 +1,4 @@
+import { listPreferences } from './pullSession';
 import { MarkdownPreview } from './MarkdownPreview';
 import type { HubPage, PullAction, SavedSearch } from '../../../src/shared/protocol';
 import { recentDetail, rememberDetail, activityKey, cachedPage, forgetStats, recentStats, rememberStats, favorites, pullActivity, rememberPage, saveFavorites } from './pullSession';
@@ -54,9 +55,10 @@ const filters = ['All', 'Created by me', 'Awaiting my review'];
 const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'short', timeStyle: 'short' });
 
 function PullList({ root, account, onRead, startComposer }: { startComposer?: boolean; onRead: () => void; root: string; account?: string }) {
+    const [preferences] = useState(() => listPreferences.get(root));
     const direct = useRef(!!startComposer);
-    const [initial] = useState(() => startComposer ? undefined : cachedPage(root, 'open'));
-    const skipRequest = useRef(!startComposer && !!cachedPage(root, 'open', undefined, true));
+    const [initial] = useState(() => startComposer ? undefined : cachedPage(root, preferences?.state ?? 'open'));
+    const skipRequest = useRef(!startComposer && !!cachedPage(root, preferences?.state ?? 'open', undefined, true));
     const [pins, setPins] = useState(() => favorites(account));
     const [refreshError, setRefreshError] = useState('');
     const [statsRevision, setStatsRevision] = useState(0);
@@ -70,14 +72,15 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
     const [refresh, setRefresh] = useState(0);
     const [chunk, setChunk] = useState(1);
     const [page, setPage] = useState(1);
-    const [query, setQuery] = useState('');
-    const [settledQuery, setSettledQuery] = useState('');
+    const [query, setQuery] = useState(preferences?.query ?? '');
+    const [settledQuery, setSettledQuery] = useState(preferences?.query ?? '');
     useEffect(() => {
         const timer = window.setTimeout(() => setSettledQuery(query), 350);
         return () => window.clearTimeout(timer);
     }, [query]);
-    const [state, setState] = useState<PullState>('open');
-    const [filter, setFilter] = useState(0);
+    const [state, setState] = useState<PullState>(preferences?.state ?? 'open');
+    const [filter, setFilter] = useState(preferences?.filter ?? 0);
+    useEffect(() => { listPreferences.set(initialRoot, { query, state, filter }); }, [query, state, filter]);
     const [loading, setLoading] = useState(!skipRequest.current);
     const selected = data?.selected ?? choice;
     // History refreshes independently. Use its repository only when opening this screen.
@@ -250,6 +253,7 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
     if (hub && selected && !opened) return <>
         <div className="gc-heading">
             <button autoFocus disabled={!!pending} onClick={() => { setHub(undefined); setNotice(''); }}><i className="codicon codicon-arrow-left" /> Pull requests</button>
+            {hub === 'Releases' && <button disabled={!!pending} className="gh-primary" onClick={() => runTask('release')}>New release…</button>}
             <button disabled={!!pending || !hubResult} onClick={() => setRevision(n => n + 1)}><i className="codicon codicon-refresh" /> Refresh</button>
         </div>
         <h2>{hub} · {selected.slug}</h2>
@@ -260,11 +264,13 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
             {hubResult.rows.map((row, i) => <div className="hub-row" key={row.id + '-' + i}>
                 <div><strong>#{row.id} · {row.title}</strong><div className="gh-meta">{row.status} · {hub === 'Notifications' ? new Date(row.detail).toLocaleString('en-US') : row.detail}</div></div>
                 {hub === 'Actions' ? <>
+                    {['failure', 'timed_out'].includes(row.status) && <button disabled={!!pending} onClick={() => runTask('diagnose', row.id)}>
+                        <i className="codicon codicon-sparkle" /> Analyze failure…</button>}
                     <button disabled={!!pending} onClick={() => runTask('logs', row.id)}>Job logs</button>
                     {['queued','in_progress','waiting','pending','requested'].includes(row.status) ?
                         <button disabled={!!pending} onClick={() => runTask('cancel', row.id)}>Cancel run…</button> :
                         <button disabled={!!pending} onClick={() => runTask('rerun', row.id)}>Re-run…</button>}
-                </> : hub === 'Issues' ? <>
+                </> : hub === 'Releases' ? <details><summary>Release notes</summary><MarkdownPreview markdown={row.body || 'No notes.'} /></details> : hub === 'Issues' ? <>
                     <button disabled={!!pending} onClick={() => runTask('branch', row.id)}><i className="codicon codicon-git-branch" /> Create linked branch…</button>
                     <details><summary>Description</summary><MarkdownPreview markdown={row.body || 'No description.'} /></details>
                 </> : <button onClick={() => setOpened(row.id)}>Open PR</button>}
@@ -358,9 +364,9 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
         </button>}
         </div>
         {selected && <nav className="hub-nav" aria-label="Repository tools">
-            {(['Actions', 'Issues', 'Notifications'] as const).map((name, index) => <button key={name} disabled={!!pending} onClick={() => {
+            {(['Actions', 'Issues', 'Notifications', 'Releases'] as const).map((name, index) => <button key={name} disabled={!!pending} onClick={() => {
                 setNotice(''); setOffset(1); setRevision(0); setHub(name);
-            }}><i className={'codicon codicon-' + ['run-all', 'issues', 'bell'][index]} /> {name}</button>)}
+            }}><i className={'codicon codicon-' + ['run-all', 'issues', 'bell', 'tag'][index]} /> {name}</button>)}
             <button disabled={!!pending} onClick={() => runTask('filters', 0, { filter, query, state })}><i className="codicon codicon-bookmark" /> Saved filters</button>
         </nav>}
         {notice && <p role="status">{notice}</p>}

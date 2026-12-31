@@ -1,3 +1,4 @@
+import { historyWorkflow } from './HistoryWorkflows';
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import type { GitRepository } from '../../core/ports/GitRepository';
@@ -49,10 +50,23 @@ export function registerWorkspaceTools(context: vscode.ExtensionContext, repo: G
     if (pick.hash) return graph.openAndRevealCommit(pick.hash, pick.root);
     if (pick.branch) {
       if (!await vscode.window.showInformationMessage('Switch to ' + pick.branch + ' in ' + pick.root + '?', { modal: true }, 'Switch')) return;
-      await runner.run(pick.root, ['switch', '--no-guess', '--', pick.branch]);
+      await repo.checkout(pick.root, pick.branch);
       refresh();
     }
     return graph.openOrReveal(pick.root);
+  });
+  for (const tool of ['health', 'quickSwitch', 'checkpoint', 'multiPick', 'heatmap']) command(tool, async (day?: string) => {
+    const root = await repo.resolveRepositoryRoot();
+    const hash = await historyWorkflow(tool, root, repo, runner, refresh, day);
+    if (hash) await graph.openAndRevealCommit(hash, root);
+  });
+  command('clipboardDiff', async () => {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) throw new Error('Open a file first.');
+    const language = editor.document.languageId;
+    const clip = await vscode.workspace.openTextDocument({ language, content: await vscode.env.clipboard.readText() });
+    const right = editor.selection.isEmpty ? editor.document : await vscode.workspace.openTextDocument({ language, content: editor.document.getText(editor.selection) });
+    await vscode.commands.executeCommand('vscode.diff', clip.uri, right.uri, 'Clipboard ↔ ' + path.basename(editor.document.fileName));
   });
   command('tags', async () => {
     const root = await repo.resolveRepositoryRoot();
@@ -89,7 +103,18 @@ export function registerWorkspaceTools(context: vscode.ExtensionContext, repo: G
   const reset = () => { decorated?.setDecorations(blame, []); decorated = undefined; };
   context.subscriptions.push(blame, vscode.workspace.onDidChangeTextDocument(e => { if (e.document === decorated?.document) reset(); }),
     vscode.window.onDidChangeActiveTextEditor(() => reset()));
-  for (const tool of ['fileHistory', 'lineHistory', 'previousRevision', 'permalink', 'fileBlame']) command(tool, async () => {
+  let timeline: vscode.TreeItem[] = [];
+  const timelineChange = new vscode.EventEmitter<void>();
+  context.subscriptions.push(timelineChange, vscode.window.registerTreeDataProvider('repoFlow.timeline', {
+    onDidChangeTreeData: timelineChange.event,
+    getChildren: () => timeline,
+    getTreeItem: (item: vscode.TreeItem) => item
+  }));
+  command('closeTimeline', async () => {
+    timeline = [];
+    await vscode.commands.executeCommand('setContext', 'repoFlow.timelineOpen', false);
+  });
+  for (const tool of ['timeline', 'fileHistory', 'lineHistory', 'previousRevision', 'permalink', 'fileBlame']) command(tool, async () => {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.uri.scheme !== 'file') throw new Error('Open a tracked file first.');
     if (tool === 'fileBlame' && decorated === editor) return reset();
@@ -130,7 +155,26 @@ export function registerWorkspaceTools(context: vscode.ExtensionContext, repo: G
       const hashes = new Set((await git('log', '--no-patch', '--format=%H', '-L', line + ',' + line + ':' + file)).split('\n'));
       choices = history.filter(item => hashes.has(item.hash));
     }
-    const pick = tool === 'previousRevision' ? choices[1] : await vscode.window.showQuickPick(choices, { title: tool === 'lineHistory' ? 'Line history · ' + line : 'File history · ' + file, matchOnDescription: true });
+    if (tool === 'timeline' || tool === 'lineHistory') {
+      if (!choices.length) throw new Error('No committed revisions found.');
+      timeline = choices.map((entry, index) => {
+        const item = new vscode.TreeItem(entry.label);
+        item.description = entry.description;
+        item.tooltip = entry.file + (tool === 'lineHistory' ? ' · line ' + line : '') + '\n' + entry.hash;
+        item.iconPath = new vscode.ThemeIcon(index ? 'git-commit' : 'history');
+        const older = choices[index + 1];
+        const uri = provider.createUri(root, entry.hash, entry.file);
+        item.command = older ? { command: 'vscode.diff', title: 'View changes', arguments: [
+          provider.createUri(root, older.hash, older.file), uri, path.basename(entry.file) + ' · ' + entry.description
+        ] } : { command: 'vscode.open', title: 'First revision', arguments: [uri] };
+        return item;
+      });
+      await vscode.commands.executeCommand('setContext', 'repoFlow.timelineOpen', true);
+      timelineChange.fire();
+      await vscode.commands.executeCommand('repoFlow.timeline.focus');
+      return;
+    }
+    const pick = tool === 'previousRevision' ? choices[1] : await vscode.window.showQuickPick(choices, { title: 'File history · ' + file, matchOnDescription: true });
     if (!pick) {
       if (tool === 'previousRevision') void vscode.window.showInformationMessage('No previous revision found.');
       return;

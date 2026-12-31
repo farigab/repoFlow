@@ -531,7 +531,7 @@ export class RepoMessageHandlers {
 
     const confirmed = await this.options.host.confirmTyped({
       title: 'Discard All Changes',
-      prompt: `Discard all changes in ${files.length} file${files.length === 1 ? '' : 's'}? This cannot be undone.`,
+      prompt: `Discard all changes in ${files.length} file${files.length === 1 ? '' : 's'}? Staged: ${status.staged.length}, unstaged: ${status.unstaged.length}, conflicts: ${status.conflicted.length}. This cannot be undone.`,
       expected: 'DISCARD ALL',
       actionLabel: 'discard all changes'
     });

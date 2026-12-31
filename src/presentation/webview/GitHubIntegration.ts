@@ -407,7 +407,7 @@ export class GitHubIntegration {
       };
       if (input.action === 'hub' || input.action === 'hubTask' || input.action === 'readiness') {
         result = await runHub(input, selected.slug, session.account.id, this.workspace, this.http, session.accessToken,
-          controller.signal, () => !this.disabled && this.revision === revision, this.events.filter(event => event.slug === selected.slug));
+          controller.signal, () => !this.disabled && this.revision === revision, this.events.filter(event => event.slug === selected.slug), this.analysis);
       } else if (input.action === 'progress' || input.action === 'viewed') {
         result = await reviewProgress(selected.slug, input, session.accessToken, signal, this.http.request);
         if ('progress' in result && revision === this.revision) {
@@ -474,7 +474,7 @@ export class GitHubIntegration {
         if (!Number.isSafeInteger(number) || number < 1 || !/^[a-f0-9]{40}$/.test(sha)) throw new Error('Invalid PR.');
         const path = '/pulls/' + number;
         const current = await (await api(path)).json() as {
-          state: string; draft: boolean; mergeable: boolean | null; mergeable_state: string;
+          node_id: string; state: string; draft: boolean; mergeable: boolean | null; mergeable_state: string;
           head: { sha: string }; base: { ref: string }
         };
         if (current.head.sha !== sha) throw new Error('The PR changed. Refresh before continuing.');
@@ -492,6 +492,27 @@ export class GitHubIntegration {
           if (task.event === 'REQUEST_CHANGES' && !task.body.trim()) throw new Error('Describe the changes you need.');
           await api(path + '/reviews', { event: task.event, commit_id: sha, body: task.body.trim() || undefined });
           result = { completed: 'Review submitted.' };
+        } else if (task.kind === 'autoMerge') {
+          if (current.state !== 'open' || current.base.ref !== task.base || !current.node_id || typeof task.enable !== 'boolean'
+            || !['merge', 'rebase', 'squash'].includes(task.method)) throw new Error('Refresh the PR before updating auto-merge.');
+          const label = task.enable ? 'Enable auto-merge' : 'Disable auto-merge';
+          if (!await vscode.window.showWarningMessage(label + ' for ' + selected.slug + ' #' + number + '?', {
+            modal: true, detail: task.enable ? 'GitHub will merge into ' + task.base + ' using ' + task.method + ' when requirements pass. This can happen immediately.' : 'Cancel automatic merging into ' + task.base + '.'
+          }, label)) { result = { completed: '' }; }
+          else {
+            if (this.disabled || revision !== this.revision) throw new Error('Session changed.');
+            const query = task.enable
+              ? 'mutation($input:EnablePullRequestAutoMergeInput!){enablePullRequestAutoMerge(input:$input){pullRequest{id}}}'
+              : 'mutation($input:DisablePullRequestAutoMergeInput!){disablePullRequestAutoMerge(input:$input){pullRequest{id}}}';
+            const variables = { input: { pullRequestId: current.node_id, ...(task.enable ? { expectedHeadOid: sha, mergeMethod: task.method.toUpperCase() } : {}) } };
+            const response = await this.http.request('https://api.github.com/graphql', {
+              method: 'POST', redirect: 'error', signal, headers: { Authorization: 'Bearer ' + session.accessToken, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ query, variables })
+            });
+            const data = await response.json() as { data?: unknown; errors?: { message: string }[] };
+            if (!response.ok || data.errors?.length || !data.data) throw new Error(data.errors?.[0]?.message ?? 'Auto-merge unavailable.');
+            result = { completed: task.enable ? 'Auto-merge enabled.' : 'Auto-merge disabled.' };
+          }
         } else if (task.kind === 'merge') {
           if (task.base !== current.base.ref) throw new Error('The target branch changed. Refresh and review the new target.');
           if (!['merge', 'squash', 'rebase'].includes(task.method) || current.state !== 'open' || current.draft ||

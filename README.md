@@ -43,6 +43,12 @@ The graph also includes context actions for checkout, cherry-pick, branch creati
 
 ## Working with changes
 
+- Use checkboxes or Ctrl/Cmd-click to select files and Shift-click for a range. Drag between **Staged** and **Unstaged**, or use the selection buttons. Choose **By folder** to stage a directory and its descendants, or **By file type** for a suffix. **Diff stats** counts tracked changes on demand.
+- **Quick Switch** uses the previous local branch. A dirty checkout offers to stash tracked and untracked files. The stash stays saved until you apply it. **Branch Health** uses local refs and flags branches whose latest commit is at least 90 days old.
+- **Cherry-pick Multiple** lists up to 500 non-merge commits outside the current branch. Review their application order before confirming. **Save Checkpoint** stores HEAD in the existing history backups, not your working files. **Commit Activity** shows the last year of local and remote branch activity.
+- Open **File Timeline** or **Line History** from the editor context menu to browse revisions in Explorer. **Compare with Clipboard** compares the selection or the whole file in the native diff editor.
+- Smart Commit warns about staged paths such as `.env` or private key filenames and blocks Copilot drafts containing those paths. This filename check cannot detect every secret.
+
 - In **Local Changes**, open a file's diff with its diff icon. Select changed lines and use VS Code's **Stage Selected Ranges** or **Unstage Selected Ranges**. Use **Commit** to open Smart commit. Enter a free-form message or choose a Conventional Commit type and scope. Reuse a recent subject or review a Copilot draft before applying it.
 - In **History**, right-click a commit and choose **Select for comparison**, then right-click a second commit and choose **Compare with…**. **Compare Branches** shows unique commits on each side and changed files.
 - Right-click in a tracked file and open **Git Graph Explorer** for file history, line history, previous revision, full-file blame or a GitHub permalink. Permalinks point to HEAD. Push the commit before sharing.
@@ -54,6 +60,8 @@ The graph also includes context actions for checkout, cherry-pick, branch creati
 | --- | --- | --- |
 | `repoFlow.autoFetch.enabled` | `true` | Check remote refs while the VS Code window is focused. |
 | `repoFlow.autoFetch.intervalSeconds` | `120` | Seconds between automatic fetch checks; the minimum is 30. |
+| `repoFlow.safety.protectedBranches` | `[]` | Block direct commits, deletions and force pushes from this extension for names such as `main` or `release/*`. This does not enforce server rules or control other Git clients. |
+| `repoFlow.safety.checkpoints` | `true` | Save committed history before reset, amend, drop and multi-pick. The ten latest backups are shared with rebase recovery. |
 | `repoFlow.commitAnalysis.modelSelection` | `auto` | Choose a GitHub Copilot model for commit analysis and conflict assistance, or let the extension select one. |
 
 ## Requirements
@@ -79,6 +87,10 @@ In **History**, press **Alt+/** to search commands. Use **↑**, **↓**, **Home
 History keeps a bounded preview of the last repository's initial graph in VS Code workspace storage for reuse within 24 hours. It omits remote URLs, Git configuration values, author emails and working files. Hovering over a commit or PR title briefly preloads its details.
 
 ## GitHub and pull requests
+
+- **Merge readiness** shows open PRs associated with the base branch. This is a hint about stacked PRs. **Auto-merge** depends on repository settings and permissions. Enabling it can merge the PR immediately when requirements pass.
+- **Releases** lists releases and creates drafts or publishes from an existing tag after confirmation. Optionally rewrite GitHub-generated notes with Copilot.
+- On failed runs, choose **Analyze failure** and a job to preview an excerpt before sending it to Copilot. Check the excerpt for secrets. Only the final 18,000 characters of the downloaded preview (up to two million characters) are analyzed.
 
 Open **GitHub** beside the search button in **History** to connect through VS Code and browse open pull requests. Choose a repository and remote, search by title or number, or filter by author and direct review requests. The extension reads GitHub.com remotes from the built-in Git extension. Lists are shown in groups of 30. Pin a PR to keep it above the most recently updated results for that account and repository. The list shows viewed files alongside CI and review status. Returning from a PR restores your filters, search, page, focus and scroll position.
 

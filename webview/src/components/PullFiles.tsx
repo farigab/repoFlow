@@ -225,7 +225,7 @@ export function PullFiles({ onViewed, files, repo, base, head, number }: Props) 
     }}>
         {number && <div className="pf-progress">
             <progress value={count} max={files.length || 1} aria-label="Review progress" />
-            <strong>{progress ? count + '/' + files.length + ' viewed' : 'Review progress'}</strong>
+            <strong>{progress ? count + '/' + files.length + ' viewed · ' + Math.round(100 * count / (files.length || 1)) + '%' : 'Review progress'}</strong>
             <label><input type="checkbox" disabled={!progress} checked={onlyNew} onChange={e => setOnlyNew(e.target.checked)} /> Show unreviewed only</label>
             <label><input type="checkbox" disabled={!progress} checked={onlyThreads} onChange={e => setOnlyThreads(e.target.checked)} /> Unresolved ({progress?.threads.length ?? 0})</label>
             <button type="button" title="Sync with GitHub" aria-label="Sync with GitHub" disabled={!!busy || syncing} onClick={() => setSync(value => value + 1)}><i className={'codicon codicon-sync' + (syncing ? ' codicon-modifier-spin' : '')} /></button>

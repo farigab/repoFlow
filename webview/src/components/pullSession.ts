@@ -36,8 +36,13 @@ export const activityKey = (slug: string, number: number) => slug + '#' + number
 const cacheKey = (root: string, remote: string | undefined, state: PullState) => JSON.stringify([root, remote, state]);
 let owner: string | undefined;
 
+export const reviewTabs = new Map<string, number>();
+export const listPreferences = new Map<string, { state: 'open' | 'merged' | 'closed'; query: string; filter: number }>();
+
 export function changeAccount(account?: string) {
     if (!account || owner !== account) {
+        reviewTabs.clear();
+        listPreferences.clear();
         detailCache.clear();
         stats.clear();
         cache.clear();

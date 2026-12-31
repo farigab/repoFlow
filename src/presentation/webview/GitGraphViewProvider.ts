@@ -1,3 +1,4 @@
+import { diffTotals, sensitiveFiles } from '../../infrastructure/git/WorkflowSafety';
 import { GitCommandRunner } from '../../infrastructure/git/GitCommandRunner';
 import { historyTool } from './HistoryTools';
 import * as path from 'node:path';
@@ -83,10 +84,19 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
     this.sendPreferences = preferences;
     this.messageHandlers = {
       ...github.handlers(),
-      workspaceTool: async ({ tool, root, hash, path: file, staged }) => {
+      activityDays: async ({ root, request }) => {
+        const counts: Record<string, number> = {};
+        try {
+          if (root !== await repository.resolveRepositoryRoot()) throw new Error('Repository changed.');
+          const raw = await new GitCommandRunner(output).run(root, ['log', '--branches', '--remotes', '--since=1 year ago', '--date=short', '--format=%cd']);
+          for (const date of raw.split('\n')) if (date) counts[date] = (counts[date] ?? 0) + 1;
+          await postMessage({ type: 'activityResult', payload: { request, counts } });
+        } catch { await postMessage({ type: 'activityResult', payload: { request, counts, error: 'Could not read activity.' } }); }
+      },
+      workspaceTool: async ({ tool, root, hash, path: file, staged, day }) => {
         if (root !== await repository.resolveRepositoryRoot()) throw new Error('Repository changed. Refresh History.');
         if (tool === 'settings') await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:farigab.repoflow');
-        if (tool === 'tags' || tool === 'bookmarks') await vscode.commands.executeCommand('repoFlow.' + tool);
+        if (['tags', 'bookmarks', 'quickSwitch', 'health', 'checkpoint', 'multiPick', 'heatmap'].includes(tool)) await vscode.commands.executeCommand('repoFlow.' + tool, day);
         if (tool === 'favoriteCommit' && hash) await vscode.commands.executeCommand('repoFlow.favoriteCommit', assertCommitHash(hash));
         if (tool === 'stage' && file) {
           const uri = vscode.Uri.file(path.join(root, assertSafeRelativeGitPath(file)));
@@ -105,6 +115,33 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
           vscode.window.setStatusBarMessage('Select changed lines in the diff and choose Stage Selected Ranges or Unstage Selected Ranges.', 7000);
         }
       },
+      localBatch: async ({ root, paths, staged }) => {
+        if (root !== await repository.resolveRepositoryRoot() || !Array.isArray(paths) || !paths.length || typeof staged !== 'boolean') throw new Error('Invalid selection.');
+        const status = await repository.getLocalChanges(root);
+        const entries = new Map((staged ? status.staged : status.unstaged).map(file => [file.path, file]));
+        const files = new Set<string>();
+        for (const name of paths) {
+          const file = entries.get(assertSafeRelativeGitPath(name));
+          if (!file || file.conflicted) throw new Error('File status changed. Review your selection.');
+          files.add(file.path);
+          if (staged && file.indexStatus === 'R' && file.originalPath) files.add(assertSafeRelativeGitPath(file.originalPath));
+        }
+        const runner = new GitCommandRunner(output);
+        const unborn = staged && !await runner.run(root, ['rev-parse', '--verify', '--quiet', 'HEAD'], { logErrors: false }).catch(() => '');
+        const action = !staged ? ['add'] : unborn ? ['rm', '--cached', '--quiet'] : ['restore', '--staged'];
+        await runner.run(root, ['--literal-pathspecs', ...action, '--pathspec-from-file=-', '--pathspec-file-nul'], { input: [...files].join('\0') + '\0' });
+        repository.clearTransientCaches();
+        this.onRepositoryChanged?.('local');
+      },
+      changeStats: async ({ root, request }) => {
+        if (root !== await repository.resolveRepositoryRoot()) return;
+        const runner = new GitCommandRunner(output);
+        const parts = await Promise.all([true, false].map(async staged => {
+          const stats = diffTotals(await runner.run(root, ['diff', '--no-ext-diff', '--no-textconv', '--numstat', ...(staged ? ['--cached'] : [])]));
+          return (staged ? 'Staged' : 'Unstaged') + ' +' + stats.added + ' −' + stats.removed + (stats.binaries ? ' · Binary ' + stats.binaries : '');
+        }));
+        await postMessage({ type: 'changeTotals', payload: { request, summary: parts.join('   ·   ') } });
+      },
       smartCommit: async ({ root, action, request, message, amend }) => {
         const runner = new GitCommandRunner(output);
         try {
@@ -115,6 +152,8 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
             return;
           }
           if (action === 'draft') {
+            const staged = await runner.run(root, ['diff', '--cached', '--name-only', '-z']);
+            if (sensitiveFiles(staged.split('\0')).length) throw new Error('Unstage potentially sensitive files before drafting with Copilot.');
             const diff = await runner.run(root, ['diff', '--cached', '--no-ext-diff', '--no-textconv']);
             if (!diff) throw new Error('Stage changes first.');
             const suggestion = await commitAnalysis.draftCommit((await history()).slice(0, 2000), diff.slice(0, 18000));

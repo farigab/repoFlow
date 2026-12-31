@@ -5,6 +5,10 @@
 
 ### GitHub and pull requests
 
+- **Added:** Browse releases, draft or publish from an existing tag, and optionally rewrite GitHub release notes with Copilot.
+- **Added:** Review an excerpt from a failed GitHub Actions job before sending it to Copilot for analysis.
+- **Changed:** The PR list remembers filters and search terms during the session. Each PR remembers its last tab. The refresh icon now sits beside **Open on GitHub**.
+
 - **Added:** Actions, issues, linked branches, saved filters, activity notifications, merge readiness and a mark-viewed action in native PR diffs.
 - **Added:** Browse open PRs across repositories in the **Workspace** dashboard. VS Code notifies you about comments, approvals and failed checks on your PRs in the active repository.
 - **Added:** Composer and discussion drafts survive restarts. Disconnecting clears the current account's drafts in this workspace.
@@ -12,7 +16,7 @@
 - **Added:** Pin PRs to the top of a repository, track viewed files from the list, and see new comments, approvals, and review requests after the initial sync. Open a PR to mark its activity as read.
 - **Changed:** Returning from a PR restores filters, search, page, focus, and scroll position. Recent lists stay available while refreshing or retrying a temporary network failure.
 - **Added:** Connect through VS Code from the GitHub button beside Search in History. The button turns green when connected. RepoFlow restores the session silently and remembers when you disconnect.
-- **Added:** The GitHub badge counts direct review requests for the current repository. History checks for new requests every two to eight minutes while visible and focused. The branch tree shows matching open PR numbers.
+- **Added:** The GitHub badge counts direct review requests for the current repository. History checks for new requests every two to eight minutes while visible and focused. Branch tooltips show matching open PR numbers.
 - **Added:** Choose a repository and remote, switch between **Open**, **Merged**, and **Closed**, and search by title or number. Filter by author or review request, copy links, or open PRs in the browser. Results show the most recently updated PRs first in pages of 30.
 - **Fixed:** Switching repositories or remotes refreshes the PR list without reopening GitHub. Refreshing the same repository keeps the current list visible.
 
@@ -25,6 +29,9 @@
 
 ### Reviewing and merging
 
+- **Added:** Enable or disable auto-merge with confirmation where supported. Merge readiness shows related open PRs on the base branch to help identify dependencies.
+- **Changed:** Review progress shows both the viewed file count and percentage.
+
 - **Added:** Review all available text patches with Copilot. Large reviews ask for confirmation before sending multiple batches.
 - **Changed:** Large file lists render rows on demand. Use the arrow keys, Home and End to navigate PR titles and commit files.
 
@@ -35,7 +42,15 @@
 - **Fixed:** SVG files open as XML diffs by default. Use the image action to compare them visually. Raster images open side by side.
 - **Added:** Check out a PR on a separate local branch or confirm a merge using a repository-supported method. Merge requests verify the reviewed commit before proceeding.
 
+### Local changes
+
+- **Added:** Select files with checkboxes, Ctrl/Cmd-click or Shift-click. Drag selections between Staged and Unstaged, stage or unstage folders, group by file type and inspect tracked line changes on demand.
+- **Added:** Smart Commit warns about potentially sensitive filenames and blocks Copilot drafts when these paths are staged. Discard All summarizes staged, unstaged and conflicted files.
+
 ### History tools
+
+- **Added:** Explore a year of commit activity by day, compare a file or selection with the clipboard, and browse file or line revisions in the Explorer timeline.
+- **Changed:** History groups related menu actions and shows shortcut hints. Repository settings include category search and a link to extension preferences.
 
 - **Added:** Native range staging from Local Changes, Smart commit, revision comparison, file and line history, full-file blame, previous revision and GitHub permalinks.
 - **Added:** Press Alt+/ to search the **Command Palette**. Browse files at a commit with **Time Machine** without checking it out.
@@ -44,6 +59,11 @@
 - **Changed:** **Undo Center** filters recent operations and previews files. Reset verifies that the reflog entry still points to the confirmed commit.
 
 ### Branches, conflicts, and rebase
+
+- **Added:** Branch Health highlights inactive, merged, diverged and untracked branches. Quick Switch returns to the previous local branch. Checkout can stash changes, including untracked files, for manual recovery.
+- **Added:** Cherry-pick multiple commits in parent-first order and save manual checkpoints. Automatic checkpoints preserve committed history before resets, amends, drops and multi-commit cherry-picks.
+- **Added:** Configure protected branch names or prefixes to block direct commits, deletions and force pushes from the extension.
+- **Changed:** Removed branch group and folder counts. Only outgoing and incoming commit counts appear beside branch names.
 
 - **Changed:** Branch comparison highlights commits unique to each side.
 - **Changed:** Branch creation now offers **Feature** (`feature/`) and **Custom** in place of **Feat** and **Other**.

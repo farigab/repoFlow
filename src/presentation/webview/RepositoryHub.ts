@@ -1,3 +1,4 @@
+import type { CommitAnalysisService } from '../../application/analysis/CommitAnalysisService';
 import * as vscode from 'vscode';
 import type { HubRow, PullAction, PullResult, SavedSearch } from '../../shared/protocol';
 import type { GitHubRequests } from './GitHubRequests';
@@ -7,7 +8,7 @@ type Issue = { number: number; title: string; body?: string; pull_request?: unkn
 type Run = { id: number; display_title: string; name: string; head_branch: string; status: string; conclusion?: string };
 
 export async function runHub(input: Input, slug: string, account: string, workspace: vscode.Memento, http: GitHubRequests,
-  token: string, cancel: AbortSignal, valid: () => boolean, events: HubRow[]): Promise<PullResult> {
+  token: string, cancel: AbortSignal, valid: () => boolean, events: HubRow[], analysis: CommitAnalysisService): Promise<PullResult> {
   const check = () => {
     cancel.throwIfAborted();
     if (!valid()) throw new Error('GitHub session changed.');
@@ -34,6 +35,12 @@ export async function runHub(input: Input, slug: string, account: string, worksp
     if (input.page === 'Notifications') return { rows: events, more: false };
     if (!Number.isSafeInteger(input.offset) || input.offset < 1) throw new Error('Invalid page.');
     const suffix = 'per_page=30&page=' + input.offset;
+    if (input.page === 'Releases') {
+      const response = await call('/releases?' + suffix);
+      const releases = await response.json() as { id: number; tag_name: string; name: string; draft: boolean; prerelease: boolean; body?: string }[];
+      return { rows: releases.map(r => ({ id: r.id, title: r.name || r.tag_name, status: r.draft ? 'Draft' : r.prerelease ? 'Pre-release' : 'Published',
+        detail: r.tag_name, body: r.body })), more: !!response.headers.get('link')?.includes('rel="next"') };
+    }
     if (input.page === 'Actions') {
       const response = await call('/actions/runs?' + suffix);
       const runs = (await response.json() as { workflow_runs: Run[] }).workflow_runs;
@@ -46,17 +53,18 @@ export async function runHub(input: Input, slug: string, account: string, worksp
       detail: '@' + (i.user?.login ?? 'ghost'), status: 'Open' })), more: !!response.headers.get('link')?.includes('rel="next"') };
   }
   if (input.action === 'readiness') {
-    type Pull = { headRefOid: string; reviewDecision?: string; latestOpinionatedReviews: { nodes: { state: string }[]; pageInfo: { hasNextPage: boolean } };
+    type Pull = { baseRefName: string; baseRef?: { associatedPullRequests: { nodes: { number: number; title: string; headRefName: string; isCrossRepository: boolean }[] } }; headRefOid: string; reviewDecision?: string; latestOpinionatedReviews: { nodes: { state: string }[]; pageInfo: { hasNextPage: boolean } };
       commits: { nodes: { commit: { statusCheckRollup?: { state: string } } }[] }; reviewThreads: { nodes: { isResolved: boolean }[]; pageInfo: { hasNextPage: boolean } } };
     const data = await graphql<{ repository: { pullRequest: Pull } }>(`query($owner:String!,$name:String!,$number:Int!){
-      repository(owner:$owner,name:$name){ pullRequest(number:$number){ headRefOid reviewDecision
+      repository(owner:$owner,name:$name){ pullRequest(number:$number){ headRefOid reviewDecision baseRefName
+        baseRef { associatedPullRequests(first: 30, states: [OPEN]) { nodes { number title headRefName isCrossRepository } } }
         latestOpinionatedReviews(first:100){nodes{state} pageInfo{hasNextPage}}
         commits(last:1){ nodes{commit{statusCheckRollup{state}}} }
         reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}}
       }}}`, { owner, name, number: input.number });
     const pr = data.repository.pullRequest;
     if (!pr || pr.headRefOid !== input.sha) throw new Error('Revision changed. Refresh the PR.');
-    return { readiness: { checks: pr.commits.nodes[0]?.commit.statusCheckRollup?.state ?? 'No checks',
+    return { readiness: { dependencies: pr.baseRef?.associatedPullRequests.nodes.filter(p => !p.isCrossRepository && p.headRefName === pr.baseRefName && p.number !== input.number).map(p => '#' + p.number + ' · ' + p.title), checks: pr.commits.nodes[0]?.commit.statusCheckRollup?.state ?? 'No checks',
       decision: pr.reviewDecision ?? 'No decision', approvals: pr.latestOpinionatedReviews.nodes.filter(r => r.state === 'APPROVED').length,
       unresolved: pr.reviewThreads.nodes.filter(t => !t.isResolved).length,
       partial: pr.reviewThreads.pageInfo.hasNextPage || pr.latestOpinionatedReviews.pageInfo.hasNextPage } };
@@ -78,6 +86,24 @@ export async function runHub(input: Input, slug: string, account: string, worksp
     await workspace.update(key, remove ? saved.filter(s => s.slug !== slug || s.label !== label) : [...saved, { slug, label, search: input.search }]);
     return done(remove ? 'Filter removed.' : 'Filter saved.');
   }
+  if (input.task === 'release') {
+    const tags = await (await call('/tags?per_page=100')).json() as { name: string }[];
+    if (!tags.length) throw new Error('Publish a tag before creating a release.');
+    const tag = await vscode.window.showQuickPick(tags.map(t => t.name), { title: 'Release tag · ' + slug });
+    if (!tag) return done('');
+    const mode = await vscode.window.showQuickPick(['GitHub notes', 'Rewrite GitHub notes with Copilot'], { title: 'Release notes for ' + tag });
+    if (!mode) return done('');
+    const generated = await (await call('/releases/generate-notes', { tag_name: tag })).json() as { body: string };
+    check();
+    const body = mode === 'GitHub notes' ? generated.body : await analysis.workflowNotes('release', generated.body);
+    const title = await vscode.window.showInputBox({ title: 'Release title', value: tag });
+    if (!title) return done('');
+    const choice = await vscode.window.showWarningMessage('Create ' + title + ' for ' + slug + ' at ' + tag + '?',
+      { modal: true, detail: body }, 'Save draft', 'Publish release');
+    if (!choice) return done('');
+    await call('/releases', { tag_name: tag, name: title, body, draft: choice === 'Save draft' });
+    return done(choice === 'Save draft' ? 'Release draft saved.' : 'Release published.');
+  }
   const id = input.id;
   if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Invalid GitHub item.');
   if (input.task === 'branch') {
@@ -92,7 +118,7 @@ export async function runHub(input: Input, slug: string, account: string, worksp
     return done('Created ' + branch + ' on GitHub.');
   }
   const run = '/actions/runs/' + id;
-  if (input.task === 'logs') {
+  if (input.task === 'logs' || input.task === 'diagnose') {
     const jobs = (await (await call(run + '/jobs?per_page=100')).json() as { jobs: { id: number; name: string; status: string }[] }).jobs;
     const job = await vscode.window.showQuickPick(jobs.map(j => ({ label: j.name, description: j.status, id: j.id })), { title: 'Workflow job logs' });
     if (!job) return done('');
@@ -116,6 +142,17 @@ export async function runHub(input: Input, slug: string, account: string, worksp
     } finally { await reader.cancel(); }
     check();
     if (content.length >= 2000000) content += '\n[Log preview truncated]';
+    if (input.task === 'diagnose') {
+      const excerpt = content.slice(-18000).replace(/(authorization|token|password|secret|api[_-]?key)\s*[:=].*/gi, '$1: [redacted]');
+      if (!await vscode.window.showWarningMessage('Send the log excerpt to Copilot?', {
+        modal: true, detail: 'Logs can contain sensitive information. Review this excerpt before sending.\n\n' + excerpt
+      }, 'Analyze')) return done('');
+      check();
+      const report = await analysis.workflowNotes('diagnose', excerpt);
+      check();
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'markdown', content: report }));
+      return done('Analysis opened.');
+    }
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'log', content }));
     return done('Job log opened.');
   }

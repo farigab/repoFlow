@@ -40,12 +40,12 @@ export interface ReviewThread {
 }
 export interface ReviewProgress { viewed: string[]; threads: ReviewThread[] }
 export interface SavedSearch { state: PullState; query: string; filter: number }
-export type HubPage = 'Actions' | 'Issues' | 'Notifications';
+export type HubPage = 'Actions' | 'Issues' | 'Notifications' | 'Releases';
 export interface HubRow { id: number; title: string; detail: string; status: string; body?: string }
 export type PullAction =
   | { action: 'hub'; page: HubPage; version: number; offset: number }
   | { action: 'readiness'; number: number; sha: string; version: number }
-  | { action: 'hubTask'; task: 'cancel' | 'rerun' | 'logs' | 'branch' | 'filters'; id: number; search?: SavedSearch }
+  | { action: 'hubTask'; task: 'release' | 'diagnose' | 'cancel' | 'rerun' | 'logs' | 'branch' | 'filters'; id: number; search?: SavedSearch }
   | { action: 'progress'; number: number; head: string }
   | { action: 'viewed'; number: number; head: string; path: string; viewed: boolean }
   | { action: 'auditPull'; number: number; sha: string; baseSha: string; count: number }
@@ -60,6 +60,7 @@ export type PullAction =
   | { action: 'audit'; head: string; base: string }
   | { action: 'manage'; number: number; sha: string; task:
       | { kind: 'checkout' }
+      | { kind: 'autoMerge'; enable: boolean; method: MergeMethod; base: string }
       | { kind: 'merge'; method: MergeMethod; base: string }
       | { kind: 'review'; event: 'APPROVE' | 'REQUEST_CHANGES'; body: string }
       | { kind: 'comment'; body: string; thread?: number } }
@@ -74,7 +75,7 @@ export type PullAction =
 export type PullResult =
   | { rows: HubRow[]; more: boolean }
   | { savedSearch: SavedSearch }
-  | { readiness: { decision: string; checks: string; approvals: number; unresolved: number; partial: boolean } }
+  | { readiness: { dependencies?: string[]; decision: string; checks: string; approvals: number; unresolved: number; partial: boolean } }
   | { dashboard: Array<{ repo: GitHubRemote; number: number; title: string; updated: string; mine: boolean; review: boolean }>; unavailable: string[] }
   | { progress: ReviewProgress }
   | { viewed: boolean; path: string }
@@ -84,7 +85,7 @@ export type PullResult =
   | { checks: PullCheck[]; incomplete: boolean }
   | { comments: PullComment[] }
   | { files: PullFile[] }
-  | { details: { baseSha: string; sha: string; head: string; base: string; state: PullState; draft: boolean; mergeable: boolean | null; mergeState: string; methods: MergeMethod[]; title: string; body: string; fileCount: number; commentCount: number } }
+  | { details: { autoMerge?: boolean; allowAutoMerge?: boolean; baseSha: string; sha: string; head: string; base: string; state: PullState; draft: boolean; mergeable: boolean | null; mergeState: string; methods: MergeMethod[]; title: string; body: string; fileCount: number; commentCount: number } }
   | { options: PullOptions; unavailable: string[] }
   | { suggestion: { title: string; body: string } }
   | { templates: PullRequestTemplate[] }
@@ -94,8 +95,11 @@ export type PullResult =
   | { error: string };
 
 export type WebviewToExtensionMessage =
+  | { type: 'localBatch'; payload: { root: string; paths: string[]; staged: boolean } }
+  | { type: 'activityDays'; payload: { root: string; request: string } }
+  | { type: 'changeStats'; payload: { root: string; request: string } }
   | { type: 'smartCommit'; payload: { root: string; request: string; action: 'history' | 'draft' | 'commit'; message?: string; amend?: boolean } }
-  | { type: 'workspaceTool'; payload: { tool: 'tags' | 'bookmarks' | 'settings' | 'favoriteCommit' | 'stage'; hash?: string; path?: string; staged?: boolean; root: string } }
+  | { type: 'workspaceTool'; payload: { tool: 'quickSwitch' | 'health' | 'checkpoint' | 'multiPick' | 'heatmap' | 'tags' | 'bookmarks' | 'settings' | 'favoriteCommit' | 'stage'; hash?: string; path?: string; staged?: boolean; day?: string; root: string } }
   | { type: 'historyTool'; payload: { repoRoot: string; tool: 'browse' | 'cleanup'; hash?: string } }
   | { type: 'warmCommit'; payload: { repoRoot: string; commitHash: string } }
   | { type: 'saveDraft'; payload: { account: string; key: string; value?: unknown } }
@@ -180,6 +184,8 @@ export type WebviewToExtensionMessage =
 
 export type ExtensionToWebviewMessage =
   | { type: 'preferences'; payload: { compact: boolean; prefetch: boolean } }
+  | { type: 'activityResult'; payload: { request: string; counts: Record<string, number>; error?: string } }
+  | { type: 'changeTotals'; payload: { request: string; summary: string } }
   | { type: 'commitReply'; payload: { request: string; messages?: string[]; suggestion?: string; error?: string } }
   | { type: 'syncing'; payload: boolean }
   | { type: 'fileIconTheme'; payload: { icons: Record<string, string> } }
