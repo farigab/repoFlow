@@ -30,26 +30,6 @@ export function registerWorkspaceTools(context: vscode.ExtensionContext, repo: G
     await state.update(key, rest.slice(0, 200));
     vscode.window.setStatusBarMessage(remove ? 'Removed from favorites' : 'Added to favorites', 2000);
   };
-  const changed = new vscode.EventEmitter<void>();
-  const tree = vscode.window.createTreeView('repoFlow.mini', { treeDataProvider: {
-    onDidChangeTreeData: changed.event,
-    getTreeItem: (item: vscode.TreeItem) => item,
-    getChildren: async () => {
-      const root = await repo.resolveRepositoryRoot();
-      const rows = await runner.run(root, ['log', '-25', '--graph', '--color=never', '--format=%x09%H%x09%an%x09%s']).catch(() => '');
-      return rows.split('\n').filter(line => line.includes('\t')).map(line => {
-        const [lanes, hash, author, ...subject] = line.split('\t');
-        const item = new vscode.TreeItem(lanes.replaceAll('*', '●').replaceAll('|', '│') + subject.join(' '));
-        item.iconPath = new vscode.ThemeIcon('git-commit');
-        item.description = author;
-        item.tooltip = hash.slice(0, 8) + ' · ' + author + '\n' + subject.join(' ');
-        item.command = { command: 'repoFlow.showRevision', title: 'Show in History', arguments: [root, hash] };
-        return item;
-      });
-    }
-  } });
-  context.subscriptions.push(tree, changed);
-  command('showRevision', (root: string, hash: string) => graph.openAndRevealCommit(hash, root));
   command('favoriteBranch', async (item?: BranchTreeItem) => {
     const b = item?.branch;
     if (!b || b.remote) return;
@@ -171,5 +151,5 @@ export function registerWorkspaceTools(context: vscode.ExtensionContext, repo: G
     void state.update('recent', recent.slice(0, 25));
   };
   graph.rememberRepository = record;
-  return { record, refresh: () => changed.fire() };
+  return record;
 }

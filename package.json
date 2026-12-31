@@ -79,13 +79,6 @@
     "views": {
       "scm": [
         {
-          "id": "repoFlow.mini",
-          "name": "Mini Graph",
-          "icon": "$(git-merge)",
-          "visibility": "collapsed",
-          "when": "gitOpenRepositoryCount != 0"
-        },
-        {
           "id": "repoFlow.branchesView",
           "name": "Branches",
           "icon": "$(git-branch)",

@@ -46,7 +46,7 @@ The graph also includes context actions for checkout, cherry-pick, branch creati
 - In **Local Changes**, open a file's diff with its diff icon. Select changed lines and use VS Code's **Stage Selected Ranges** or **Unstage Selected Ranges**. Use **Commit** to open Smart commit. Enter a free-form message or choose a Conventional Commit type and scope. Reuse a recent subject or review a Copilot draft before applying it.
 - In **History**, right-click a commit and choose **Select for comparison**, then right-click a second commit and choose **Compare with…**. **Compare Branches** shows unique commits on each side and changed files.
 - Right-click in a tracked file and open **Git Graph Explorer** for file history, line history, previous revision, full-file blame or a GitHub permalink. Permalinks point to HEAD. Push the commit before sharing.
-- Expand **Mini Graph** in Source Control to see recent commits. Toggle favorites from a commit or local branch's context menu. Open **Favorites and Recent**, **Tags** or **Extension Settings** from History's overflow menu. Publishing tags, switching branches and deleting local tags require confirmation.
+- Use the built-in **Graph** in Source Control alongside **Branches**. Toggle favorites from a commit or local branch's context menu. Open **Favorites and Recent**, **Tags** or **Extension Settings** from History's overflow menu. Publishing tags, switching branches and deleting local tags require confirmation.
 
 ## Settings
 

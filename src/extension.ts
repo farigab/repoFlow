@@ -55,12 +55,11 @@ export function activate(context: vscode.ExtensionContext): void {
     showCollapseAll: true
   });
 
-  const updateTools = registerWorkspaceTools(context, repository, graphViewProvider, output, () => refreshCoordinator.requestRefresh('repo-command'));
-  branchTreeProvider.rememberRepository = updateTools.record;
+  branchTreeProvider.rememberRepository = registerWorkspaceTools(context, repository, graphViewProvider, output, () => refreshCoordinator.requestRefresh('repo-command'));
   refreshCoordinator = new RefreshCoordinator({
     clearTransientCaches: () => repository.clearTransientCaches(),
     invalidateBlameCache: () => blameController.invalidateCache(),
-    refreshBranchTree: () => { branchTreeProvider.refresh(); updateTools.refresh(); },
+    refreshBranchTree: () => branchTreeProvider.refresh(),
     refreshGraph: () => graphViewProvider.refresh(),
     refreshLocal: () => graphViewProvider.refreshLocal(),
     output

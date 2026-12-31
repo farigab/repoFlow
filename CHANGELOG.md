@@ -53,7 +53,7 @@
 
 ### Interface and maintenance
 
-- **Added:** Mini Graph, local branch and commit favorites, recent repositories and branches, tag management, compact spacing and controls for notifications and prefetching.
+- **Added:** Local branch and commit favorites, recent repositories and branches, tag management, compact spacing and controls for notifications and prefetching.
 - **Changed:** Filter Local Changes by path, collapse file groups and open files in the editor. Theme icons and compact actions make long lists easier to scan.
 - **Changed:** Review discussion cards show the author and file context. Preview Markdown before posting and use **Hide bots** to focus on human replies.
 - **Changed:** Git Blame loads commit statistics on hover, reuses cached results and includes a **Copy SHA** action.
