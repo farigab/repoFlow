@@ -39,7 +39,7 @@
 
 - **Added:** Native range staging from Local Changes, Smart commit, revision comparison, file and line history, full-file blame, previous revision and GitHub permalinks.
 - **Added:** Press Alt+/ to search the **Command Palette**. Browse files at a commit with **Time Machine** without checking it out.
-- **Added:** Draft a commit subject with Copilot using staged changes and recent commit messages.
+- **Changed:** Copilot commit message drafting is now available only in **Smart commit** via **Draft with Copilot**. Removed the duplicate action from the History menu and command palette.
 - **Added:** **Branch Cleanup** finds merged or inactive local branches and branches without an upstream. Only branches merged into HEAD and not checked out in a worktree are eligible for deletion after confirmation.
 - **Changed:** **Undo Center** filters recent operations and previews files. Reset verifies that the reflog entry still points to the confirmed commit.
 

@@ -45,11 +45,9 @@ export function GraphToolbar({
         window.addEventListener('keydown', key);
         return () => window.removeEventListener('keydown', key);
     }, []);
-    const draftMessage = () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'message' } });
     const tools = [
         { name: 'Branch Cleanup', icon: 'git-branch', run: () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'cleanup' } }) },
         ...(hash ? [{ name: 'Time Machine · ' + hash.slice(0, 8), icon: 'history', run: () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'browse', hash } }), disabled: false }] : []),
-        { name: 'Draft Commit Message with Copilot', icon: 'sparkle', run: draftMessage }
     ];
     const launch = (tool: 'tags' | 'bookmarks' | 'settings') => vscode.postMessage({ type: 'workspaceTool', payload: { root: repoRoot, tool } });
     const shortcuts: [string, () => void][] = [
@@ -149,9 +147,6 @@ export function GraphToolbar({
             </button>
             {moreActionsOpen ? (
                 <div className="panel-actions-menu">
-                    <button type="button" onClick={() => runMenuAction(draftMessage)}>
-                        <i className="codicon codicon-sparkle" /> Draft Commit Message
-                    </button>
                     <button type="button" className="graph-toolbar__compact-action" onClick={() => runMenuAction(onOpenPR)}>
                         <i className="codicon codicon-git-pull-request-create" aria-hidden="true" /> New pull request
                     </button>

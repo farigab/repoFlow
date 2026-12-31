@@ -3,12 +3,11 @@ import * as vscode from 'vscode';
 import { GitCommandRunner } from '../../infrastructure/git/GitCommandRunner';
 import { GitContentProvider } from '../diff/GitContentProvider';
 import type { GitRepository } from '../../core/ports/GitRepository';
-import type { CommitAnalysisService } from '../../application/analysis/CommitAnalysisService';
 import { assertCommitHash } from '../../shared/gitInputValidation';
 import type { PayloadFor } from './GitGraphMessageTypes';
 
 export async function historyTool(input: PayloadFor<'historyTool'>, repository: GitRepository,
-  analysis: CommitAnalysisService, output: vscode.OutputChannel, refresh: () => Promise<void>) {
+  output: vscode.OutputChannel, refresh: () => Promise<void>) {
   const root = await repository.resolveRepositoryRoot();
   if (root !== input.repoRoot) throw new Error('Repository changed. Refresh History.');
   const runner = new GitCommandRunner(output);
@@ -20,16 +19,6 @@ export async function historyTool(input: PayloadFor<'historyTool'>, repository: 
     if (!choice) return;
     const uri = new GitContentProvider(repository).createUri(root, hash, choice);
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { preview: true });
-    return;
-  }
-  if (input.tool === 'message') {
-    const diff = await git('diff', '--cached', '--no-ext-diff', '--no-textconv');
-    if (!diff.trim()) { void vscode.window.showInformationMessage('Stage changes before drafting a commit message.'); return; }
-    const examples = await git('log', '-12', '--format=%s').catch(() => '');
-    const message = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Drafting commit message with Copilot…' },
-      () => analysis.draftCommit(examples.slice(0, 2000), diff.slice(0, 18000)));
-    const draft = await vscode.window.showInputBox({ title: 'Commit message · Enter to copy', value: message, valueSelection: [message.length, message.length] });
-    if (draft) { await vscode.env.clipboard.writeText(draft); void vscode.window.showInformationMessage('Commit message copied.'); }
     return;
   }
   if (input.tool !== 'cleanup') return;

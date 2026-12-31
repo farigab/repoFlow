@@ -96,7 +96,7 @@ export type PullResult =
 export type WebviewToExtensionMessage =
   | { type: 'smartCommit'; payload: { root: string; request: string; action: 'history' | 'draft' | 'commit'; message?: string; amend?: boolean } }
   | { type: 'workspaceTool'; payload: { tool: 'tags' | 'bookmarks' | 'settings' | 'favoriteCommit' | 'stage'; hash?: string; path?: string; staged?: boolean; root: string } }
-  | { type: 'historyTool'; payload: { repoRoot: string; tool: 'browse' | 'cleanup' | 'message'; hash?: string } }
+  | { type: 'historyTool'; payload: { repoRoot: string; tool: 'browse' | 'cleanup'; hash?: string } }
   | { type: 'warmCommit'; payload: { repoRoot: string; commitHash: string } }
   | { type: 'saveDraft'; payload: { account: string; key: string; value?: unknown } }
   | { type: 'ready' }

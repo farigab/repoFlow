@@ -73,7 +73,7 @@ In **History**, press **Alt+/** to search commands. Use **↑**, **↓**, **Home
 
 - **Time Machine** opens a searchable list of files at a commit. Right-click a commit or use the history icon in its details. Open a text file read-only without changing branches.
 - **More Actions → Delete Local Branches → Branch Cleanup** identifies local branches merged into HEAD, inactive for at least 90 days, or missing an upstream. It excludes checked-out branches and common long-lived branch names. Only merged candidates can be deleted, after confirmation.
-- **Draft Commit Message with Copilot** uses up to 12 recent subjects and the first 18,000 characters of the staged diff. Edit the suggested subject and press Enter to copy it.
+- In **Smart commit**, choose **Draft with Copilot** to suggest a message based on recent commit subjects and the first 18,000 characters of the staged diff. Review the suggestion before applying it.
 - **Undo Center** searches the HEAD reflog and previews files before a confirmed hard reset. Reset can discard uncommitted work.
 
 History keeps a bounded preview of the last repository's initial graph in VS Code workspace storage for reuse within 24 hours. It omits remote URLs, Git configuration values, author emails and working files. Hovering over a commit or PR title briefly preloads its details.

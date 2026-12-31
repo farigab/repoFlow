@@ -130,7 +130,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
           await postMessage({ type: 'commitReply', payload: { request, error: e instanceof Error ? e.message : 'Commit failed.' } });
         }
       },
-      historyTool: input => historyTool(input, repository, commitAnalysis, output, refresh),
+      historyTool: input => historyTool(input, repository, output, refresh),
       warmCommit: async input => {
         if (input.repoRoot === await repository.resolveRepositoryRoot()) {
           await repository.getCommitDetail(input.repoRoot, assertCommitHash(input.commitHash)).catch(() => undefined);
