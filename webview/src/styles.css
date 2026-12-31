@@ -1591,3 +1591,8 @@ select:focus {
   width: 7px; height: 7px; border-radius: 50%; background: var(--vscode-notificationsInfoIcon-foreground, #519aba);
   position: absolute; top: 2px; right: 1px; box-shadow: 0 0 0 2px var(--bg);
 }
+
+.repo-dialog .rf-palette { display: grid; gap: 3px; }
+.repo-dialog .rf-palette button:not(.icon-action) { display: flex; justify-content: flex-start; min-height: 34px; align-items: center; gap: 10px; text-align: left; padding: 7px 10px; color: inherit; background: transparent; border: 0; }
+.repo-dialog .rf-palette button:not(.icon-action):hover { background: var(--vscode-list-hoverBackground); }
+.panel-actions-menu { max-height: 75vh; overflow-y: auto; }

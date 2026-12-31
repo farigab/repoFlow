@@ -1,6 +1,9 @@
+import { RepoDialog } from '../RepoDialog';
+import { vscode } from '../../vscode';
 import { useEffect, useRef, useState } from 'react';
 
 interface GraphToolbarProps {
+    repoRoot: string; hash?: string; syncing: boolean;
     reviewCount: number;
     activityCount: number;
     githubAccount?: string;
@@ -18,7 +21,7 @@ interface GraphToolbarProps {
 }
 
 export function GraphToolbar({
-    activityCount, reviewCount, githubAccount,
+    repoRoot, hash, syncing, activityCount, reviewCount, githubAccount,
     onOpenGithub,
     onSearch,
     onOpenSettings,
@@ -30,6 +33,33 @@ export function GraphToolbar({
     onOpenUndoModal,
     onOpenRebasePlanner
 }: GraphToolbarProps) {
+    const [palette, setPalette] = useState(false);
+    const [query, setQuery] = useState('');
+    const showPalette = () => { setQuery(''); setPalette(true); };
+    useEffect(() => {
+        const key = (e: KeyboardEvent) => {
+            if (e.altKey && e.key === '/' && !document.querySelector('[aria-modal="true"]')) {
+                e.preventDefault();
+                showPalette();
+            }
+        };
+        window.addEventListener('keydown', key);
+        return () => window.removeEventListener('keydown', key);
+    }, []);
+    const tools = [
+        { name: 'Branch Cleanup', icon: 'git-branch', run: () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'cleanup' } }) },
+        { name: 'Time Machine · ' + (hash?.slice(0, 8) ?? 'Select a commit'), icon: 'history', run: () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'browse', hash } }), disabled: !hash },
+        { name: 'Draft Commit Message with Copilot', icon: 'sparkle', run: () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'message' } }) }
+    ];
+    const shortcuts: [string, () => void][] = [
+        ['GitHub', onOpenGithub], ['Find in History', onSearch], ['New Pull Request', onOpenPR],
+        ['Open Pull Request in Browser', onBrowserPR], ['Worktree Manager', onOpenWorktreeModal],
+        ['Git Stash', onOpenStashModal], ['Compare Branches', onOpenBranchCompareModal],
+        ['Undo Center', onOpenUndoModal], ['Interactive Rebase', onOpenRebasePlanner],
+        ['Delete Local Branches', onOpenDeleteBranches], ['Repository Settings', onOpenSettings]
+    ];
+    const commands = [...tools, ...shortcuts.map(([name, run]) => ({ name, run, disabled: false, icon: 'chevron-right' }))]
+        .filter(item => item.name.toLowerCase().includes(query.toLowerCase().trim()));
     const githubLabel = githubAccount ? `GitHub: connected as @${githubAccount} · ${reviewCount} awaiting your review · ${activityCount} PRs with new activity` : 'Connect to GitHub';
     const [moreActionsOpen, setMoreActionsOpen] = useState(false);
     const moreActionsRef = useRef<HTMLDivElement>(null);
@@ -53,6 +83,22 @@ export function GraphToolbar({
 
     return (
         <div className="panel__header-actions" ref={moreActionsRef}>
+            {syncing && <span role="status" aria-label="Syncing history" title="Syncing history" className="codicon codicon-sync codicon-modifier-spin" />}
+            {palette && <RepoDialog showClose={false} title="Command Palette" context="History" onClose={() => setPalette(false)}>
+                <section className="dialog-section rf-palette" onKeyDown={e => {
+                    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+                    e.preventDefault();
+                    const rows = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('input, button:enabled'));
+                    const index = rows.indexOf(e.target as HTMLElement);
+                    rows[(index + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]?.focus();
+                }}>
+                    <input autoFocus aria-label="Search commands" placeholder="Search commands…" value={query} onChange={e => setQuery(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.parentElement?.querySelector<HTMLButtonElement>('button:enabled')?.click(); }} />
+                    {!commands.length && <p>No matching commands</p>}
+                    {commands.map(item => <button key={item.name} disabled={item.disabled} onClick={() => { setPalette(false); item.run(); }}>
+                        <i className={'codicon codicon-' + item.icon} /> {item.name}</button>)}
+                </section>
+            </RepoDialog>}
             <button id="github-history" type="button" className="panel__settings-btn" onClick={onOpenGithub} title={githubLabel} aria-label={githubLabel}>
                 <i className="codicon codicon-github" data-connected={Boolean(githubAccount)} aria-hidden="true" />
                 {githubAccount && activityCount > 0 && <span className="activity-dot" />}
@@ -101,6 +147,9 @@ export function GraphToolbar({
             </button>
             {moreActionsOpen ? (
                 <div className="panel-actions-menu">
+                    <button onClick={() => runMenuAction(showPalette)}><i className="codicon codicon-terminal" /> Command Palette · Alt+/</button>
+                    {tools.map(item => <button key={item.name} disabled={item.disabled} onClick={() => runMenuAction(item.run)}>
+                        <i className={'codicon codicon-' + item.icon} /> {item.name}</button>)}
                     <button type="button" className="graph-toolbar__compact-action" onClick={() => runMenuAction(onOpenPR)}>
                         <i className="codicon codicon-git-pull-request-create" aria-hidden="true" /> New pull request
                     </button>
@@ -117,7 +166,7 @@ export function GraphToolbar({
                         <i className="codicon codicon-git-compare" aria-hidden="true" /> Compare Branches
                     </button>
                     <button type="button" onClick={() => runMenuAction(onOpenUndoModal)}>
-                        <i className="codicon codicon-history" aria-hidden="true" /> Undo Last Operation
+                        <i className="codicon codicon-history" aria-hidden="true" /> Undo Center
                     </button>
                     <button type="button" onClick={() => runMenuAction(onOpenRebasePlanner)}>
                         <i className="codicon codicon-git-merge" aria-hidden="true" /> Interactive Rebase

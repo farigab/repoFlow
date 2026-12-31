@@ -188,7 +188,7 @@ async function pickUndoOperation(repository: GitRepository, onRepositoryChanged:
       label: `${entry.ref} · ${entry.shortHash}`,
       description: entry.message,
       detail: new Date(entry.date).toLocaleString(),
-      ref: entry.ref
+      hash: entry.hash, ref: entry.ref
     })),
     { title: 'Undo Last Operation', placeHolder: 'Select a reflog entry to reset to' }
   );
@@ -201,7 +201,11 @@ async function pickUndoOperation(repository: GitRepository, onRepositoryChanged:
   );
   if (confirmed !== 'Undo') return;
 
-  await repository.undoTo(repoRoot, selection.ref);
+  if (!(await repository.listUndoEntries(repoRoot)).some(entry => entry.ref === selection.ref && entry.hash === selection.hash)) {
+    void vscode.window.showWarningMessage('History changed. Select the operation again.');
+    return;
+  }
+  await repository.undoTo(repoRoot, selection.hash);
   onRepositoryChanged();
 }
 

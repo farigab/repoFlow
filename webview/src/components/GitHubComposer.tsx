@@ -1,3 +1,4 @@
+import { saveDraft } from './pullSession';
 import { ComparisonSkeleton } from './PullSkeletons';
 import { Bar } from './Skeleton';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -82,7 +83,7 @@ export function GitHubComposer({ repo, account, onClose, inspect }: Props) {
         else if (dirty) {
             pullDrafts[key] = { head: branches.length ? head : saved?.head ?? '', base: branches.length ? base : saved?.base ?? '', title, body, draft, options };
         } else return;
-        vscode.setState({ ...state, pullDrafts });
+        saveDraft(key, pullDrafts[key]);
     }, [created, dirty, branches, title, body, draft, head, base, key, options, saved]);
 
     useEffect(() => {
@@ -161,7 +162,7 @@ export function GitHubComposer({ repo, account, onClose, inspect }: Props) {
                             onClick={() => send({ action: 'audit', head, base })}>
                             <i className="codicon codicon-checklist" /> {busy === 'audit' ? 'Reviewing…' : 'Review with Copilot'}
                         </button>
-                        {dirty && <small>{saved ? 'Draft restored · ' : ''}Autosaved in this view</small>}
+                        {dirty && <small>{saved ? 'Draft restored · ' : ''}Autosaved in this workspace</small>}
                     </div>
                     {audit && <details open className="pr-changes">
                         <summary>Copilot review · partial diff</summary>

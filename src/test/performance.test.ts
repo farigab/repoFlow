@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { GitHubRequests } from '../presentation/webview/GitHubRequests';
-import { details } from '../presentation/webview/PullData';
+import { details, pullFiles } from '../presentation/webview/PullData';
 import { GitFetchCoordinator } from '../application/fetch/GitFetchCoordinator';
 import { RefreshCoordinator } from '../application/refresh/RefreshCoordinator';
 import type { GitRepository } from '../core/ports/GitRepository';
@@ -109,4 +109,13 @@ test('Refresh batches keep the broadest scope and skip unrelated work', async ()
   await wait(15);
   assert.deepEqual(calls, ['blame', 'branches', 'graph']);
   coordinator.dispose();
+});
+
+test('PR audits receive full available patches and reject obsolete branch pairs', async () => {
+  const patch = '+'.repeat(18000);
+  const api = async (path: string) => Response.json(path.includes('/files?')
+    ? [{ filename: 'sample.ts', patch }] : { head: { sha: 'head' }, base: { sha: 'base' } });
+  assert.equal((await pullFiles(api, 2, 'head', 'base')).files[0].patch?.length, 12000);
+  assert.equal((await pullFiles(api, 2, 'head', 'base', true)).files[0].patch, patch);
+  await assert.rejects(pullFiles(api, 2, 'head', 'changed', true), /Pull request changed/);
 });

@@ -1,9 +1,10 @@
+import { historyTool } from './HistoryTools';
 import * as path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import * as vscode from 'vscode';
 import { CommitAnalysisService } from '../../application/analysis/CommitAnalysisService';
 import type { GitFetchCoordinator } from '../../application/fetch/GitFetchCoordinator';
-import type { GraphFilters } from '../../core/models';
+import type { GraphFilters, GraphSnapshot } from '../../core/models';
 import type { GitRepository } from '../../core/ports/GitRepository';
 import { assertCommitHash } from '../../shared/gitInputValidation';
 import type { ExtensionToWebviewMessage, WebviewToExtensionMessage } from '../../shared/protocol';
@@ -39,7 +40,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
   private readonly extensionUri: vscode.Uri;
 
   public constructor(
-    context: vscode.ExtensionContext,
+    private readonly context: vscode.ExtensionContext,
     private readonly repository: GitRepository,
     fetchCoordinator: GitFetchCoordinator,
     private readonly output: vscode.OutputChannel,
@@ -58,7 +59,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       onRepositoryChanged: this.onRepositoryChanged
     });
 
-    const github = this.github = new GitHubIntegration(context.globalState, postMessage, commitAnalysis, repository, refresh, line => output.appendLine(line));
+    const github = this.github = new GitHubIntegration(context.globalState, context.workspaceState, postMessage, commitAnalysis, repository, refresh, line => output.appendLine(line));
     context.subscriptions.push(github, vscode.window.onDidChangeWindowState(state => {
       if (!state.focused) github.pausePolling();
       else if (this.currentPanel?.visible || this.currentView?.visible) void this.postMessage({ type: 'resumePolling' });
@@ -73,6 +74,12 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
     }));
     this.messageHandlers = {
       ...github.handlers(),
+      historyTool: input => historyTool(input, repository, commitAnalysis, output, refresh),
+      warmCommit: async input => {
+        if (input.repoRoot === await repository.resolveRepositoryRoot()) {
+          await repository.getCommitDetail(input.repoRoot, assertCommitHash(input.commitHash)).catch(() => undefined);
+        }
+      },
       ...new RepoMessageHandlers({
         commitAnalysis,
         repository,
@@ -255,6 +262,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
     this.graphRequest = controller;
     const isCurrentRefresh = () => !controller.signal.aborted;
     let received = false;
+    const indicator = setTimeout(() => { if (isCurrentRefresh()) void this.postMessage({ type: 'syncing', payload: true }); }, 350);
 
     // Keep the existing graph interactive while fetching a new snapshot.
     try {
@@ -273,6 +281,19 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
 
       received = true;
       await this.postMessage({ type: 'graphSnapshot', payload: snapshot });
+      if (snapshot.filters.limit === 200 && !snapshot.filters.author && !snapshot.filters.search && snapshot.filters.includeRemotes) {
+        // Keep the initial history only. Never persist remote URLs, hooks or working files.
+        const preview: GraphSnapshot = { ...snapshot, cachedPreview: true,
+          rows: snapshot.rows.map(row => ({ ...row, commit: { ...row.commit, authorEmail: '', isDirtyHead: false } })),
+          repoConfig: { userName: '', userEmail: '', hooksPath: '', hookScripts: [], remotes: [] },
+          localChanges: { currentBranch: snapshot.localChanges.currentBranch, ahead: 0, behind: 0,
+            staged: [], unstaged: [], conflicted: [], rebaseBackups: [] }
+        };
+        if (this.context.workspaceState.get<GraphSnapshot>('history.preview.v1')?.generatedAt !== preview.generatedAt) {
+          const bounded = JSON.stringify(preview).length < 750000 ? preview : undefined;
+          void this.context.workspaceState.update('history.preview.v1', bounded);
+        }
+      }
 
       if (this.repoStatusBar) {
         const status = snapshot.localChanges;
@@ -301,7 +322,9 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       if (received) await this.host.postNotification('error', message);
       else await this.postMessage({ type: 'graphError', payload: { message } });
     } finally {
+      clearTimeout(indicator);
       if (isCurrentRefresh()) {
+        void this.postMessage({ type: 'syncing', payload: false });
         this.graphRequest = undefined;
       }
     }
@@ -326,6 +349,13 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
     try {
       if (message.type === 'ready') {
         await this.updateFileThemeIcons();
+        const preview = this.context.workspaceState.get<GraphSnapshot>('history.preview.v1');
+        if (preview && this.filters.limit === 200 && !this.filters.author && !this.filters.search && this.filters.includeRemotes
+            && Date.now() - Date.parse(preview.generatedAt) < 86400000
+            && preview.repoRoot === await this.repository.resolveRepositoryRoot().catch(() => '')) {
+          await this.postMessage({ type: 'syncing', payload: true });
+          await this.postMessage({ type: 'graphSnapshot', payload: preview });
+        }
       }
       const handler = this.messageHandlers[message.type];
       if (handler) {

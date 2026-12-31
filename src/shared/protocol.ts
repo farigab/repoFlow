@@ -6,6 +6,7 @@ export interface PullRequestTemplate {
 }
 
 export interface GitHubAuth {
+  drafts?: Record<string, unknown>;
   connected: boolean;
   accountLabel?: string;
   avatarId?: string;
@@ -41,6 +42,8 @@ export interface ReviewProgress { viewed: string[]; threads: ReviewThread[] }
 export type PullAction =
   | { action: 'progress'; number: number; head: string }
   | { action: 'viewed'; number: number; head: string; path: string; viewed: boolean }
+  | { action: 'auditPull'; number: number; sha: string; baseSha: string; count: number }
+  | { action: 'dashboard'; version: number }
   | { action: 'reviewFile'; path: string; patch: string }
   | { action: 'copyPath'; path: string }
   | { action: 'stats'; nodes: string[]; version: string }
@@ -63,6 +66,7 @@ export type PullAction =
   | { action: 'create'; options: PullOptions; head: string; base: string; title: string; body: string; draft: boolean };
 
 export type PullResult =
+  | { dashboard: Array<{ repo: GitHubRemote; number: number; title: string; updated: string; mine: boolean; review: boolean }>; unavailable: string[] }
   | { progress: ReviewProgress }
   | { viewed: boolean; path: string }
   | { stats: Record<number, PullStats> }
@@ -81,6 +85,9 @@ export type PullResult =
   | { error: string };
 
 export type WebviewToExtensionMessage =
+  | { type: 'historyTool'; payload: { repoRoot: string; tool: 'browse' | 'cleanup' | 'message'; hash?: string } }
+  | { type: 'warmCommit'; payload: { repoRoot: string; commitHash: string } }
+  | { type: 'saveDraft'; payload: { account: string; key: string; value?: unknown } }
   | { type: 'ready' }
   | { type: 'setCommitAnalysisModelSelection'; payload: { selection: string } }
   | { type: 'loadMore'; payload: { limit: number } }
@@ -158,9 +165,10 @@ export type WebviewToExtensionMessage =
   | { type: 'openFile'; payload: { repoRoot: string; filePath: string } }
   | { type: 'compareBranches'; payload: { repoRoot: string; baseRef: string; targetRef: string } }
   | { type: 'listUndoEntries'; payload: { repoRoot: string } }
-  | { type: 'undoTo'; payload: { repoRoot: string; ref: string } };
+  | { type: 'undoTo'; payload: { repoRoot: string; hash: string; ref: string } };
 
 export type ExtensionToWebviewMessage =
+  | { type: 'syncing'; payload: boolean }
   | { type: 'fileIconTheme'; payload: { icons: Record<string, string> } }
   | { type: 'readError'; payload: { request: 'compareBranches' | 'loadRebaseReview' | 'selectCommit' | 'loadRebasePlan' | 'loadPullRequestTemplates'; key: string; root: string; message: string } }
   | { type: 'graphError'; payload: { message: string } }

@@ -60,7 +60,24 @@ The graph also includes context actions for checkout, cherry-pick, branch creati
 
 Git Graph Explorer runs repository operations through the local Git CLI. Fetch, pull, push, and automatic fetch contact the remotes configured in Git and use Git's own credential handling. The extension does not send repository data to a RepoFlow service.
 
+## History tools
+
+Open **History → More Actions → Command Palette** or press **Alt+/**. Use **↑**, **↓**, **Home** and **End** to navigate focused commit rows, files and pull requests. Drag the divider to save separate side-by-side and stacked layouts.
+
+- **Time Machine** opens a searchable list of files at the selected commit, or the first visible commit if none is selected. Open a text file read-only without changing branches.
+- **Branch Cleanup** identifies local branches merged into HEAD, inactive for at least 90 days, or missing an upstream. It excludes checked-out branches and common long-lived branch names. Only merged candidates can be deleted, after confirmation.
+- **Draft Commit Message with Copilot** uses up to 12 recent subjects and the first 18,000 characters of the staged diff. Edit the suggested subject and press Enter to copy it.
+- **Undo Center** searches the HEAD reflog and previews files before a confirmed hard reset. Reset can discard uncommitted work.
+
+History keeps a bounded preview of the last repository's initial graph in VS Code workspace storage for reuse within 24 hours. It omits remote URLs, Git configuration values, author emails and working files. Hovering over a commit or PR title briefly preloads its details.
+
+## GitHub and pull requests
+
 Open **GitHub** beside the search button in **History** to connect through VS Code and browse open pull requests. Choose a repository and remote, search by title or number, or filter by author and direct review requests. The extension reads GitHub.com remotes from the built-in Git extension. Lists are shown in groups of 30. Pin a PR to keep it above the most recently updated results for that account and repository. The list shows viewed files alongside CI and review status. Returning from a PR restores your filters, search, page, focus and scroll position.
+
+Choose **Workspace** to browse open PRs across GitHub remotes and filter your own PRs or review requests. **Review PR with Copilot** reviews available text patches in batches. GitHub can truncate patches or omit binary content. The extension sends the available text patches to the configured model and displays results locally without posting comments.
+
+The GitHub composer and discussion editor save up to 40 recent drafts per account in workspace storage. Publishing removes the corresponding draft. Disconnecting clears that account's drafts in this workspace. New comments, approvals and CI failures on your own PRs in the active History repository trigger VS Code notifications after the initial sync.
 
 Choose **New pull request** in History to open the GitHub composer directly. If you are signed out, connect first. To use a prefilled web form, choose **Open Pull Request in Browser** from the History overflow menu. Select two published branches in the same repository, check the comparison, and edit the Markdown description. Choose **Create as draft** for a draft. The extension sends the title, description and branch names to GitHub when you click the creation button.
 
@@ -70,7 +87,7 @@ In **Files**, check a file to sync its viewed status with GitHub. **Show unrevie
 
 Raster images open in a side-by-side comparison (10 MB per side). For SVG, select the filename for the XML diff or the image icon for the visual comparison.
 
-The composer checks for duplicate pull requests and autosaves edits in the current webview per account and repository. Choose reviewers, labels and assignees before publishing. These are applied after creation, subject to repository permissions. **Draft with Copilot** sends the current title and description, commit subjects and a limited diff to the configured Copilot model. Review the suggestion before applying it.
+The composer checks for duplicate pull requests and autosaves edits in workspace storage per account and repository. Choose reviewers, labels and assignees before publishing. These are applied after creation, subject to repository permissions. **Draft with Copilot** sends the current title and description, commit subjects and a limited diff to the configured Copilot model. Review the suggestion before applying it.
 
 The GitHub badge counts direct review requests on the current History repository (origin, or the first GitHub remote). While the graph is visible and VS Code has focus, checks start at two-minute intervals and slow to four and then eight minutes when activity stays unchanged. Notifications start after the initial sync. A dot marks new activity on open PRs, including comments and approvals. Open a PR to clear its indicator or use **Mark read** to clear all indicators. Use the status buttons to search open, merged or closed pull requests.
 

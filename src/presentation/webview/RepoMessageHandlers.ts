@@ -785,6 +785,9 @@ export class RepoMessageHandlers {
   private async handleUndoTo(payload: PayloadFor<'undoTo'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const ref = assertReflogRef(payload.ref);
+    const hash = assertCommitHash(payload.hash);
+    const valid = async () => (await this.options.repository.listUndoEntries(repoRoot)).some(item => item.ref === ref && item.hash === hash);
+    if (!await valid()) throw new Error('History changed. Reopen Undo Center.');
     const confirmed = await this.options.host.confirmTyped({
       title: 'Undo Operation',
       prompt: `Undo to ${ref}? This performs a hard reset and can discard uncommitted changes.`,
@@ -794,7 +797,8 @@ export class RepoMessageHandlers {
     if (!confirmed) return;
 
     await this.options.host.executeRepositoryAction('Undoing last operation...', async () => {
-      await this.options.repository.undoTo(repoRoot, ref);
+      if (!await valid()) throw new Error('History changed. Reopen Undo Center.');
+      await this.options.repository.undoTo(repoRoot, hash);
     });
   }
 }

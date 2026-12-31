@@ -1,3 +1,4 @@
+import { cleanupCandidates } from '../infrastructure/git/BranchCleanup';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
@@ -235,4 +236,17 @@ test('Fetch detects new and pruned remote branches but ignores unchanged refs', 
     await fs.rm(clone, { recursive: true, force: true });
     await fs.rm(root, { recursive: true, force: true });
   }
+});
+
+test('Branch Cleanup excludes protected and checked-out branches and distinguishes unmerged work', async t => {
+  const { root } = await makeRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await git(root, ['branch', 'feature/done']);
+  await git(root, ['branch', 'develop']);
+  await git(root, ['checkout', '-b', 'feature/open']);
+  await commitFile(root, 'more.txt', 'more', 'pending changes');
+  await git(root, ['checkout', '-b', 'current', 'main']);
+  const list = await cleanupCandidates((...args) => git(root, args));
+  assert.deepEqual(list.map(row => [row.label, row.safe]), [['feature/done', true], ['feature/open', false]]);
+  assert.match(list[1].description, /No upstream/);
 });

@@ -14,7 +14,7 @@ export function shortRef(name: string): string {
 
 const PALETTE = ['#7ea9e8', '#65c9a6', '#dba06a', '#b89aed', '#e08c9d', '#6bc6d9', '#c3bd74', '#e399cd'];
 
-const shortDateFormatter = new Intl.DateTimeFormat(undefined, {
+const shortDateFormatter = new Intl.DateTimeFormat('en-US', {
     day: '2-digit',
     month: 'short',
     hour: '2-digit',

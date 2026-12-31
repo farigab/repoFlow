@@ -101,6 +101,7 @@ export class GitCliRepository implements GitRepository {
   }
 
   private clearGraphCaches(): void {
+    this.details.clear();
     this.graphCacheVersion += 1;
     this.graphCache.clear();
     this.graphInFlight.clear();
@@ -279,7 +280,19 @@ export class GitCliRepository implements GitRepository {
     return snapshot;
   }
 
-  public async getCommitDetail(repoRoot: string, commitHash: string): Promise<CommitDetail> {
+  private readonly details = new Map<string, { time: number; value: Promise<CommitDetail> }>();
+  public getCommitDetail(repoRoot: string, commitHash: string): Promise<CommitDetail> {
+    const key = JSON.stringify([repoRoot, commitHash]);
+    const cached = this.details.get(key);
+    if (cached && Date.now() - cached.time < 15000) return cached.value;
+    const value = this.readDetail(repoRoot, commitHash);
+    this.details.set(key, { time: Date.now(), value });
+    if (this.details.size > 8) this.details.delete(this.details.keys().next().value!);
+    void value.catch(() => { if (this.details.get(key)?.value === value) this.details.delete(key); });
+    return value;
+  }
+
+  private async readDetail(repoRoot: string, commitHash: string): Promise<CommitDetail> {
     const [headerRaw, numstatRaw, nameStatusRaw, localChanges] = await Promise.all([
       this.runGit(repoRoot, [
         'show',
@@ -400,7 +413,7 @@ export class GitCliRepository implements GitRepository {
     }
 
     try {
-      return await this.runGit(repoRoot, ['show', `${ref}:${escapePathSpec(targetPath)}`]);
+      return await this.runGit(repoRoot, ['show', `${ref}:${escapePathSpec(targetPath)}`], { trimOutput: false });
     } catch (error) {
       this.output.appendLine(`[readBlob] ${ref}:${targetPath} — ${error instanceof Error ? error.message : String(error)}`);
       return '';
@@ -689,7 +702,6 @@ export class GitCliRepository implements GitRepository {
       'reflog',
       '-n',
       '25',
-      '--date=iso-strict',
       '--format=%H%x1f%gd%x1f%cd%x1f%gs%x1e'
     ]).catch(() => '');
 

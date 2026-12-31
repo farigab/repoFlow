@@ -56,3 +56,6 @@
   .pf-line .pf-file { flex-basis: calc(100% - 24px); }
   .pf-line .pf-path { display: none; }
 }
+
+.pf-slot { min-height: 32px; }
+@container (max-width: 620px) { .pf-slot { min-height: 64px; } }

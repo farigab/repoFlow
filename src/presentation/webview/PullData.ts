@@ -91,14 +91,14 @@ export async function discussion(api: Api, number: number) {
   return { comments };
 }
 
-export async function pullFiles(api: Api, number: number, sha: string, baseSha: string) {
+export async function pullFiles(api: Api, number: number, sha: string, baseSha: string, full = false) {
   if (!Number.isSafeInteger(number) || number < 1) throw new Error('Invalid PR number.');
   const path = '/pulls/' + number;
   const files = await pages<PullFile>(api, path + '/files');
   const current = await (await api(path)).json() as { head: { sha: string }; base: { sha: string } };
   if (current.head.sha !== sha || current.base.sha !== baseSha) throw new Error('Pull request changed. Refresh to review the latest version.');
   const hunks = new Map(files.map(file => [file.filename, file.patch?.match(/^@@ .*? @@/gm)?.join('\n') ?? '']));
-  return { hunks, files: files.map(fileInfo) };
+  return { hunks, files: full ? files : files.map(fileInfo) };
 }
 
 export async function loadStats(nodes: string[], token: string, signal: AbortSignal, request: RequestFn = fetch) {

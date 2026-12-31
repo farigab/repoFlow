@@ -4,6 +4,9 @@
 
 ### GitHub and pull requests
 
+- **Added:** Browse open PRs across repositories in the **Workspace** dashboard. VS Code notifies you about comments, approvals and failed checks on your PRs in the active repository.
+- **Added:** Composer and discussion drafts survive restarts. Disconnecting clears the current account's drafts in this workspace.
+
 - **Added:** Pin PRs to the top of a repository, track viewed files from the list, and see new comments, approvals, and review requests after the initial sync. Open a PR to mark its activity as read.
 - **Changed:** Returning from a PR restores filters, search, page, focus, and scroll position. Recent lists stay available while refreshing or retrying a temporary network failure.
 - **Added:** Connect through VS Code from the GitHub button beside Search in History. The button turns green when connected. RepoFlow restores the session silently and remembers when you disconnect.
@@ -15,10 +18,13 @@
 
 - **Changed:** The **New pull request** shortcut in History opens the GitHub composer directly. **Open Pull Request in Browser** remains available in the History overflow menu.
 - **Added:** Both forms load repository templates, support Markdown editing and preview, and warn when the source and target branches match. RepoFlow remembers the selected template.
-- **Added:** The GitHub composer compares published branches, flags duplicate PRs, saves edits per account and repository during the session, and lets you select reviewers, assignees, and labels.
+- **Added:** The GitHub composer compares published branches, flags duplicate PRs, and lets you select reviewers, assignees, and labels.
 - **Added:** Ask Copilot to draft a title and description or review the proposed changes before publishing. You can inspect suggestions before applying them.
 
 ### Reviewing and merging
+
+- **Added:** Review all available text patches with Copilot. Large reviews ask for confirmation before sending multiple batches.
+- **Changed:** Large file lists render rows on demand. Use the arrow keys, Home and End to navigate PR titles and commit files.
 
 - **Added:** See CI status, comment counts, and approvals in the PR list. Open a PR to read its description, inspect check output and logs, join discussions, mention users, reply to threads, approve, or request changes.
 - **Added:** Browse changed files as a tree or list with file icons, change counts, and inline patches. Filter by path or change type, expand or collapse folders, copy paths, and ask Copilot to review a single patch.
@@ -26,6 +32,13 @@
 - **Added:** Open read-only VS Code diffs and comment on changed lines. Navigate file rows with the arrow keys, Home, and End. Use Alt+Shift+Up or Alt+Shift+Down in a diff to follow the filtered file list.
 - **Fixed:** SVG files open as XML diffs by default. Use the image action to compare them visually. Raster images open side by side.
 - **Added:** Check out a PR on a separate local branch or confirm a merge using a repository-supported method. Merge requests verify the reviewed commit before proceeding.
+
+### History tools
+
+- **Added:** Press Alt+/ to search the **Command Palette**. Browse files at a commit with **Time Machine** without checking it out.
+- **Added:** Draft a commit subject with Copilot using staged changes and recent commit messages.
+- **Added:** **Branch Cleanup** finds merged or inactive local branches and branches without an upstream. Only branches merged into HEAD and not checked out in a worktree are eligible for deletion after confirmation.
+- **Changed:** **Undo Center** filters recent operations and previews files. Reset verifies that the reflog entry still points to the confirmed commit.
 
 ### Branches, conflicts, and rebase
 
@@ -35,6 +48,8 @@
 - **Fixed:** Restored progress reporting for standalone rebases.
 
 ### Interface and maintenance
+
+- **Changed:** History restores a cached preview, remembers panel sizes and indicates background sync. Hovering over a commit or PR title preloads its details.
 
 - **Changed:** History refreshes in the background. Staging and unstaging refresh only local changes. Fetching unchanged references keeps the current graph in place. Automatic fetch prioritizes the active repository.
 - **Changed:** GitHub limits concurrent requests to four, shares duplicate reads, and revalidates cached responses with ETags. Check **Output > Git Graph Explorer** for request counts and cache hits.

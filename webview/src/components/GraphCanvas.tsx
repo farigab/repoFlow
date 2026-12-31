@@ -13,7 +13,7 @@ import { buildSearchPattern, formatDate, GRAPH_INSET, GRAPH_ROW_HEIGHT, laneX, s
 import { RepoStatusBanner, type RepoBannerAction } from './graph/RepoStatusBanner';
 
 interface GraphCanvasProps {
-    graphError: string; onRetry: () => void; activityCount: number;
+    syncing: boolean; graphError: string; onRetry: () => void; activityCount: number;
     snapshot: GraphSnapshot;
     selectedCommitHash?: string;
     selectedUncommitted: boolean;
@@ -48,7 +48,7 @@ export function GraphCanvas({
     onOpenContextMenu,
     onLoadMore,
     onOpenSettings,
-    graphError, onRetry, activityCount, reviewCount, githubAccount, onOpenGithub,
+    syncing, graphError, onRetry, activityCount, reviewCount, githubAccount, onOpenGithub,
     onOpenPR, onBrowserPR,
     onOpenDeleteBranches,
     onOpenStashModal,
@@ -206,7 +206,7 @@ export function GraphCanvas({
                     <h2>History</h2>
                     <span>{snapshot.rows.length}{snapshot.hasMore ? '+' : ''} commit{snapshot.rows.length === 1 ? '' : 's'}</span>
                 </div>
-                <GraphToolbar
+                <GraphToolbar syncing={syncing} repoRoot={snapshot.repoRoot} hash={selectedCommitHash ?? snapshot.rows[0]?.commit.hash}
                     activityCount={activityCount} reviewCount={reviewCount}
                     githubAccount={githubAccount}
                     onOpenGithub={onOpenGithub}
@@ -222,7 +222,8 @@ export function GraphCanvas({
                 />
             </header>
 
-            <RepoStatusBanner status={snapshot.localChanges} onAction={onBannerAction} onOpenConflictFile={onOpenConflictFile} onResolveConflict={onResolveConflict} rebaseProgress={rebaseProgress} />
+            {snapshot.cachedPreview ? <small role="status">Cached history · {new Date(snapshot.generatedAt).toLocaleString('en-US')}</small> :
+                <RepoStatusBanner status={snapshot.localChanges} onAction={onBannerAction} onOpenConflictFile={onOpenConflictFile} onResolveConflict={onResolveConflict} rebaseProgress={rebaseProgress} />}
 
             {graphError && <ViewState error message={graphError} action={onRetry} />}
             {!graphError && !snapshot.rows.length && !hasUncommitted &&

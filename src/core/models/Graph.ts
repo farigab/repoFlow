@@ -23,6 +23,7 @@ export interface GraphFilters {
 }
 
 export interface GraphSnapshot {
+  cachedPreview?: boolean;
   repoRoot: string;
   generatedAt: string;
   rows: GraphRow[];

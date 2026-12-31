@@ -86,3 +86,13 @@ export function cachedPage(root: string, state: PullState, repo?: GitHubRemote, 
     if (!entry || Date.now() - entry.time > (fresh ? freshness : 300000) || (repo && entry.page.selected?.slug !== repo.slug)) return;
     return entry.page;
 }
+
+export function saveDraft(key: string, value?: unknown) {
+    const state = vscode.getState<{ draftOwner?: string; pullDrafts?: Record<string, unknown> }>();
+    if (!state?.draftOwner) return;
+    const pullDrafts = { ...state.pullDrafts };
+    if (value === undefined) delete pullDrafts[key];
+    else pullDrafts[key] = value;
+    vscode.setState({ ...state, pullDrafts });
+    vscode.postMessage({ type: 'saveDraft', payload: { account: state.draftOwner, key, value } });
+}

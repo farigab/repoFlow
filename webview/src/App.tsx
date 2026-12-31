@@ -60,6 +60,7 @@ export function App() {
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [githubOpen, setGithubOpen] = useState(false);
+    const [syncing, setSyncing] = useState(false);
     const [graphError, setGraphError] = useState('');
     const [activityCount, setActivityCount] = useState(0);
     const [reviewCount, setReviewCount] = useState(0);
@@ -125,6 +126,7 @@ export function App() {
             const message = event.data;
 
             switch (message.type) {
+                case 'syncing': setSyncing(message.payload); return;
                 case 'graphError':
                     setGraphError(message.payload.message);
                     return;
@@ -147,10 +149,7 @@ export function App() {
                     if (message.payload.root === activeRepoRootRef.current) setReviewCount(message.payload.count);
                     return;
                 case 'githubAuthStatus':
-                    if (!message.payload.connected && !message.payload.connecting) {
-                        const state = vscode.getState<Record<string, unknown>>();
-                        if (state?.pullDrafts) vscode.setState({ ...state, pullDrafts: {} });
-                    }
+                    vscode.setState({ ...vscode.getState<object>(), pullDrafts: message.payload.drafts ?? {}, draftOwner: message.payload.avatarId });
                     changeAccount(message.payload.avatarId);
                     setActivityCount(pullActivity.size);
                     setGithubAuth(message.payload);
@@ -294,6 +293,20 @@ export function App() {
         return () => window.removeEventListener('click', closeMenu);
     }, []);
 
+    useEffect(() => {
+        const navigate = (event: KeyboardEvent) => {
+            if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || !(event.target instanceof HTMLElement)) return;
+            const selector = ['.file-card', '.pr-open'].find(item => (event.target as HTMLElement).matches(item));
+            if (!selector) return;
+            const buttons = Array.from(document.querySelectorAll<HTMLElement>(selector)).filter(item => item.getClientRects().length);
+            const index = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+                : buttons.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1);
+            event.preventDefault();
+            buttons[index]?.focus();
+        };
+        window.addEventListener('keydown', navigate);
+        return () => window.removeEventListener('keydown', navigate);
+    }, []);
     const { leftPercent, topPercent, containerRef, onDividerMouseDown } = useResizableSplit(62, 45);
     const showSidebar = isUncommittedSelected || isCommitDetailsOpen;
 
@@ -615,7 +628,7 @@ export function App() {
                     onOpenContextMenu={handleOpenContextMenu}
                     onLoadMore={handleLoadMore}
                     onOpenSettings={() => setSettingsOpen(true)}
-                    graphError={graphError} onRetry={retryGraph} activityCount={activityCount}
+                    syncing={syncing} graphError={graphError} onRetry={retryGraph} activityCount={activityCount}
                     reviewCount={reviewCount}
                     githubAccount={githubAuth?.connected ? githubAuth.accountLabel : undefined}
                     onOpenGithub={() => {

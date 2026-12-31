@@ -61,7 +61,7 @@ export class GitHubIntegration {
   private readonly reads = new Map<string, AbortController>();
   private readonly pending = new Set<AbortController>();
 
-  constructor(private readonly state: vscode.Memento,
+  constructor(private readonly state: vscode.Memento, private readonly workspace: vscode.Memento,
     private readonly send: (message: ExtensionToWebviewMessage) => Promise<void>,
     private readonly analysis: CommitAnalysisService,
     private readonly repository: GitRepository,
@@ -74,11 +74,11 @@ export class GitHubIntegration {
 
   pausePolling() { this.poll?.abort(); }
 
-  private openPulls(slug: string, token: string, signal: AbortSignal) {
+  private openPulls(slug: string, token: string, signal: AbortSignal, force = false) {
     return pages<Pull>(async path => {
       const response = await this.http.request('https://api.github.com/repos/' + slug + path, {
         headers: { Authorization: 'Bearer ' + token }, redirect: 'error', signal
-      }, 90000);
+      }, force ? 0 : 90000);
       if (!response.ok) throw new Error('Could not read open pull requests.');
       return response;
     }, '/pulls?state=open');
@@ -86,11 +86,22 @@ export class GitHubIntegration {
 
   handlers(): MessageHandlerMap {
     return {
+      saveDraft: async ({ account, key, value }) => {
+        if (!this.account || this.disabled || account !== this.account || key.length > 4096) return;
+        const id = 'drafts.' + account;
+        const drafts = { ...this.workspace.get<Record<string, unknown>>(id, {}) };
+        delete drafts[key];
+        if (value !== undefined) drafts[key] = value;
+        await this.workspace.update(id, Object.fromEntries(Object.entries(drafts).slice(-40)));
+      },
       checkGitHubAuth: () => this.check(),
       signInToGitHub: async () => { await this.connect(); },
       disconnectGitHub: async () => {
+        const account = this.account;
+        this.account = undefined;
         this.invalidate();
         await this.state.update(disabledKey, true);
+        if (account) await this.workspace.update('drafts.' + account, undefined);
         this.refreshBadges();
         await this.status();
       },
@@ -159,14 +170,19 @@ export class GitHubIntegration {
   }
 
   private readonly reviews = new Map<string, Set<number>>();
-  private readonly activity = new Map<string, Map<number, { updated: string; comment: string; approval: string }>>();
+  private readonly activity = new Map<string, Map<number, { updated: string; comment: string; approval: string; ci: string }>>();
   private poll?: AbortController;
   private async watchActivity(slug: string, pulls: Pull[], token: string, signal: AbortSignal) {
     const previous = this.activity.get(slug);
     const next = new Map(previous);
     const changes = new Map<number, PullActivity>();
-    const changed = pulls.filter(pr => previous?.get(pr.number)?.updated !== pr.updated_at);
+    const changed = pulls.filter(pr => {
+      const old = previous?.get(pr.number);
+      return old?.updated !== pr.updated_at || (String(pr.user?.id) === this.account && !['SUCCESS', 'FAILURE', 'ERROR'].includes(old.ci));
+    });
+    const notices: string[] = [];
     const query = `query($ids:[ID!]!) { nodes(ids:$ids) { ... on PullRequest {
+      commits(last:1) { nodes { commit { statusCheckRollup { state } } } }
       number comments(last:1) { nodes { createdAt } }
       reviews(last:1,states:[APPROVED]) { nodes { submittedAt } }
       notes:reviews(last:1,states:[COMMENTED,CHANGES_REQUESTED]) { nodes { submittedAt } }
@@ -179,7 +195,7 @@ export class GitHubIntegration {
         body: JSON.stringify({ query, variables: { ids: batch.map(pr => pr.node_id) } })
       });
       type Reviews = { nodes: { submittedAt: string }[] };
-      type Item = { number: number; comments: { nodes: { createdAt: string }[] }; reviews: Reviews; notes: Reviews };
+      type Item = { commits?: { nodes: { commit: { statusCheckRollup?: { state: string } } }[] }; number: number; comments: { nodes: { createdAt: string }[] }; reviews: Reviews; notes: Reviews };
       const result = await response.json() as { data?: { nodes: (Item | null)[] } };
       for (const item of result.data?.nodes ?? []) {
         if (!item) continue;
@@ -187,8 +203,14 @@ export class GitHubIntegration {
         if (!updated) continue;
         const comment = [item.comments.nodes[0]?.createdAt ?? '', item.notes.nodes[0]?.submittedAt ?? ''].sort()[1] ?? '';
         const approval = item.reviews.nodes[0]?.submittedAt ?? '';
-        next.set(item.number, { updated, comment, approval });
+        const ci = item.commits?.nodes[0]?.commit.statusCheckRollup?.state ?? '';
+        next.set(item.number, { updated, comment, approval, ci });
         const old = previous?.get(item.number);
+        if (old && String(batch.find(pr => pr.number === item.number)?.user?.id) === this.account) {
+          const events = [comment > old.comment && 'New comment', approval > old.approval && 'Approved',
+            old.ci !== ci && ['FAILURE', 'ERROR'].includes(ci) && 'CI failed'].filter(Boolean);
+          if (events.length) notices.push('#' + item.number + ' ' + events.join(', '));
+        }
         if (old && (comment > old.comment || approval > old.approval)) {
           changes.set(item.number, { number: item.number, requested: false, comments: comment > old.comment, approval: approval > old.approval });
         }
@@ -198,6 +220,7 @@ export class GitHubIntegration {
     const open = new Set(pulls.map(pr => pr.number));
     for (const number of next.keys()) if (!open.has(number)) next.delete(number);
     this.activity.set(slug, next);
+    if (notices.length) void vscode.window.showInformationMessage(slug + ' · ' + notices.join(' · '));
     if (changes.size) await this.send({ type: 'pullActivity', payload: { slug, activity: [...changes.values()] } });
   }
 
@@ -265,6 +288,7 @@ export class GitHubIntegration {
     if (this.account !== session?.account.id) this.invalidate();
     this.account = session?.account.id;
     return this.send({ type: 'githubAuthStatus', payload: {
+      drafts: session ? this.workspace.get<Record<string, unknown>>('drafts.' + session.account.id, {}) : {},
       connected: !!session, accountLabel: session?.account.label, avatarId: session?.account.id, ...extra
     } });
   }
@@ -334,7 +358,7 @@ export class GitHubIntegration {
     const revision = this.revision;
     const controller = new AbortController();
     this.pending.add(controller);
-    if (['stats', 'options', 'checks', 'progress', 'details', 'files', 'discussion', 'templates', 'prepare', 'compare'].includes(input.action)) {
+    if (['dashboard', 'auditPull', 'stats', 'options', 'checks', 'progress', 'details', 'files', 'discussion', 'templates', 'prepare', 'compare'].includes(input.action)) {
       this.reads.set(request, controller);
     }
     let result: PullResult;
@@ -373,6 +397,39 @@ export class GitHubIntegration {
       } else if (input.action === 'copyPath') {
         await vscode.env.clipboard.writeText(input.path);
         result = { completed: 'Path copied' };
+      } else if (input.action === 'dashboard') {
+        const remotes = new Map((await repositories()).map(repo => [repo.slug.toLowerCase(), repo]));
+        const unavailable: string[] = [];
+        const rows = await Promise.all([...remotes.values()].map(async repo => {
+          try {
+            const pulls = await this.openPulls(repo.slug, session.accessToken, signal, input.version > 0);
+            return pulls.map(pr => ({ repo, number: pr.number, title: pr.title, updated: pr.updated_at,
+              mine: String(pr.user?.id) === session.account.id,
+              review: !!pr.requested_reviewers?.some(user => String(user.id) === session.account.id) }));
+          } catch { unavailable.push(repo.slug); return []; }
+        }));
+        result = { dashboard: rows.flat().sort((a, b) => b.updated.localeCompare(a.updated)), unavailable };
+      } else if (input.action === 'auditPull') {
+        const { files } = await pullFiles(api, input.number, input.sha, input.baseSha, true);
+        const batches: string[] = [];
+        for (const file of files) {
+          const patch = file.patch;
+          if (!patch) continue;
+          for (let offset = 0; offset < patch.length; offset += 14000) {
+            const section = '\n' + file.filename + '\n' + patch.slice(offset, offset + 14000);
+            if (!batches.length || batches[batches.length - 1].length + section.length > 16000) batches.push('');
+            batches[batches.length - 1] += section;
+          }
+        }
+        if (!batches.length) throw new Error('No text patches available for review.');
+        if (batches.length > 1 && !await vscode.window.showInformationMessage('Review all available patches in ' + batches.length + ' Copilot requests?', { modal: true }, 'Review')) throw new Error('Review canceled.');
+        const reports: string[] = [];
+        for (const batch of batches) {
+          controller.signal.throwIfAborted();
+          reports.push(await this.analysis.reviewPullChanges(batch));
+        }
+        const count = files.filter(file => file.patch).length;
+        result = { audit: 'Reviewed available patches for ' + count + ' of ' + input.count + ' files. GitHub may omit or truncate patches.\n\n' + reports.join('\n\n---\n\n') };
       } else if (input.action === 'reviewFile') {
         try {
           result = { audit: await this.analysis.reviewPullChanges(input.path + '\n' + input.patch.slice(0, 12000)) };

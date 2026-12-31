@@ -1,4 +1,4 @@
-import { activityKey, cachedPage, forgetStats, recentStats, rememberStats, favorites, pullActivity, rememberPage, saveFavorites } from './pullSession';
+import { recentDetail, rememberDetail, activityKey, cachedPage, forgetStats, recentStats, rememberStats, favorites, pullActivity, rememberPage, saveFavorites } from './pullSession';
 import { ViewState } from './ViewState';
 import { PullListSkeleton } from './Skeleton';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -171,6 +171,18 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
             setPage(Math.max(1, Math.ceil(matches.length / 30)));
         }
     }, [data, loading, page, end, matches.length]);
+    const [dashboard, setDashboard] = useState(false);
+    const [hover, setHover] = useState<number>();
+    const timer = useRef<number | undefined>(undefined);
+    const stop = () => { window.clearTimeout(timer.current); setHover(undefined); };
+    useEffect(() => {
+        setHover(undefined);
+        return () => window.clearTimeout(timer.current);
+    }, [selected?.slug, dashboard]);
+    const prefetched = usePullQuery(selected, hover ? { action: 'details', number: hover, version: 0 } : undefined);
+    useEffect(() => {
+        if (selected && hover && prefetched && 'details' in prefetched) rememberDetail(activityKey(selected.slug, hover), prefetched);
+    }, [hover, prefetched, selected]);
     const [opened, setOpened] = useState<number>();
     function rememberPosition(number?: number) {
         returnTo.current = { top: list.current?.closest('main')?.scrollTop ?? 0, number };
@@ -201,6 +213,7 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
             if (value) rememberStats(pr.node, value);
         }
     }, [summary, data]);
+    if (dashboard && selected) return <WorkspacePulls repo={selected} back={() => setDashboard(false)} />;
     if (opened && selected) return <PullDetails repo={selected} number={opened} stats={stats[opened]} back={changed => {
         setOpened(undefined);
         if (changed) {
@@ -237,6 +250,7 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
     return <>
         <div className="gh-top" ref={list}>
         <h2>Pull requests {data?.selected && !data.error && <small>{data.pulls.length}{data.more && '+'}</small>}</h2>
+        {selected && <button title="Workspace dashboard" onClick={() => setDashboard(true)}><i className="codicon codicon-dashboard" /> Workspace</button>}
         <div className="gh-states" role="group" aria-label="Pull request status">
             {([
                 ['open', 'Open', 'git-pull-request'],
@@ -312,7 +326,12 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
                 return <article className="gh-pull fade-in" key={pr.number}>
                     <i aria-hidden="true" className={pr.state === 'merged' ? 'codicon codicon-git-merge' : pr.state === 'closed' ? 'codicon codicon-git-pull-request-closed' : pr.draft ? 'codicon codicon-git-pull-request-draft' : 'codicon codicon-git-pull-request'} />
                     <div>
-                        <h3><button className="pr-open" data-pull={pr.number} onClick={() => {
+                        <h3><button className="pr-open" data-pull={pr.number}
+                            onMouseEnter={() => {
+                                stop();
+                                if (!recentDetail(key) && !document.hidden && !loading) timer.current = window.setTimeout(() => setHover(pr.number), 650);
+                            }} onMouseLeave={stop} onClick={() => {
+                            stop();
                             rememberPosition(pr.number);
                             if (pullActivity.delete(key)) onRead();
                             setOpened(pr.number);
@@ -345,6 +364,36 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
                 <span aria-live="polite">Page {page}</span>
                 <button disabled={!!refreshError || loading || (matches.length <= end && (!data.more || state !== 'open' || !!term || filter !== 0))} onClick={() => setPage(page + 1)}>Next</button>
             </nav>}
+        </>}
+    </>;
+}
+
+function WorkspacePulls({ repo, back }: { repo: GitHubRemote; back: () => void }) {
+    const [version, setVersion] = useState(0);
+    const [filter, setFilter] = useState(0);
+    const [open, setOpen] = useState<{ repo: GitHubRemote; number: number }>();
+    const result = usePullQuery(repo, { action: 'dashboard', version });
+    const refresh = () => setVersion(n => n + 1);
+    if (open) return <PullDetails {...open} back={changed => { setOpen(undefined); if (changed) refresh(); }} onViewed={() => undefined} />;
+    const rows = result && 'dashboard' in result ? result.dashboard.filter(row => !filter || (filter === 1 ? row.mine : row.review)) : [];
+    return <>
+        <div className="gc-heading">
+            <button autoFocus onClick={back}><i className="codicon codicon-arrow-left" /> Repository</button>
+            <button disabled={!result} onClick={refresh}><i className="codicon codicon-refresh" /> Refresh</button>
+        </div>
+        <h2>Workspace · Open pull requests</h2>
+        <div className="gh-filters"><div>{filters.map((name, index) =>
+            <button key={name} aria-pressed={filter === index} onClick={() => setFilter(index)}>{name}</button>)}</div></div>
+        {!result ? <PullListSkeleton label="Loading workspace" rows={5} /> : 'error' in result ?
+            <ViewState error message={result.error} action={refresh} /> : 'dashboard' in result && <>
+            {!!result.unavailable.length && <ViewState error message={'Unavailable: ' + result.unavailable.join(', ')} action={refresh} />}
+            {!rows.length && !result.unavailable.length && <ViewState message="No matching pull requests" />}
+            {rows.map(row => <article key={activityKey(row.repo.slug, row.number)} className="gh-pull">
+                <i className="codicon codicon-git-pull-request" />
+                <div><h3><button className="pr-open" onClick={() => setOpen(row)}>{row.repo.slug} #{row.number} · {row.title}</button></h3>
+                    <div className="gh-meta">{row.mine && 'Created by me · '}{row.review && 'Awaiting my review · '}{date.format(new Date(row.updated))}</div>
+                </div>
+            </article>)}
         </>}
     </>;
 }

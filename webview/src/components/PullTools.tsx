@@ -69,6 +69,10 @@ export function PullDetails({ repo, number, back, stats, onViewed }: {
     const [visited, setVisited] = useState({ files: false, discussion: false, checks: false });
     const [tab, setTab] = useState(0);
     const info = result && 'details' in result ? result.details : undefined;
+    const [auditSha, setAuditSha] = useState('');
+    const audit = usePullQuery(repo, info && info.sha === auditSha ? {
+        action: 'auditPull', number, sha: info.sha, baseSha: info.baseSha, count: info.fileCount
+    } : undefined);
     const thread = usePullQuery(repo, visited.discussion && info ? { action: 'discussion', number, version: actions.version } : undefined);
     const changes = usePullQuery(repo, visited.files && info ? { action: 'files', number, sha: info.sha, baseSha: info.baseSha, version: actions.version } : undefined);
     const runs = usePullQuery(repo, info && visited.checks && latest ? { action: 'checks', sha: info.sha, version: actions.version } : undefined);
@@ -87,6 +91,11 @@ export function PullDetails({ repo, number, back, stats, onViewed }: {
         {!result ? <PullSkeleton tab={tab} /> : 'error' in result ? <ViewState error message={result.error} action={actions.refresh} /> : info && <>
             <h3>{info.title}</h3>
             <MergeControls info={info} actions={controls} />
+            <button disabled={controls.busy} onClick={() => setAuditSha(auditSha === info.sha ? '' : info.sha)}>
+                <i className="codicon codicon-sparkle" /> {auditSha !== info.sha ? 'Review PR with Copilot' : audit ? 'Dismiss review' : 'Cancel review'}
+            </button>
+            {auditSha === info.sha && (!audit ? <p role="status">Reviewing available patches…</p> : 'audit' in audit
+                ? <MarkdownPreview markdown={audit.audit} /> : 'error' in audit && <p role="alert">{audit.error}</p>)}
             <div className="gh-filters"><div>
                 {['Description', 'Review & discussion (' + info.commentCount + ')', 'Files (' + info.fileCount + ')', 'Checks'].map((name, index) =>
                     <button key={index} disabled={actions.busy} aria-pressed={tab === index} onClick={() => {

@@ -1,3 +1,4 @@
+import { saveDraft } from './pullSession';
 import { useEffect, useRef, useState } from 'react';
 import type { ExtensionToWebviewMessage, GitHubRemote, MergeMethod, PullAction, PullComment, PullResult } from '../../../src/shared/protocol';
 import { vscode } from '../vscode';
@@ -7,6 +8,8 @@ type Task = Extract<PullAction, { action: 'manage' }>['task'];
 type Info = Extract<PullResult, { details: unknown }>['details'];
 
 export function usePullActions(repo: GitHubRemote, number: number) {
+    const draftKey = JSON.stringify(['review', repo.slug, number]);
+    const submitted = useRef(false);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
@@ -21,6 +24,7 @@ export function usePullActions(repo: GitHubRemote, number: number) {
             const result = data.payload.result;
             if ('error' in result) setError(result.error);
             if ('completed' in result) {
+                if (submitted.current) saveDraft(draftKey);
                 setMessage(result.completed);
                 setChanged(true);
                 setVersion(value => value + 1);
@@ -31,6 +35,7 @@ export function usePullActions(repo: GitHubRemote, number: number) {
     }, []);
     const run = (sha: string, task: Task) => {
         if (active.current) return;
+        submitted.current = task.kind === 'review' || task.kind === 'comment';
         active.current = crypto.randomUUID();
         setBusy(true);
         setMessage('');
@@ -39,7 +44,7 @@ export function usePullActions(repo: GitHubRemote, number: number) {
             request: active.current, repo, input: { action: 'manage', number, sha, task }
         } });
     };
-    return { run, busy, error, message, changed, version, refresh: () => { setError(''); setMessage(''); setVersion(value => value + 1); } };
+    return { draftKey, run, busy, error, message, changed, version, refresh: () => { setError(''); setMessage(''); setVersion(value => value + 1); } };
 }
 
 type Controls = { info: Info; actions: ReturnType<typeof usePullActions> };
@@ -76,9 +81,13 @@ export function MergeControls({ info, actions }: Controls) {
 }
 
 export function Discussion({ info, comments, actions }: Controls & { comments: PullComment[] }) {
-    const [body, setBody] = useState('');
+    const [saved] = useState(() => vscode.getState<{ pullDrafts?: Record<string, { body: string; thread?: number }> }>()?.pullDrafts?.[actions.draftKey]);
+    const [body, setBody] = useState(saved?.body ?? '');
     const [mode, setMode] = useState<'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES'>('COMMENT');
-    const [thread, setThread] = useState<number>();
+    const [thread, setThread] = useState<number | undefined>(saved?.thread);
+    useEffect(() => {
+        saveDraft(actions.draftKey, body ? { body, thread } : undefined);
+    }, [body, thread, actions.draftKey]);
     const editor = useRef<HTMLTextAreaElement>(null);
     return <>
         <div className="pr-editor">

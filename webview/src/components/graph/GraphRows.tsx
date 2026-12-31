@@ -1,3 +1,5 @@
+import { useRef, useEffect } from 'react';
+import { vscode } from '../../vscode';
 import type { MouseEvent } from 'react';
 import type { CommitSummary, GraphSnapshot } from '../../../../src/core/models';
 import { GRAPH_ROW_HEIGHT, formatDate, highlightText, shortRef } from './graphUtils';
@@ -31,6 +33,8 @@ export function GraphRows({
     onSelectUncommitted,
     onOpenContextMenu
 }: GraphRowsProps) {
+    const timer = useRef<number | undefined>(undefined);
+    useEffect(() => () => window.clearTimeout(timer.current), [snapshot.repoRoot]);
     const handleContextMenu = (event: MouseEvent<HTMLButtonElement>, commit: CommitSummary): void => {
         event.preventDefault();
         onOpenContextMenu(commit, { x: event.clientX, y: event.clientY });
@@ -76,6 +80,13 @@ export function GraphRows({
                     <button
                         key={row.commit.hash}
                         data-hash={row.commit.hash}
+                        onMouseEnter={() => {
+                            window.clearTimeout(timer.current);
+                            if (!document.hidden && selectedCommitHash !== row.commit.hash) timer.current = window.setTimeout(() =>
+                                vscode.postMessage({ type: 'warmCommit', payload: { repoRoot: snapshot.repoRoot, commitHash: row.commit.hash } }), 550);
+                        }}
+                        onMouseLeave={() => window.clearTimeout(timer.current)}
+                        onMouseDown={() => window.clearTimeout(timer.current)}
                         onKeyDown={event => {
                             if (event.altKey || event.ctrlKey || event.metaKey) return;
                             const next = event.key === 'ArrowDown' ? row.row + 1 : event.key === 'ArrowUp' ? row.row - 1

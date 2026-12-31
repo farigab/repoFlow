@@ -1,5 +1,5 @@
 import { ViewState } from './ViewState';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import type { ExtensionToWebviewMessage, GitHubRemote, PullFile, PullAction, ReviewProgress } from '../../../src/shared/protocol';
 import { MarkdownPreview } from './MarkdownPreview';
 import { FileIcon } from './FileIcon';
@@ -41,6 +41,25 @@ function Tree({ files, prefix, row, expanded }: { expanded: boolean; files: Pull
         </details>)}
         {leaves.map(row)}
     </>;
+}
+
+// Keep lightweight slots in the tree so native folder collapse and variable patch heights still work.
+const visibility = new WeakMap<Element, (visible: boolean) => void>();
+function FileSlot({ observer, pinned, render }: { observer: IntersectionObserver; pinned: boolean; render: () => React.ReactNode }) {
+    const slot = useRef<HTMLDivElement>(null);
+    const [visible, setVisible] = useState(false);
+    const [focused, setFocused] = useState(false);
+    useEffect(() => {
+        const node = slot.current!;
+        visibility.set(node, setVisible);
+        observer.observe(node);
+        return () => { visibility.delete(node); observer.unobserve(node); };
+    }, [observer]);
+    const show = visible || focused || pinned;
+    return <div ref={slot} className="pf-slot" onFocus={() => setFocused(true)}
+        onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}>
+        {show && render()}
+    </div>;
 }
 
 export function PullFiles({ onViewed, files, repo, base, head, number }: Props) {
@@ -136,7 +155,14 @@ export function PullFiles({ onViewed, files, repo, base, head, number }: Props) 
     const open = (file: PullFile, image = false) => send(file.filename, {
         action: 'fileDiff', base, head, number, image, file: ref(file), sequence: (tree ? treeOrder(visible) : visible).map(ref)
     });
-    const row = (file: PullFile) => {
+    const large = visible.length > 100;
+    const observer = useMemo(() => large && typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(entries => {
+        for (const entry of entries) visibility.get(entry.target)?.(entry.isIntersecting);
+    }, { rootMargin: '600px 0px' }) : undefined, [large]);
+    useEffect(() => () => observer?.disconnect(), [observer]);
+    const row = (file: PullFile) => observer ? <FileSlot key={file.filename} observer={observer}
+        pinned={[discussion, preview, error?.path, audit?.path].includes(file.filename)} render={() => render(file)} /> : render(file);
+    const render = (file: PullFile) => {
         const path = file.filename;
         const threads = progress?.threads.filter(thread => thread.path === path) ?? [];
         const code = codes[file.status] ?? 'M';
@@ -186,11 +212,16 @@ export function PullFiles({ onViewed, files, repo, base, head, number }: Props) 
     };
     return <div className="pf" onKeyDown={event => {
         if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key) || !(event.target instanceof Element) || !event.target.matches('.pf-file')) return;
-        const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('.pf-file')).filter(button => button.getClientRects().length);
-        const index = buttons.indexOf(event.target as HTMLButtonElement);
+        const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(observer ? '.pf-slot' : '.pf-file')).filter(button => button.getClientRects().length);
+        const index = buttons.indexOf((observer ? event.target.closest<HTMLElement>('.pf-slot') : event.target as HTMLElement)!);
         const target = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : index + (event.key === 'ArrowUp' ? -1 : 1);
         event.preventDefault();
-        buttons[target]?.focus();
+        const slot = buttons[target];
+        if (!slot) return;
+        if (!observer) { slot.focus(); return; }
+        slot.scrollIntoView({ block: 'nearest' });
+        visibility.get(slot)?.(true);
+        requestAnimationFrame(() => slot.querySelector<HTMLButtonElement>('.pf-file')?.focus());
     }}>
         {number && <div className="pf-progress">
             <progress value={count} max={files.length || 1} aria-label="Review progress" />
