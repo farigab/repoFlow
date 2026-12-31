@@ -1,3 +1,4 @@
+import { vscode } from '../vscode';
 import { useState } from 'react';
 import { FileIcon } from './FileIcon';
 import type { WorkingTreeFile, WorkingTreeStatus } from '../../../src/core/models';
@@ -10,6 +11,7 @@ function splitPath(path: string): { dir: string; name: string } {
 }
 
 interface FileLinks {
+    root: string;
     icons: Record<string, string>;
     onOpen: (path: string) => void;
 }
@@ -35,7 +37,7 @@ interface FileSectionProps extends FileLinks {
     onDiscard: (file: WorkingTreeFile) => void;
 }
 
-function FileSection({ title, sectionType, files, onPrimaryAction, primaryLabel, onDiscard, query, icons, onOpen }: FileSectionProps) {
+function FileSection({ root, title, sectionType, files, onPrimaryAction, primaryLabel, onDiscard, query, icons, onOpen }: FileSectionProps) {
     const [collapsed, setCollapsed] = useState(false);
     const visible = files.filter(file => file.path.toLowerCase().includes(query));
     if (!visible.length) return null;
@@ -57,6 +59,8 @@ function FileSection({ title, sectionType, files, onPrimaryAction, primaryLabel,
                         {dir && <span>{dir.slice(0, -1)}</span>}
                     </button>
                     <div className="change-item__actions">
+                        {sectionType !== 'conflicts' && <button title={staged ? 'Open staged diff · Unstage selected ranges' : 'Open diff · Stage selected ranges'} aria-label={'Open changes for ' + file.path}
+                            onClick={() => vscode.postMessage({ type: 'workspaceTool', payload: { root, tool: 'stage', path: file.path, staged } })}><i className="codicon codicon-diff" /></button>}
                         <button title={primaryLabel} aria-label={primaryLabel + ' ' + file.path} onClick={() => onPrimaryAction(file)}>
                             <i className={'codicon codicon-' + (staged ? 'remove' : 'add')} />
                         </button>
@@ -71,13 +75,13 @@ function FileSection({ title, sectionType, files, onPrimaryAction, primaryLabel,
     </section>;
 }
 
-export function LocalChangesPanel({ status, icons, onOpen, onStage, onUnstage, onDiscard, onStageAll, onUnstageAll, onDiscardAll, onCommit }: LocalChangesPanelProps) {
+export function LocalChangesPanel({ root, status, icons, onOpen, onStage, onUnstage, onDiscard, onStageAll, onUnstageAll, onDiscardAll, onCommit }: LocalChangesPanelProps) {
     const [filter, setFilter] = useState('');
     const query = filter.trim().toLowerCase();
     const paths = new Set([...status.staged, ...status.unstaged, ...status.conflicted].map(file => file.path));
     const totalChanges = paths.size;
     const matches = query ? [...paths].filter(path => path.toLowerCase().includes(query)).length : totalChanges;
-    const links = { icons, onOpen, query };
+    const links = { root, icons, onOpen, query };
     const conflictedPaths = new Set(status.conflicted.map((file) => file.path));
     const stageableCount = status.unstaged.filter((file) => !conflictedPaths.has(file.path)).length;
 

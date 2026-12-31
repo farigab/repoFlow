@@ -7,6 +7,7 @@ import { BranchPair } from './BranchPair';
 import { RepoDialog } from './RepoDialog';
 
 interface BranchCompareModalProps {
+  pair?: [string, string];
   snapshot: GraphSnapshot;
   result: BranchCompareResult | null;
   onClose: () => void;
@@ -23,15 +24,16 @@ function formatFileStatus(status: string): string {
   }
 }
 
-export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareModalProps) {
-  const localBranches = useMemo(() => snapshot.branches.filter((branch) => !branch.remote), [snapshot.branches]);
+export function BranchCompareModal({ pair, snapshot, result, onClose }: BranchCompareModalProps) {
+  const localBranches = useMemo(() => snapshot.branches.filter(branch => !branch.remote), [snapshot.branches]);
+  const refs = useMemo(() => [...localBranches, ...snapshot.branches.filter(branch => branch.remote)], [snapshot.branches, localBranches]);
   const currentBranch = snapshot.localChanges.currentBranch ?? localBranches[0]?.shortName ?? '';
   const defaultBase = localBranches.find((branch) => branch.shortName === 'main' || branch.shortName === 'master')?.shortName ?? currentBranch;
-  const fallbackTarget = localBranches.find((branch) => branch.shortName !== defaultBase)?.shortName ?? '';
-  const defaultTarget = currentBranch || fallbackTarget;
+  const fallbackTarget = refs.find((branch) => branch.shortName !== defaultBase)?.shortName ?? '';
+  const defaultTarget = currentBranch === defaultBase ? fallbackTarget : currentBranch;
 
-  const [baseRef, setBaseRef] = useState(defaultBase);
-  const [targetRef, setTargetRef] = useState(defaultTarget);
+  const [baseRef, setBaseRef] = useState(pair?.[0] ?? defaultBase);
+  const [targetRef, setTargetRef] = useState(pair?.[1] ?? defaultTarget);
   const [pendingCompare, setPendingCompare] = useState<{ baseRef: string; targetRef: string } | null>(null);
 
   const read = useReadError('compareBranches', snapshot.repoRoot, JSON.stringify([baseRef, targetRef]));
@@ -51,6 +53,8 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
     vscode.postMessage({ type: 'compareBranches', payload: { repoRoot: snapshot.repoRoot, baseRef, targetRef } });
   };
 
+  useEffect(() => { if (pair) handleCompare(); }, [pair]);
+
   const handleOpenChangedFileDiff = (file: BranchCompareFile) => {
     const request: DiffRequest = {
       repoRoot: snapshot.repoRoot,
@@ -65,7 +69,7 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
 
   return (
     <RepoDialog
-      title="Compare branches"
+      title={pair ? "Compare commits" : "Branch divergence"}
       context="Repository tools"
       onClose={onClose}
       onCancel={null}
@@ -75,14 +79,14 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
         </button>
       }
     >
-      <BranchPair
+      {pair ? <p><code>{baseRef.slice(0, 8)}</code> → <code>{targetRef.slice(0, 8)}</code></p> : <BranchPair
         compare
-        branches={localBranches}
+        branches={refs}
         source={baseRef}
         target={targetRef}
         onSourceChange={setBaseRef}
         onTargetChange={setTargetRef}
-      />
+      />}
       {isComparing && (read.error ? <ViewState error message={read.error} action={handleCompare} /> : <CompareSkeleton />)}
       {matchingResult ? (
         <section className="dialog-section compare-result">
@@ -101,10 +105,10 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
               <span className="compare-metric__label">files</span>
             </div>
           </div>
-          <p className="compare-summary"><code>{matchingResult.targetRef}</code> compared with <code>{matchingResult.baseRef}</code></p>
+          <p className="compare-summary"><code>{pair ? targetRef.slice(0, 8) : matchingResult.targetRef}</code> compared with <code>{pair ? baseRef.slice(0, 8) : matchingResult.baseRef}</code></p>
           <div className="compare-columns">
             <div>
-              <h4>Commits in target ({matchingResult.commitsAhead.length})</h4>
+              <h4>Only in target ({matchingResult.commitsAhead.length})</h4>
               <div className="compare-list">
                 {matchingResult.commitsAhead.length > 0
                   ? matchingResult.commitsAhead.map((commit) => (
@@ -117,7 +121,7 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
               </div>
             </div>
             <div>
-              <h4>Commits in base ({matchingResult.commitsBehind.length})</h4>
+              <h4>Only in base ({matchingResult.commitsBehind.length})</h4>
               <div className="compare-list">
                 {matchingResult.commitsBehind.length > 0
                   ? matchingResult.commitsBehind.map((commit) => (
@@ -149,7 +153,7 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
                     <span className="compare-file__stats">+{file.additions} / -{file.deletions}</span>
                   </button>
                 ))
-                : <ViewState message="No file differences between branch tips." />}
+                : <ViewState message="No file differences." />}
             </div>
           </div>
         </section>

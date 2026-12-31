@@ -51,7 +51,9 @@ export function GraphToolbar({
         ...(hash ? [{ name: 'Time Machine · ' + hash.slice(0, 8), icon: 'history', run: () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'browse', hash } }), disabled: false }] : []),
         { name: 'Draft Commit Message with Copilot', icon: 'sparkle', run: draftMessage }
     ];
+    const launch = (tool: 'tags' | 'bookmarks' | 'settings') => vscode.postMessage({ type: 'workspaceTool', payload: { root: repoRoot, tool } });
     const shortcuts: [string, () => void][] = [
+        ['Tags', () => launch('tags')], ['Favorites and Recent', () => launch('bookmarks')], ['Extension Settings', () => launch('settings')],
         ['GitHub', onOpenGithub], ['Find in History', onSearch], ['New Pull Request', onOpenPR],
         ['Worktree Manager', onOpenWorktreeModal],
         ['Git Stash', onOpenStashModal], ['Compare Branches', onOpenBranchCompareModal],
@@ -171,7 +173,10 @@ export function GraphToolbar({
                     <button type="button" onClick={() => runMenuAction(onOpenDeleteBranches)}>
                         <i className="codicon codicon-trash" aria-hidden="true" /> Delete Local Branches
                     </button>
+                    <button onClick={() => runMenuAction(() => launch('tags'))}><i className="codicon codicon-tag" /> Tags</button>
+                    <button onClick={() => runMenuAction(() => launch('bookmarks'))}><i className="codicon codicon-star-empty" /> Favorites and Recent</button>
                     <div className="context-menu__separator" />
+                    <button onClick={() => runMenuAction(() => launch('settings'))}><i className="codicon codicon-settings" /> Extension Settings</button>
                     <button type="button" onClick={() => runMenuAction(onOpenSettings)}>
                         <i className="codicon codicon-settings-gear" aria-hidden="true" /> Repository Settings
                     </button>

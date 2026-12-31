@@ -1,3 +1,4 @@
+import { GitCommandRunner } from '../../infrastructure/git/GitCommandRunner';
 import { historyTool } from './HistoryTools';
 import * as path from 'node:path';
 import { readFile } from 'node:fs/promises';
@@ -6,7 +7,7 @@ import { CommitAnalysisService } from '../../application/analysis/CommitAnalysis
 import type { GitFetchCoordinator } from '../../application/fetch/GitFetchCoordinator';
 import type { GraphFilters, GraphSnapshot } from '../../core/models';
 import type { GitRepository } from '../../core/ports/GitRepository';
-import { assertCommitHash } from '../../shared/gitInputValidation';
+import { assertCommitHash, assertSafeRelativeGitPath } from '../../shared/gitInputValidation';
 import type { ExtensionToWebviewMessage, WebviewToExtensionMessage } from '../../shared/protocol';
 import { buildRepoStatusBarText, buildRepoSummary } from '../../shared/repoSummary';
 import { GitGraphHostServices } from './GitGraphHostServices';
@@ -21,6 +22,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = 'repoFlow.graphPanel';
   public static readonly viewId = 'repoFlow.graphView';
 
+  private readonly sendPreferences: () => Promise<void>;
   private readonly host: GitGraphHostServices;
   private readonly messageHandlers: MessageHandlerMap;
   private currentPanel?: vscode.WebviewPanel;
@@ -36,6 +38,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
   private graphRequest?: AbortController;
   private fileThemeIcons?: Record<string, string>;
 
+  public rememberRepository?: (root: string, branch?: string) => void;
   public readonly github: GitHubIntegration;
   private readonly extensionUri: vscode.Uri;
 
@@ -72,8 +75,61 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
     context.subscriptions.push(vscode.authentication.onDidChangeSessions(event => {
       if (event.provider.id === 'github') void github.check();
     }));
+    const preferences = () => {
+      const config = vscode.workspace.getConfiguration('repoFlow');
+      return postMessage({ type: 'preferences', payload: { compact: config.get('appearance.compact', false), prefetch: config.get('performance.prefetch', true) } });
+    };
+    context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('repoFlow')) void preferences(); }));
+    this.sendPreferences = preferences;
     this.messageHandlers = {
       ...github.handlers(),
+      workspaceTool: async ({ tool, root, hash, path: file, staged }) => {
+        if (root !== await repository.resolveRepositoryRoot()) throw new Error('Repository changed. Refresh History.');
+        if (tool === 'settings') await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:farigab.repoflow');
+        if (tool === 'tags' || tool === 'bookmarks') await vscode.commands.executeCommand('repoFlow.' + tool);
+        if (tool === 'favoriteCommit' && hash) await vscode.commands.executeCommand('repoFlow.favoriteCommit', assertCommitHash(hash));
+        if (tool === 'stage' && file) {
+          const uri = vscode.Uri.file(path.join(root, assertSafeRelativeGitPath(file)));
+          type NativeGit = { getAPI(version: 1): { toGitUri(uri: vscode.Uri, ref: string): vscode.Uri } };
+          const git = (await vscode.extensions.getExtension<NativeGit>('vscode.git')?.activate())?.getAPI(1);
+          if (!git) throw new Error('Enable the built-in Git extension to stage ranges.');
+          const changes = await repository.getLocalChanges(root);
+          const entry = (staged ? changes.staged : changes.unstaged).find(item => item.path === file);
+          if (!entry) throw new Error('File status changed. Refresh Local Changes.');
+          if (staged && entry.indexStatus === 'M') {
+            await vscode.commands.executeCommand('vscode.diff', git.toGitUri(uri, 'HEAD'), git.toGitUri(uri, ''),
+              path.basename(file) + ' (Index)');
+          } else {
+            await vscode.commands.executeCommand('git.openChange', uri);
+          }
+          vscode.window.setStatusBarMessage('Select changed lines in the diff and choose Stage Selected Ranges or Unstage Selected Ranges.', 7000);
+        }
+      },
+      smartCommit: async ({ root, action, request, message, amend }) => {
+        const runner = new GitCommandRunner(output);
+        try {
+          if (root !== await repository.resolveRepositoryRoot()) throw new Error('Repository changed. Reopen Smart commit.');
+          const history = () => runner.run(root, ['log', '-20', '--format=%s'], { logErrors: false }).catch(() => '');
+          if (action === 'history') {
+            await postMessage({ type: 'commitReply', payload: { request, messages: [...new Set((await history()).split('\n').filter(Boolean))] } });
+            return;
+          }
+          if (action === 'draft') {
+            const diff = await runner.run(root, ['diff', '--cached', '--no-ext-diff', '--no-textconv']);
+            if (!diff) throw new Error('Stage changes first.');
+            const suggestion = await commitAnalysis.draftCommit((await history()).slice(0, 2000), diff.slice(0, 18000));
+            await postMessage({ type: 'commitReply', payload: { request, suggestion } });
+            return;
+          }
+          if (action !== 'commit' || !message?.trim()) throw new Error('Enter a commit message.');
+          if (amend && !await vscode.window.showWarningMessage('Replace the latest commit with the staged changes?', { modal: true }, 'Amend')) throw new Error('Amend canceled.');
+          await repository.commit(root, message.trim(), amend);
+          await postMessage({ type: 'commitReply', payload: { request } });
+          this.onRepositoryChanged?.();
+        } catch (e) {
+          await postMessage({ type: 'commitReply', payload: { request, error: e instanceof Error ? e.message : 'Commit failed.' } });
+        }
+      },
       historyTool: input => historyTool(input, repository, commitAnalysis, output, refresh),
       warmCommit: async input => {
         if (input.repoRoot === await repository.resolveRepositoryRoot()) {
@@ -146,14 +202,16 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
     }, undefined, this.viewDisposables);
   }
 
-  public async openOrReveal(): Promise<boolean> {
+  public async openOrReveal(preferred?: string): Promise<boolean> {
     const roots = await this.repository.getRepositoryRoots();
     if (roots.length === 0) {
       throw new Error('No Git repository found in the current workspace.');
     }
 
     let selectedRoot = roots[0]!;
-    if (roots.length > 1) {
+    if (preferred && !roots.includes(preferred)) throw new Error('Repository is no longer open.');
+    if (preferred) selectedRoot = preferred;
+    else if (roots.length > 1) {
       const items = roots.map((root) => {
         const folderName = root.split(/[\\/]/).filter(Boolean).pop() ?? root;
         const relativePath = vscode.workspace.workspaceFolders
@@ -231,9 +289,9 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
     return true;
   }
 
-  public async openAndRevealCommit(commitHash: string): Promise<void> {
+  public async openAndRevealCommit(commitHash: string, preferred?: string): Promise<void> {
     const trustedCommitHash = assertCommitHash(commitHash);
-    if (!await this.openOrReveal()) {
+    if (!await this.openOrReveal(preferred)) {
       return;
     }
     this.selectedCommitHash = trustedCommitHash;
@@ -280,6 +338,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       }
 
       received = true;
+      this.rememberRepository?.(snapshot.repoRoot, snapshot.localChanges.currentBranch);
       await this.postMessage({ type: 'graphSnapshot', payload: snapshot });
       if (snapshot.filters.limit === 200 && !snapshot.filters.author && !snapshot.filters.search && snapshot.filters.includeRemotes) {
         // Keep the initial history only. Never persist remote URLs, hooks or working files.
@@ -348,6 +407,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
   private async handleMessage(message: WebviewToExtensionMessage): Promise<void> {
     try {
       if (message.type === 'ready') {
+        void this.sendPreferences();
         await this.updateFileThemeIcons();
         const preview = this.context.workspaceState.get<GraphSnapshot>('history.preview.v1');
         if (preview && this.filters.limit === 200 && !this.filters.author && !this.filters.search && this.filters.includeRemotes

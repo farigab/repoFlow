@@ -39,7 +39,13 @@ export interface ReviewThread {
   comments: { databaseId: number; body: string; author?: { login: string } }[];
 }
 export interface ReviewProgress { viewed: string[]; threads: ReviewThread[] }
+export interface SavedSearch { state: PullState; query: string; filter: number }
+export type HubPage = 'Actions' | 'Issues' | 'Notifications';
+export interface HubRow { id: number; title: string; detail: string; status: string; body?: string }
 export type PullAction =
+  | { action: 'hub'; page: HubPage; version: number; offset: number }
+  | { action: 'readiness'; number: number; sha: string; version: number }
+  | { action: 'hubTask'; task: 'cancel' | 'rerun' | 'logs' | 'branch' | 'filters'; id: number; search?: SavedSearch }
   | { action: 'progress'; number: number; head: string }
   | { action: 'viewed'; number: number; head: string; path: string; viewed: boolean }
   | { action: 'auditPull'; number: number; sha: string; baseSha: string; count: number }
@@ -66,6 +72,9 @@ export type PullAction =
   | { action: 'create'; options: PullOptions; head: string; base: string; title: string; body: string; draft: boolean };
 
 export type PullResult =
+  | { rows: HubRow[]; more: boolean }
+  | { savedSearch: SavedSearch }
+  | { readiness: { decision: string; checks: string; approvals: number; unresolved: number; partial: boolean } }
   | { dashboard: Array<{ repo: GitHubRemote; number: number; title: string; updated: string; mine: boolean; review: boolean }>; unavailable: string[] }
   | { progress: ReviewProgress }
   | { viewed: boolean; path: string }
@@ -85,6 +94,8 @@ export type PullResult =
   | { error: string };
 
 export type WebviewToExtensionMessage =
+  | { type: 'smartCommit'; payload: { root: string; request: string; action: 'history' | 'draft' | 'commit'; message?: string; amend?: boolean } }
+  | { type: 'workspaceTool'; payload: { tool: 'tags' | 'bookmarks' | 'settings' | 'favoriteCommit' | 'stage'; hash?: string; path?: string; staged?: boolean; root: string } }
   | { type: 'historyTool'; payload: { repoRoot: string; tool: 'browse' | 'cleanup' | 'message'; hash?: string } }
   | { type: 'warmCommit'; payload: { repoRoot: string; commitHash: string } }
   | { type: 'saveDraft'; payload: { account: string; key: string; value?: unknown } }
@@ -167,6 +178,8 @@ export type WebviewToExtensionMessage =
   | { type: 'undoTo'; payload: { repoRoot: string; hash: string; ref: string } };
 
 export type ExtensionToWebviewMessage =
+  | { type: 'preferences'; payload: { compact: boolean; prefetch: boolean } }
+  | { type: 'commitReply'; payload: { request: string; messages?: string[]; suggestion?: string; error?: string } }
   | { type: 'syncing'; payload: boolean }
   | { type: 'fileIconTheme'; payload: { icons: Record<string, string> } }
   | { type: 'readError'; payload: { request: 'compareBranches' | 'loadRebaseReview' | 'selectCommit' | 'loadRebasePlan' | 'loadPullRequestTemplates'; key: string; root: string; message: string } }

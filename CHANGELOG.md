@@ -1,9 +1,11 @@
 # Changelog
 
+
 ## 1.4.7 - 2026-12-30
 
 ### GitHub and pull requests
 
+- **Added:** Actions, issues, linked branches, saved filters, activity notifications, merge readiness and a mark-viewed action in native PR diffs.
 - **Added:** Browse open PRs across repositories in the **Workspace** dashboard. VS Code notifies you about comments, approvals and failed checks on your PRs in the active repository.
 - **Added:** Composer and discussion drafts survive restarts. Disconnecting clears the current account's drafts in this workspace.
 
@@ -35,6 +37,7 @@
 
 ### History tools
 
+- **Added:** Native range staging from Local Changes, Smart commit, revision comparison, file and line history, full-file blame, previous revision and GitHub permalinks.
 - **Added:** Press Alt+/ to search the **Command Palette**. Browse files at a commit with **Time Machine** without checking it out.
 - **Added:** Draft a commit subject with Copilot using staged changes and recent commit messages.
 - **Added:** **Branch Cleanup** finds merged or inactive local branches and branches without an upstream. Only branches merged into HEAD and not checked out in a worktree are eligible for deletion after confirmation.
@@ -42,6 +45,7 @@
 
 ### Branches, conflicts, and rebase
 
+- **Changed:** Branch comparison highlights commits unique to each side.
 - **Changed:** Branch creation now offers **Feature** (`feature/`) and **Custom** in place of **Feat** and **Other**.
 - **Added:** Delete nested local branches from a folder after confirmation. The current branch and remote branches are preserved.
 - **Added:** Ask Copilot to suggest resolutions for multiple text conflicts during a merge or rebase. Review each diff, apply selected changes, mark files resolved, and continue the operation. Binary conflicts remain manual.
@@ -49,6 +53,7 @@
 
 ### Interface and maintenance
 
+- **Added:** Mini Graph, local branch and commit favorites, recent repositories and branches, tag management, compact spacing and controls for notifications and prefetching.
 - **Changed:** Filter Local Changes by path, collapse file groups and open files in the editor. Theme icons and compact actions make long lists easier to scan.
 - **Changed:** Review discussion cards show the author and file context. Preview Markdown before posting and use **Hide bots** to focus on human replies.
 - **Changed:** Git Blame loads commit statistics on hover, reuses cached results and includes a **Copy SHA** action.

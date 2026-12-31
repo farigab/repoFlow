@@ -41,6 +41,13 @@ Explore Git history, review changes, and handle everyday repository work from an
 
 The graph also includes context actions for checkout, cherry-pick, branch creation, rebase planning, and copying a commit hash.
 
+## Working with changes
+
+- In **Local Changes**, open a file's diff with its diff icon. Select changed lines and use VS Code's **Stage Selected Ranges** or **Unstage Selected Ranges**. Use **Commit** to open Smart commit. Enter a free-form message or choose a Conventional Commit type and scope. Reuse a recent subject or review a Copilot draft before applying it.
+- In **History**, right-click a commit and choose **Select for comparison**, then right-click a second commit and choose **Compare with…**. **Compare Branches** shows unique commits on each side and changed files.
+- Right-click in a tracked file and open **Git Graph Explorer** for file history, line history, previous revision, full-file blame or a GitHub permalink. Permalinks point to HEAD. Push the commit before sharing.
+- Expand **Mini Graph** in Source Control to see recent commits. Toggle favorites from a commit or local branch's context menu. Open **Favorites and Recent**, **Tags** or **Extension Settings** from History's overflow menu. Publishing tags, switching branches and deleting local tags require confirmation.
+
 ## Settings
 
 | Setting | Default | Description |
@@ -74,6 +81,10 @@ History keeps a bounded preview of the last repository's initial graph in VS Cod
 ## GitHub and pull requests
 
 Open **GitHub** beside the search button in **History** to connect through VS Code and browse open pull requests. Choose a repository and remote, search by title or number, or filter by author and direct review requests. The extension reads GitHub.com remotes from the built-in Git extension. Lists are shown in groups of 30. Pin a PR to keep it above the most recently updated results for that account and repository. The list shows viewed files alongside CI and review status. Returning from a PR restores your filters, search, page, focus and scroll position.
+
+**Actions** lists workflow runs. Open a job log in VS Code, request a rerun or cancel a run after confirmation. **Issues** lists open issues and lets you create a linked branch on GitHub from the default branch. These actions require appropriate repository permissions. **Notifications** shows this session's review requests and activity on your PRs for the monitored repository. **Saved filters** stores the current state, author/reviewer filter and search in workspace storage for the connected account.
+
+In a PR, expand **Merge readiness** for conflicts, checks, review decisions and unresolved discussions. In a native PR diff, use the checkmark to mark the file viewed and the arrows to move between files.
 
 Choose **Workspace** to browse open PRs across GitHub remotes and filter your own PRs or review requests. **Review PR with Copilot** reviews available text patches in batches. GitHub can truncate patches or omit binary content. The extension sends the available text patches to the configured model and displays results locally without posting comments.
 

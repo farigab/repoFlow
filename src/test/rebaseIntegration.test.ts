@@ -1,3 +1,4 @@
+import { fileRevisions } from '../infrastructure/git/FileRevisions';
 import { cleanupCandidates } from '../infrastructure/git/BranchCleanup';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
@@ -249,4 +250,28 @@ test('Branch Cleanup excludes protected and checked-out branches and distinguish
   const list = await cleanupCandidates((...args) => git(root, args));
   assert.deepEqual(list.map(row => [row.label, row.safe]), [['feature/done', true], ['feature/open', false]]);
   assert.match(list[1].description, /No upstream/);
+});
+
+test('File history follows a rename and resolves earlier blob names', async t => {
+  const { root, base } = await makeRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await git(root, ['mv', 'base.txt', 'renamed file.txt']);
+  await git(root, ['commit', '-m', 'rename']);
+  await commitFile(root, 'renamed file.txt', 'new content\n', 'edit');
+  const history = fileRevisions(await git(root, ['log', '--follow', '--name-status', '-z', '--format=%x00%H%x09%as%x09%s', '--', 'renamed file.txt']), 'renamed file.txt');
+  assert.deepEqual(history.map(row => row.file), ['renamed file.txt', 'renamed file.txt', 'base.txt']);
+  assert.equal(history[2].hash, base);
+  assert.equal(await git(root, ['show', history[2].hash + ':' + history[2].file]), 'base');
+  assert.match(await git(root, ['log', '--no-patch', '--format=%H', '-L', '1,1:renamed file.txt']), /[a-f0-9]{40}/);
+});
+
+test('Tag and recent branch operations keep changes local until explicit publication', async t => {
+  const { root, base } = await makeRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await git(root, ['tag', '-a', '-m', 'release', '--', 'test-tag', 'HEAD']);
+  assert.equal(await git(root, ['rev-parse', 'refs/tags/test-tag^{commit}']), base);
+  await git(root, ['tag', '-d', '--', 'test-tag']);
+  await git(root, ['branch', 'feature/recent']);
+  await git(root, ['switch', '--no-guess', '--', 'feature/recent']);
+  assert.equal(await git(root, ['branch', '--show-current']), 'feature/recent');
 });

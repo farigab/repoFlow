@@ -82,7 +82,7 @@ export function GraphRows({
                         data-hash={row.commit.hash}
                         onMouseEnter={() => {
                             window.clearTimeout(timer.current);
-                            if (!document.hidden && selectedCommitHash !== row.commit.hash) timer.current = window.setTimeout(() =>
+                            if (document.body.dataset.prefetch !== 'false' && !document.hidden && selectedCommitHash !== row.commit.hash) timer.current = window.setTimeout(() =>
                                 vscode.postMessage({ type: 'warmCommit', payload: { repoRoot: snapshot.repoRoot, commitHash: row.commit.hash } }), 550);
                         }}
                         onMouseLeave={() => window.clearTimeout(timer.current)}

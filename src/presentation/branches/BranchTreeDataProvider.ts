@@ -48,7 +48,7 @@ export class BranchTreeItem extends vscode.TreeItem {
       this.branch = b;
       this.description = BranchTreeItem.resolveDescription(b);
       this.tooltip = [b.shortName, b.current && 'Current branch', b.upstream && 'Tracking ' + b.upstream].filter(Boolean).join(' · ');
-      this.contextValue = 'branch';
+      this.contextValue = b.remote ? 'branch' : 'localBranch';
       this.iconPath = b.current
         ? new vscode.ThemeIcon('check', new vscode.ThemeColor('gitDecoration.addedResourceForeground'))
         : new vscode.ThemeIcon('git-branch');
@@ -95,6 +95,7 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
 
   private roots: BranchTreeItem[] = [];
 
+  public rememberRepository?: (root: string, branch?: string) => void;
   private badges?: Map<string, string>;
   public constructor(private readonly repository: GitQueryPort, private readonly getBadges?: (root: string) => Map<string, string>) { }
 
@@ -143,6 +144,7 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
       return;
     }
 
+    this.rememberRepository?.(repoRoot, branches.find(item => item.current)?.shortName);
     this.badges = this.getBadges?.(repoRoot);
     const local = branches.filter((b) => !b.remote);
     const remote = branches.filter((b) => b.remote);

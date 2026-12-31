@@ -27,15 +27,19 @@ export class ReviewEditor {
   private readonly replies = new WeakMap<vscode.CommentThread, number>();
 
   register(context: vscode.ExtensionContext, navigate: (repo: GitHubRemote, input: DiffInput) => Promise<void>,
+    mark: (repo: GitHubRemote, input: DiffInput) => Promise<void>,
     post: (comment: LineComment) => Promise<{ id: number; author: string }>) {
     this.controller.commentingRangeProvider = {
       provideCommentingRanges: document => this.revisions.get(document.uri.toString())?.ranges
     };
-    const move = async (delta: number) => {
+    const active = () => {
       const tab = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
       const uri = tab instanceof vscode.TabInputTextDiff ? tab.modified : vscode.window.activeTextEditor?.document.uri;
       const image = [...this.images].find(([panel]) => panel.active)?.[1];
-      const revision = image ?? (uri && this.revisions.get(uri.toString()));
+      return image ?? (uri && this.revisions.get(uri.toString()));
+    };
+    const move = async (delta: number) => {
+      const revision = active();
       if (!revision) return;
       const { repo, input } = revision;
       const index = input.sequence.findIndex(file => file.filename === input.file.filename);
@@ -47,6 +51,11 @@ export class ReviewEditor {
       await navigate(repo, { ...input, file });
     };
     context.subscriptions.push(this.controller,
+      vscode.commands.registerCommand('repoFlow.markViewed', async () => {
+        const revision = active();
+        if (!revision?.input.number) { void vscode.window.showInformationMessage('Open a published PR file to mark it viewed.'); return; }
+        await mark(revision.repo, revision.input);
+      }),
       vscode.commands.registerCommand('repoFlow.previousPRFile', () => move(-1)),
       vscode.commands.registerCommand('repoFlow.nextPRFile', () => move(1)),
       vscode.commands.registerCommand('repoFlow.postPRComment', async ({ thread, text }: vscode.CommentReply) => {

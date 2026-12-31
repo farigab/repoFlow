@@ -1,3 +1,5 @@
+import { MarkdownPreview } from './MarkdownPreview';
+import type { HubPage, PullAction, SavedSearch } from '../../../src/shared/protocol';
 import { recentDetail, rememberDetail, activityKey, cachedPage, forgetStats, recentStats, rememberStats, favorites, pullActivity, rememberPage, saveFavorites } from './pullSession';
 import { ViewState } from './ViewState';
 import { PullListSkeleton } from './Skeleton';
@@ -171,6 +173,39 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
             setPage(Math.max(1, Math.ceil(matches.length / 30)));
         }
     }, [data, loading, page, end, matches.length]);
+    const [hub, setHub] = useState<HubPage>();
+    const [offset, setOffset] = useState(1);
+    const [revision, setRevision] = useState(0);
+    const [notice, setNotice] = useState('');
+    const [pending, setPending] = useState('');
+    const hubResult = usePullQuery(selected, hub ? { action: 'hub', page: hub, offset, version: revision } : undefined);
+    function runTask(task: Extract<PullAction, { action: 'hubTask' }>['task'], id = 0, search?: SavedSearch) {
+        if (!selected || pending) return;
+        const request = crypto.randomUUID();
+        setPending(request);
+        setNotice('');
+        vscode.postMessage({ type: 'githubCompose', payload: { repo: selected, request, input: { action: 'hubTask', task, id, search } } });
+    }
+    useEffect(() => {
+        if (!pending) return;
+        const receive = ({ data }: MessageEvent<ExtensionToWebviewMessage>) => {
+            if (data.type !== 'githubComposeResult' || data.payload.request !== pending) return;
+            setPending('');
+            const result = data.payload.result;
+            if ('savedSearch' in result) {
+                setFilter(result.savedSearch.filter);
+                setQuery(result.savedSearch.query);
+                setState(result.savedSearch.state);
+                reload(selected, false, result.savedSearch.state);
+            } else if ('error' in result) setNotice(result.error);
+            else if ('completed' in result) {
+                setNotice(result.completed);
+                if (hub && result.completed) setRevision(v => v + 1);
+            }
+        };
+        window.addEventListener('message', receive);
+        return () => window.removeEventListener('message', receive);
+    }, [pending, selected, hub]);
     const [dashboard, setDashboard] = useState(false);
     const [hover, setHover] = useState<number>();
     const timer = useRef<number | undefined>(undefined);
@@ -178,7 +213,7 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
     useEffect(() => {
         setHover(undefined);
         return () => window.clearTimeout(timer.current);
-    }, [selected?.slug, dashboard]);
+    }, [selected?.slug, dashboard, hub]);
     const prefetched = usePullQuery(selected, hover ? { action: 'details', number: hover, version: 0 } : undefined);
     useEffect(() => {
         if (selected && hover && prefetched && 'details' in prefetched) rememberDetail(activityKey(selected.slug, hover), prefetched);
@@ -198,7 +233,7 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
     }, [opened, compose, loading, page, data?.more, matches.length, end]);
     const visible = matches.slice(end - 30, end);
     const missing = visible.filter(pr => !recentStats(pr.node));
-    const summary = usePullQuery(data?.selected, !typing && !refreshError && !opened && !compose && missing.length ? {
+    const summary = usePullQuery(data?.selected, !typing && !refreshError && !opened && !compose && !hub && !dashboard && missing.length ? {
         action: 'stats', nodes: missing.map(pr => pr.node).sort(), version: data!.request + statsRevision
     } : undefined);
     const stats: Record<number, PullStats> = {};
@@ -213,6 +248,35 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
             if (value) rememberStats(pr.node, value);
         }
     }, [summary, data]);
+    if (hub && selected && !opened) return <>
+        <div className="gc-heading">
+            <button autoFocus disabled={!!pending} onClick={() => { setHub(undefined); setNotice(''); }}><i className="codicon codicon-arrow-left" /> Pull requests</button>
+            <button disabled={!!pending || !hubResult} onClick={() => setRevision(n => n + 1)}><i className="codicon codicon-refresh" /> Refresh</button>
+        </div>
+        <h2>{hub} · {selected.slug}</h2>
+        {(pending || notice) && <p role="status">{pending ? 'Working…' : notice}</p>}
+        {!hubResult ? <PullListSkeleton label={'Loading ' + hub} rows={4} /> : 'error' in hubResult ?
+            <ViewState error message={hubResult.error} action={() => setRevision(n => n + 1)} /> : 'rows' in hubResult && <>
+            {!hubResult.rows.length && <ViewState message={hub === 'Notifications' ? 'No new activity this session.' : 'No results on this page.'} />}
+            {hubResult.rows.map((row, i) => <div className="hub-row" key={row.id + '-' + i}>
+                <div><strong>#{row.id} · {row.title}</strong><div className="gh-meta">{row.status} · {hub === 'Notifications' ? new Date(row.detail).toLocaleString('en-US') : row.detail}</div></div>
+                {hub === 'Actions' ? <>
+                    <button disabled={!!pending} onClick={() => runTask('logs', row.id)}>Job logs</button>
+                    {['queued','in_progress','waiting','pending','requested'].includes(row.status) ?
+                        <button disabled={!!pending} onClick={() => runTask('cancel', row.id)}>Cancel run…</button> :
+                        <button disabled={!!pending} onClick={() => runTask('rerun', row.id)}>Re-run…</button>}
+                </> : hub === 'Issues' ? <>
+                    <button disabled={!!pending} onClick={() => runTask('branch', row.id)}><i className="codicon codicon-git-branch" /> Create linked branch…</button>
+                    <details><summary>Description</summary><MarkdownPreview markdown={row.body || 'No description.'} /></details>
+                </> : <button onClick={() => setOpened(row.id)}>Open PR</button>}
+            </div>)}
+            {(offset > 1 || hubResult.more) && <div className="gc-heading">
+                <button disabled={!!pending || offset === 1} onClick={() => setOffset(offset - 1)}>Previous</button>
+                <span>Page {offset}</span>
+                <button disabled={!!pending || !hubResult.more} onClick={() => setOffset(offset + 1)}>Next</button>
+            </div>}
+        </>}
+    </>;
     if (dashboard && selected) return <WorkspacePulls repo={selected} back={() => setDashboard(false)} />;
     if (opened && selected) return <PullDetails repo={selected} number={opened} stats={stats[opened]} back={changed => {
         setOpened(undefined);
@@ -294,6 +358,13 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
             <i className="codicon codicon-git-pull-request-create" /> New pull request
         </button>}
         </div>
+        {selected && <nav className="hub-nav" aria-label="Repository tools">
+            {(['Actions', 'Issues', 'Notifications'] as const).map((name, index) => <button key={name} disabled={!!pending} onClick={() => {
+                setNotice(''); setOffset(1); setRevision(0); setHub(name);
+            }}><i className={'codicon codicon-' + ['run-all', 'issues', 'bell'][index]} /> {name}</button>)}
+            <button disabled={!!pending} onClick={() => runTask('filters', 0, { filter, query, state })}><i className="codicon codicon-bookmark" /> Saved filters</button>
+        </nav>}
+        {notice && <p role="status">{notice}</p>}
         {(!data || (data.selected && !data.error)) && (
             <div className="gh-filters">
                 <div role="group" aria-label="Filter pull requests">
@@ -329,7 +400,7 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
                         <h3><button className="pr-open" data-pull={pr.number}
                             onMouseEnter={() => {
                                 stop();
-                                if (!recentDetail(key) && !document.hidden && !loading) timer.current = window.setTimeout(() => setHover(pr.number), 650);
+                                if (!recentDetail(key) && document.body.dataset.prefetch !== 'false' && !document.hidden && !loading) timer.current = window.setTimeout(() => setHover(pr.number), 650);
                             }} onMouseLeave={stop} onClick={() => {
                             stop();
                             rememberPosition(pr.number);

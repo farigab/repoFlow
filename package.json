@@ -54,6 +54,9 @@
     "configuration": {
       "title": "Git Graph Explorer",
       "properties": {
+        "repoFlow.notifications.enabled": { "type": "boolean", "default": true, "description": "Show GitHub activity notifications." },
+        "repoFlow.appearance.compact": { "type": "boolean", "default": false, "description": "Use compact spacing in History and GitHub." },
+        "repoFlow.performance.prefetch": { "type": "boolean", "default": true, "description": "Preload details when hovering over commits and pull requests." },
         "repoFlow.autoFetch.enabled": {
           "type": "boolean",
           "default": true,
@@ -75,6 +78,7 @@
     },
     "views": {
       "scm": [
+        {"id":"repoFlow.mini","name":"Mini Graph","visibility":"collapsed","when":"gitOpenRepositoryCount != 0"},
         {
           "id": "repoFlow.branchesView",
           "name": "Branches",
@@ -88,6 +92,15 @@
       { "command": "repoFlow.nextPRFile", "key": "alt+shift+down", "when": "resourceScheme == repoflow-pr && isInDiffEditor || activeWebviewPanelId == repoFlow.imageDiff" }
     ],
     "commands": [
+      {"command":"repoFlow.fileHistory","title":"Git Graph Explorer: File History"},
+      {"command":"repoFlow.lineHistory","title":"Git Graph Explorer: Line History"},
+      {"command":"repoFlow.fileBlame","title":"Git Graph Explorer: Toggle File Blame"},
+      {"command":"repoFlow.previousRevision","title":"Git Graph Explorer: Compare Previous Revision"},
+      {"command":"repoFlow.permalink","title":"Git Graph Explorer: Copy GitHub Permalink"},
+      {"command":"repoFlow.tags","title":"Git Graph Explorer: Manage Tags"},
+      {"command":"repoFlow.bookmarks","title":"Git Graph Explorer: Favorites and Recently Used"},
+      {"command":"repoFlow.favoriteBranch","title":"Git Graph Explorer: Toggle Favorite Branch"},
+      {"command":"repoFlow.markViewed","title":"Git Graph Explorer: Mark PR File Viewed","icon":"$(check)"},
       { "command": "repoFlow.previousPRFile", "title": "Previous PR File", "icon": "$(arrow-up)" },
       { "command": "repoFlow.nextPRFile", "title": "Next PR File", "icon": "$(arrow-down)" },
       { "command": "repoFlow.postPRComment", "title": "Post comment" },
@@ -161,8 +174,12 @@
         "icon": "$(git-merge)"
       }
     ],
+    "submenus": [{"id":"repoFlow.fileTools","label":"Git Graph Explorer"}],
     "menus": {
+      "editor/context": [{"submenu":"repoFlow.fileTools","when":"resourceScheme == file","group":"navigation@8"}],
+      "repoFlow.fileTools": [{"command":"repoFlow.fileHistory"},{"command":"repoFlow.lineHistory"},{"command":"repoFlow.fileBlame"},{"command":"repoFlow.previousRevision"},{"command":"repoFlow.permalink"}],
       "editor/title": [
+        {"command":"repoFlow.markViewed","when":"resourceScheme == repoflow-pr && isInDiffEditor || activeWebviewPanelId == repoFlow.imageDiff","group":"navigation@3"},
         { "command": "repoFlow.previousPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff", "group": "navigation@1" },
         { "command": "repoFlow.nextPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff", "group": "navigation@2" }
       ],
@@ -204,14 +221,15 @@
         }
       ],
       "view/item/context": [
+        {"command":"repoFlow.favoriteBranch","when":"view == repoFlow.branchesView && viewItem == localBranch","group":"1_actions@3"},
         {
           "command": "repoFlow.branches.checkout",
-          "when": "view == repoFlow.branchesView && viewItem == branch",
+          "when": "view == repoFlow.branchesView && viewItem =~ /^(branch|localBranch)$/",
           "group": "inline@1"
         },
         {
           "command": "repoFlow.branches.delete",
-          "when": "view == repoFlow.branchesView && viewItem == branch",
+          "when": "view == repoFlow.branchesView && viewItem =~ /^(branch|localBranch)$/",
           "group": "inline@2"
         },
         {
@@ -221,17 +239,17 @@
         },
         {
           "command": "repoFlow.branches.checkout",
-          "when": "view == repoFlow.branchesView && viewItem == branch",
+          "when": "view == repoFlow.branchesView && viewItem =~ /^(branch|localBranch)$/",
           "group": "1_actions@1"
         },
         {
           "command": "repoFlow.branches.merge",
-          "when": "view == repoFlow.branchesView && viewItem == branch",
+          "when": "view == repoFlow.branchesView && viewItem =~ /^(branch|localBranch)$/",
           "group": "1_actions@2"
         },
         {
           "command": "repoFlow.branches.delete",
-          "when": "view == repoFlow.branchesView && viewItem == branch",
+          "when": "view == repoFlow.branchesView && viewItem =~ /^(branch|localBranch)$/",
           "group": "2_destructive@1"
         },
         {
@@ -241,6 +259,8 @@
         }
       ],
       "commandPalette": [
+        {"command":"repoFlow.favoriteBranch","when":"false"},
+        {"command":"repoFlow.markViewed","when":"resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff"},
         { "command": "repoFlow.previousPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff" },
         { "command": "repoFlow.nextPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff" },
         { "command": "repoFlow.postPRComment", "when": "false" },

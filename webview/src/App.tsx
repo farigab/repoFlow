@@ -1,3 +1,4 @@
+import { SmartCommit } from './components/SmartCommit';
 import { activityKey, rememberDetail, changeAccount, pullActivity } from './components/pullSession';
 import { ViewState, useReadError } from './components/ViewState';
 import { HistorySkeleton } from './components/HistorySkeleton';
@@ -124,6 +125,10 @@ export function App() {
             const message = event.data;
 
             switch (message.type) {
+                case 'preferences':
+                    document.body.classList.toggle('rf-compact', message.payload.compact);
+                    document.body.dataset.prefetch = String(message.payload.prefetch);
+                    return;
                 case 'syncing': setSyncing(message.payload); return;
                 case 'graphError':
                     setGraphError(message.payload.message);
@@ -190,6 +195,8 @@ export function App() {
                     setAnalysisModelOptions(message.payload.options);
                     return;
                 case 'revealCommit': {
+                    setGithubOpen(false);
+                    setIsUncommittedSelected(false);
                     const { commitHash } = message.payload;
                     // Prime the guard so the commitDetail message that follows is accepted.
                     requestedCommitHashRef.current = commitHash;
@@ -415,10 +422,11 @@ export function App() {
         vscode.postMessage({ type, payload: { repoRoot: snapshot.repoRoot } });
     }, [snapshot]);
 
-    const handleCommit = useCallback((): void => {
-        if (!snapshot) return;
-        vscode.postMessage({ type: 'commitChangesPrompt', payload: { repoRoot: snapshot.repoRoot } });
-    }, [snapshot]);
+    const [commitRoot, setCommitRoot] = useState('');
+    const closeCommit = useCallback(() => setCommitRoot(''), []);
+    const handleCommit = () => setCommitRoot(snapshot?.repoRoot ?? '');
+    const [compareFrom, setCompareFrom] = useState<{ root: string; hash: string }>();
+    const [comparePair, setComparePair] = useState<[string, string]>();
 
     const handleContextAction = useCallback((action: 'checkout' | 'cherryPick' | 'revert' | 'drop' | 'createBranch' | 'merge' | 'rebase' | 'reset' | 'copyHash' | 'copySubject' | 'openTerminal'): void => {
         if (!snapshot || !contextMenu) {
@@ -655,7 +663,7 @@ export function App() {
                 {showSidebar ? (
                     <aside className="sidebar">
                         {isUncommittedSelected && (snapshot.localChanges.staged.length + snapshot.localChanges.unstaged.length + snapshot.localChanges.conflicted.length) > 0
-                            ? <LocalChangesPanel key={snapshot.repoRoot} icons={fileThemeIcons} onOpen={handleOpenConflictFile}
+                            ? <LocalChangesPanel root={snapshot.repoRoot} key={snapshot.repoRoot} icons={fileThemeIcons} onOpen={handleOpenConflictFile}
                                 status={snapshot.localChanges}
                                 onStage={handleStageFile}
                                 onUnstage={handleUnstageFile}
@@ -695,8 +703,15 @@ export function App() {
                 ) : null}
             </section>
 
+            {commitRoot === snapshot.repoRoot && <SmartCommit root={commitRoot} count={snapshot.localChanges.staged.length} close={closeCommit} />}
             {contextMenu ? (
-                <div className="context-menu" style={{ left: contextMenu.x, top: contextMenu.y }}>
+                <div className="context-menu" style={{ left: Math.max(0, Math.min(contextMenu.x, window.innerWidth - 320)), top: Math.max(0, Math.min(contextMenu.y, window.innerHeight - 510)) }}>
+                    <button onClick={() => { setCompareFrom({ root: snapshot.repoRoot, hash: contextMenu.commit.hash }); setContextMenu(null); }}>Select for comparison</button>
+                    {compareFrom?.root === snapshot.repoRoot && compareFrom.hash !== contextMenu.commit.hash && <button onClick={() => {
+                        setComparePair([compareFrom.hash, contextMenu.commit.hash]);
+                        setCompareResult(null); setBranchCompareOpen(true); setContextMenu(null);
+                    }}>Compare with {compareFrom.hash.slice(0, 8)}</button>}
+                    <button onClick={() => { vscode.postMessage({ type: 'workspaceTool', payload: { root: snapshot.repoRoot, tool: 'favoriteCommit', hash: contextMenu.commit.hash } }); setContextMenu(null); }}>Toggle favorite</button>
                     <button type="button" onClick={() => {
                         vscode.postMessage({ type: 'historyTool', payload: { repoRoot: snapshot.repoRoot, tool: 'browse', hash: contextMenu.commit.hash } });
                         setContextMenu(null);
@@ -780,10 +795,10 @@ export function App() {
                 />
             ) : null}
             {branchCompareOpen && snapshot ? (
-                <BranchCompareModal
+                <BranchCompareModal pair={comparePair}
                     snapshot={snapshot}
                     result={compareResult}
-                    onClose={() => setBranchCompareOpen(false)}
+                    onClose={() => { setBranchCompareOpen(false); setComparePair(undefined); }}
                 />
             ) : null}
             {rebasePlannerOpen && snapshot ? (

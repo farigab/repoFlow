@@ -619,3 +619,11 @@ label.branch-row { cursor: pointer; }
   .repo-settings .stash-tabs { gap: 14px; }
   .repo-settings .stash-tabs i, .branch-manager .branch-row__upstream { display: none; }
 }
+
+.smart-commit { margin: 0; border: none; min-width: 0; padding-inline: 0; }
+.smart-commit .dialog-actions > * { flex: 1 1 110px; min-width: 0; }
+.repo-dialog .smart-commit textarea { height: 140px; padding: 10px; background: var(--vscode-input-background); resize: vertical; }
+.smart-commit [role=alert] { color: var(--danger); }
+.rf-compact .graph > .panel__header { padding-block: 3px; min-height: 40px; }
+.rf-compact .github-screen .gh-pull { padding-block: 8px; }
+.rf-compact .changes .change-item { min-height: 30px; padding-block: 1px; }

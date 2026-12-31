@@ -1,3 +1,4 @@
+import { registerWorkspaceTools } from './presentation/commands/WorkspaceTools';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { CommitAnalysisService } from './application/analysis/CommitAnalysisService';
@@ -54,10 +55,12 @@ export function activate(context: vscode.ExtensionContext): void {
     showCollapseAll: true
   });
 
+  const updateTools = registerWorkspaceTools(context, repository, graphViewProvider, output, () => refreshCoordinator.requestRefresh('repo-command'));
+  branchTreeProvider.rememberRepository = updateTools.record;
   refreshCoordinator = new RefreshCoordinator({
     clearTransientCaches: () => repository.clearTransientCaches(),
     invalidateBlameCache: () => blameController.invalidateCache(),
-    refreshBranchTree: () => branchTreeProvider.refresh(),
+    refreshBranchTree: () => { branchTreeProvider.refresh(); updateTools.refresh(); },
     refreshGraph: () => graphViewProvider.refresh(),
     refreshLocal: () => graphViewProvider.refreshLocal(),
     output

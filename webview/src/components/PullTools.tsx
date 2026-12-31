@@ -69,6 +69,8 @@ export function PullDetails({ repo, number, back, stats, onViewed }: {
     const [visited, setVisited] = useState({ files: false, discussion: false, checks: false });
     const [tab, setTab] = useState(0);
     const info = result && 'details' in result ? result.details : undefined;
+    const [showReady, setShowReady] = useState(false);
+    const ready = usePullQuery(repo, showReady && info ? { action: 'readiness', version: actions.version, sha: info.sha, number } : undefined);
     const [auditSha, setAuditSha] = useState('');
     const audit = usePullQuery(repo, info && info.sha === auditSha ? {
         action: 'auditPull', number, sha: info.sha, baseSha: info.baseSha, count: info.fileCount
@@ -91,6 +93,21 @@ export function PullDetails({ repo, number, back, stats, onViewed }: {
         {!result ? <PullSkeleton tab={tab} /> : 'error' in result ? <ViewState error message={result.error} action={actions.refresh} /> : info && <>
             <h3>{info.title}</h3>
             <MergeControls info={info} actions={controls} />
+            {info.state === 'open' && <details className="merge-ready" onToggle={event => setShowReady(event.currentTarget.open)}>
+                <summary><i className="codicon codicon-checklist" /> Merge readiness</summary>
+                {!ready ? <p role="status">Checking requirements…</p> : 'error' in ready ? <ViewState error message={ready.error} action={actions.refresh} /> :
+                    'readiness' in ready && <>
+                    <div className="hub-nav">
+                        <span>{info.draft ? 'Draft' : info.mergeable === null ? 'Checking conflicts' : info.mergeable ? 'No conflicts' : 'Conflicts'}</span>
+                        <span>Checks · {ready.readiness.checks}</span>
+                        <span>Approvals · {ready.readiness.approvals}</span>
+                        <span>Review · {ready.readiness.decision.replaceAll('_', ' ')}</span>
+                        <span>Unresolved · {ready.readiness.unresolved}</span>
+                    </div>
+                    {ready.readiness.partial && <p>Counts cover the first 100 reviews and threads.</p>}
+                    <small>GitHub merge status · {info.mergeState}</small>
+                </>}
+            </details>}
             <button disabled={controls.busy} onClick={() => setAuditSha(auditSha === info.sha ? '' : info.sha)}>
                 <i className="codicon codicon-sparkle" /> {auditSha !== info.sha ? 'Review PR with Copilot' : audit ? 'Dismiss review' : 'Cancel review'}
             </button>
