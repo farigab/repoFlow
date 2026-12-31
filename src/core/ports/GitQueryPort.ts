@@ -14,6 +14,7 @@ import type {
 
 export interface GitQueryPort {
   clearTransientCaches(): void;
+  releaseHistory(): void;
   getRepositoryRoots(): Promise<string[]>;
   resolveRepositoryRoot(preferredPath?: string): Promise<string>;
   setSelectedRepositoryRoot(repoRoot: string): Promise<void>;
@@ -27,7 +28,7 @@ export interface GitQueryPort {
   readBlobContent(repoRoot: string, ref: string, path: string): Promise<string>;
   getRepoConfig(repoRoot: string): Promise<RepoGitConfig>;
   listStashes(repoRoot: string): Promise<StashEntry[]>;
-  getBlame(repoRoot: string, relativeFilePath: string): Promise<BlameEntry[]>;
+  getBlame(repoRoot: string, relativeFilePath: string, startLine?: number): Promise<BlameEntry[]>;
   getCommitStats(repoRoot: string, commitHash: string): Promise<CommitStats>;
   resolveHeadHash(repoRoot: string): Promise<string>;
   listWorktrees(repoRoot: string): Promise<WorktreeEntry[]>;

@@ -12,3 +12,5 @@ tsconfig.json
 .gitattributes
 dist/**/*.map
 media/repoFlow.gif
+scripts/**
+publish.bat

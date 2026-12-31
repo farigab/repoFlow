@@ -135,3 +135,11 @@ Binary conflicts are not sent to the model and must be resolved manually.
 ## Feedback
 
 Report issues or suggest improvements on the [GitHub repository](https://github.com/farigab/repoFlow/issues).
+
+## Reliability and verification
+
+Git Graph Explorer rejects concurrent writes to the same working directory while leaving history reads and other repositories available. This guard covers extension operations only. Branch switches made outside the extension are detected through the checkout's HEAD file, including linked worktrees. Focus and terminal events provide additional checks.
+
+The GitHub list keeps the last available data during a temporary failure and retries after 3, 10 and 30 seconds while visible and online. Returning online can resume failed reads. The extension does not replay mutations or automatically retry rate-limited responses.
+
+Run `npm ci` and `npm run verify` with Node 22 and Chrome, Chromium or Edge installed. Set `CHROME_PATH` to the browser executable if necessary. The verification workflow runs lint, TypeScript, Git tests, browser tests of the built Webview, packaging and validation of `out-test/repoflow.vsix`. The browser tests use a simulated VS Code message bridge and GitHub responses. The Windows publishing script publishes that same verified file only after all steps succeed.

@@ -1,3 +1,4 @@
+import { withGitWrite } from '../../infrastructure/git/GitWrites';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { CommitAnalysisService } from '../../application/analysis/CommitAnalysisService';
@@ -502,23 +503,13 @@ export class RepoMessageHandlers {
   }
 
   private async handleStageAllFiles(payload: PayloadFor<'stageAllFiles'>): Promise<void> {
-    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
-    const status = await this.options.repository.getLocalChanges(repoRoot);
-    const conflicts = new Set(status.conflicted.map((file) => file.path));
-    const files = status.unstaged.filter((file) => !conflicts.has(file.path));
-    if (files.length === 0) return;
-    await this.options.host.executeRepositoryAction('Staging all changes...', async () => {
-      for (const file of files) await this.options.repository.stageFile(repoRoot, assertSafeRelativeGitPath(file.path));
-    }, undefined, 'local');
+    const root = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    await this.options.host.executeRepositoryAction('Staging all changes...', () => this.options.repository.updateIndex(root, false), undefined, 'local');
   }
 
   private async handleUnstageAllFiles(payload: PayloadFor<'unstageAllFiles'>): Promise<void> {
-    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
-    const status = await this.options.repository.getLocalChanges(repoRoot);
-    if (status.staged.length === 0) return;
-    await this.options.host.executeRepositoryAction('Unstaging all changes...', async () => {
-      for (const file of status.staged) await this.options.repository.unstageFile(repoRoot, assertSafeRelativeGitPath(file.path));
-    }, undefined, 'local');
+    const root = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    await this.options.host.executeRepositoryAction('Unstaging all changes...', () => this.options.repository.updateIndex(root, true), undefined, 'local');
   }
 
   private async handleDiscardAllFiles(payload: PayloadFor<'discardAllFiles'>): Promise<void> {
@@ -537,13 +528,13 @@ export class RepoMessageHandlers {
     });
     if (!confirmed) return;
 
-    await this.options.host.executeRepositoryAction('Discarding all changes...', async () => {
+    await this.options.host.executeRepositoryAction('Discarding all changes...', () => withGitWrite(repoRoot, 'discard', async () => {
       for (const file of files) {
         const filePath = assertSafeRelativeGitPath(file.path);
         const tracked = file.indexStatus !== '?' && file.workTreeStatus !== '?';
         await this.options.repository.discardFile(repoRoot, filePath, tracked, file.indexStatus === 'A');
       }
-    }, undefined, 'local');
+    }), undefined, 'local');
   }
 
   private async handleCommitChangesPrompt(payload: PayloadFor<'commitChangesPrompt'>): Promise<void> {

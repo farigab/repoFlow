@@ -1,3 +1,4 @@
+import { withGitWrite } from '../../infrastructure/git/GitWrites';
 import * as vscode from 'vscode';
 import type { GitRepository } from '../../core/ports/GitRepository';
 import type { GitCommandRunner } from '../../infrastructure/git/GitCommandRunner';
@@ -51,12 +52,14 @@ export async function historyWorkflow(tool: string, root: string, repo: GitRepos
     if (!await vscode.window.showWarningMessage('Apply ' + ordered.length + ' commits to ' + branch + '?', {
       modal: true, detail: ordered.map(row => row.description + '  ' + row.label).join('\n')
     }, 'Cherry-pick')) return;
-    if (head !== await repo.resolveHeadHash(root) || branch !== await git('branch', '--show-current') || await git('status', '--porcelain')) {
-      throw new Error('Target changed. Review and retry.');
-    }
-    await repo.checkpoint(root);
-    try { await git('cherry-pick', ...ordered.map(row => row.hash)); }
-    finally { repo.clearTransientCaches(); refresh(); }
+    await withGitWrite(root, 'cherry-pick', async () => {
+      if (head !== await repo.resolveHeadHash(root) || branch !== await git('branch', '--show-current') || await git('status', '--porcelain')) {
+        throw new Error('Target changed. Review and retry.');
+      }
+      await repo.checkpoint(root);
+      try { await git('cherry-pick', ...ordered.map(row => row.hash)); }
+      finally { repo.clearTransientCaches(); refresh(); }
+    });
     return;
   }
   const branches = await repo.getBranches(root);

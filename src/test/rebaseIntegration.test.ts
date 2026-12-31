@@ -1,3 +1,6 @@
+import { parseBlameOutput } from '../infrastructure/git/GitParsers';
+import { monitorHead } from '../infrastructure/watchers/HeadMonitor';
+import { withGitWrite } from '../infrastructure/git/GitWrites';
 import { protectedBranch, sensitiveFiles, diffTotals } from '../infrastructure/git/WorkflowSafety';
 import { fileRevisions } from '../infrastructure/git/FileRevisions';
 import { cleanupCandidates } from '../infrastructure/git/BranchCleanup';
@@ -313,5 +316,55 @@ test('quick switch target and multi-pick preserve parent-before-child order', as
     assert.deepEqual(commits, [a, b]);
     await git(root, ['cherry-pick', ...commits]);
     assert.equal(await fs.readFile(path.join(root, 'one.txt'), 'utf8'), 'two');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('actual Git writes block concurrent staging while reads remain available', async () => {
+  const { root, base } = await makeRepo();
+  try {
+    const runner = new GitCommandRunner(output);
+    const add = async () => runner.run(root, ['add', '--', 'base.txt']);
+    let finish!: () => void;
+    const operation = withGitWrite(root, 'rebase', () => new Promise<void>(done => { finish = done; }));
+    await assert.rejects(add(), /busy with rebase/);
+    assert.equal(await runner.run(root, ['rev-parse', 'HEAD']), base);
+    finish();
+    await operation;
+    await add();
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('external branch switches at the same commit are detected once in main and linked worktrees', async () => {
+  const { root } = await makeRepo();
+  const linked = path.join(root, 'linked');
+  try {
+    await git(root, ['worktree', 'add', '-b', 'linked', linked]);
+    for (const [index, checkout] of [root, linked].entries()) {
+      let changes = 0;
+      const watcher = await monitorHead(checkout, () => changes++);
+      try {
+        await git(checkout, ['switch', '-c', 'alternate-' + index]);
+        for (let i = 0; i < 60 && !changes; i++) await new Promise(done => setTimeout(done, 50));
+        assert.equal(changes, 1, 'HEAD watcher should detect the switch without focus events');
+        await watcher.check();
+        assert.equal(changes, 1);
+        watcher.dispose();
+        await git(checkout, ['switch', '-']);
+        await watcher.check();
+        assert.equal(changes, 1);
+      } finally { watcher.dispose(); }
+    }
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('windowed blame keeps absolute line numbers across the 512-line boundary', async () => {
+  const { root } = await makeRepo();
+  try {
+    const hash = await commitFile(root, 'rows.txt', Array.from({ length: 630 }, (_, i) => 'Line ' + i).join('\n'), 'large file');
+    const entries = parseBlameOutput(await git(root, ['blame', '-L', '513,+512', '--follow', '--root', '--porcelain', '--', 'rows.txt']));
+    assert.equal(entries.length, 118);
+    assert.equal(entries[0].lineNumber, 513);
+    assert.equal(entries.at(-1)?.lineNumber, 630);
+    assert.equal(entries[0].commitHash, hash);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });

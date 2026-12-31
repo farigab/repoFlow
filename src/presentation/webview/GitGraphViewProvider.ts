@@ -117,20 +117,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       },
       localBatch: async ({ root, paths, staged }) => {
         if (root !== await repository.resolveRepositoryRoot() || !Array.isArray(paths) || !paths.length || typeof staged !== 'boolean') throw new Error('Invalid selection.');
-        const status = await repository.getLocalChanges(root);
-        const entries = new Map((staged ? status.staged : status.unstaged).map(file => [file.path, file]));
-        const files = new Set<string>();
-        for (const name of paths) {
-          const file = entries.get(assertSafeRelativeGitPath(name));
-          if (!file || file.conflicted) throw new Error('File status changed. Review your selection.');
-          files.add(file.path);
-          if (staged && file.indexStatus === 'R' && file.originalPath) files.add(assertSafeRelativeGitPath(file.originalPath));
-        }
-        const runner = new GitCommandRunner(output);
-        const unborn = staged && !await runner.run(root, ['rev-parse', '--verify', '--quiet', 'HEAD'], { logErrors: false }).catch(() => '');
-        const action = !staged ? ['add'] : unborn ? ['rm', '--cached', '--quiet'] : ['restore', '--staged'];
-        await runner.run(root, ['--literal-pathspecs', ...action, '--pathspec-from-file=-', '--pathspec-file-nul'], { input: [...files].join('\0') + '\0' });
-        repository.clearTransientCaches();
+        await repository.updateIndex(root, staged, paths);
         this.onRepositoryChanged?.('local');
       },
       changeStats: async ({ root, request }) => {
@@ -230,6 +217,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
 
     webviewView.onDidDispose(() => {
       this.currentView = undefined;
+      if (!this.currentPanel) { this.graphRequest?.abort(); this.repository.releaseHistory(); }
       for (const disposable of this.viewDisposables) { disposable.dispose(); }
       this.viewDisposables = [];
     }, undefined, this.viewDisposables);
@@ -313,7 +301,10 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
 
     panel.onDidDispose(() => {
       this.currentPanel = undefined;
-      if (!this.currentView?.visible) this.graphRequest?.abort();
+      if (!this.currentView?.visible) {
+        this.graphRequest?.abort();
+        this.repository.releaseHistory();
+      }
       for (const disposable of this.panelDisposables) { disposable.dispose(); }
       this.panelDisposables = [];
     }, undefined, this.panelDisposables);

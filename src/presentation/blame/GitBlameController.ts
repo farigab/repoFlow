@@ -77,6 +77,7 @@ const BLAME_DECORATION = vscode.window.createTextEditorDecorationType({
 interface BlameCacheEntry {
   headHash: string;
   /** 0-based index → BlameEntry for line (lineNumber - 1) */
+  start: number;
   byLine: BlameEntry[];
 }
 
@@ -138,6 +139,10 @@ export class GitBlameController implements vscode.Disposable {
           this.output.appendLine(`[blame-diff] ${message}`);
           void vscode.window.showErrorMessage(`Git Graph Explorer: ${message}`);
         }
+      }),
+      vscode.workspace.onDidCloseTextDocument(doc => {
+        this.blameCache.delete(doc.uri.fsPath);
+        this.activeDecoration.delete(doc.uri.fsPath);
       }),
       vscode.workspace.onDidSaveTextDocument((doc) => {
         this.blameCache.delete(doc.uri.fsPath);
@@ -232,21 +237,24 @@ export class GitBlameController implements vscode.Disposable {
       const cacheKey = filePath;
       let cached = this.blameCache.get(cacheKey);
 
-      if (cached?.headHash !== headHash) {
-        const entries = await this.repository.getBlame(repoRoot, relativeFilePath);
+      const start = Math.floor(line / 512) * 512;
+      if (cached?.headHash !== headHash || cached.start !== start) {
+        const entries = await this.repository.getBlame(repoRoot, relativeFilePath, start + 1);
 
         if (!current()) return;
         const byLine: BlameEntry[] = [];
         for (const entry of entries) {
-          byLine[entry.lineNumber - 1] = entry;
+          byLine[entry.lineNumber - start - 1] = entry;
         }
 
-        cached = { headHash, byLine };
+        cached = { headHash, start, byLine };
+        this.blameCache.delete(cacheKey);
         this.blameCache.set(cacheKey, cached);
+        if (this.blameCache.size > 12) this.blameCache.delete(this.blameCache.keys().next().value!);
       }
 
       if (!current()) return;
-      const entry = cached.byLine[line];
+      const entry = cached.byLine[line - start];
 
       // Line has no blame data — happens when the document has unsaved changes
       // and the cursor is on a new/modified line that git hasn't seen yet.

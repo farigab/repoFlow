@@ -61,6 +61,8 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
     const skipRequest = useRef(!startComposer && !!cachedPage(root, preferences?.state ?? 'open', undefined, true));
     const [pins, setPins] = useState(() => favorites(account));
     const [refreshError, setRefreshError] = useState('');
+    const recover = useRef(false);
+    const attempts = useRef(0);
     const [statsRevision, setStatsRevision] = useState(0);
     const returnTo = useRef<{ top: number; number?: number } | undefined>(undefined);
     const list = useRef<HTMLDivElement>(null);
@@ -90,6 +92,8 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
 
     function reload(repo?: GitHubRemote, keepList = false, nextState = state, preservePage = false) {
         activeRequest.current = '';
+        attempts.current = 0;
+        recover.current = false;
         setRefreshError('');
         setChoice(repo);
         if (!keepList) setData(cachedPage(initialRoot, nextState, repo));
@@ -109,6 +113,7 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
             if (activeRequest.current !== request) return;
             activeRequest.current = '';
             vscode.postMessage({ type: 'cancelGitHubRead', payload: { request } });
+            recover.current = true;
             setRefreshError('GitHub took too long to respond.');
             setLoading(false);
         }, 30000);
@@ -118,10 +123,14 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
             window.clearTimeout(timeout);
             const next = message.payload;
             if (next.error && next.transient) {
+                recover.current = !next.limited;
                 setRefreshError(next.error);
                 setLoading(false);
                 return;
             }
+            recover.current = false;
+            attempts.current = 0;
+            setRefreshError('');
             if (resolveOnly && next.selected && !next.error) {
                 setData(next);
                 setRepositories(next.repositories);
@@ -151,6 +160,27 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
             vscode.postMessage({ type: 'cancelGitHubRead', payload: { request } });
         };
     }, [requestedRoot, requestedRemote, chunk, refresh, state]);
+
+    useEffect(() => {
+        if (!refreshError || loading || !recover.current) return;
+        const retry = () => {
+            if (!navigator.onLine || document.hidden || activeRequest.current || !recover.current) return;
+            recover.current = false;
+            attempts.current++;
+            skipRequest.current = false;
+            setLoading(true);
+            setRefresh(value => value + 1);
+        };
+        const delay = [3000, 10000, 30000][attempts.current];
+        const timer = delay && window.setTimeout(retry, delay);
+        window.addEventListener('online', retry);
+        document.addEventListener('visibilitychange', retry);
+        return () => {
+            window.clearTimeout(timer);
+            window.removeEventListener('online', retry);
+            document.removeEventListener('visibilitychange', retry);
+        };
+    }, [refreshError, loading, refresh]);
 
     const typing = query !== settledQuery;
     const term = query.trim().toLowerCase();

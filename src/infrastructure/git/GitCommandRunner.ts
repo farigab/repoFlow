@@ -1,3 +1,4 @@
+import { withGitWrite, writeCommand } from './GitWrites';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -74,6 +75,12 @@ export class GitCommandRunner {
   ) { }
 
   public async run(repoRoot: string, args: string[], options?: GitRunOptions): Promise<string> {
+    const operation = writeCommand(args);
+    const run = () => this.execute(repoRoot, args, options);
+    return operation ? withGitWrite(repoRoot, operation, run) : run();
+  }
+
+  private async execute(repoRoot: string, args: string[], options?: GitRunOptions): Promise<string> {
     if (options?.logCommand !== false) {
       this.output.appendLine(formatGitCommandForLog(repoRoot, args));
     }

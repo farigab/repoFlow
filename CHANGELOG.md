@@ -71,7 +71,13 @@
 - **Added:** Ask Copilot to suggest resolutions for multiple text conflicts during a merge or rebase. Review each diff, apply selected changes, mark files resolved, and continue the operation. Binary conflicts remain manual.
 - **Fixed:** Restored progress reporting for standalone rebases.
 
-### Performance
+### Reliability and performance
+
+- Git Graph Explorer blocks overlapping writes in the same checkout while allowing reads and operations in other repositories. The busy indicator stays visible until all active operations finish.
+- History detects branch switches from the terminal, including in linked worktrees and during background fetches. It also checks HEAD when the window regains focus.
+- The GitHub PR list keeps existing results during temporary outages and retries after 3, 10 and 30 seconds. Failed reads can resume when connectivity returns. The extension respects rate limits and never automatically replays writes.
+- Stage All and Unstage All update the index in one batch and skip unresolved conflicts.
+- Inline blame loads 512 lines at a time. Bounded caches and releasing graph data when History closes reduce memory use in large repositories.
 
 - History reuses graph connections when loading more commits or adding new commits in a straight line.
 - Views share cached history and commit details, combine concurrent branch and status reads, and cancel obsolete requests when no other view needs them.
@@ -80,6 +86,9 @@
 - **Output > Git Graph Explorer** flags Git commands taking at least one second with `[slow git]` and their duration.
 
 ### Interface and maintenance
+
+- Added browser tests for large file lists, multi-selection, Smart Commit, GitHub reconnection and rate limits.
+- CI and the Windows publishing script run automated checks and validate the VSIX manifest, bundled assets and license files. The publishing script uploads the exact package that passed validation.
 
 - **Removed:** The redundant Mini Graph view and its extra Git history queries. **Branches** and the built-in VS Code **Graph** remain available in Source Control.
 

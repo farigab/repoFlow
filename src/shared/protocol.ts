@@ -30,7 +30,7 @@ export interface GitHubPull {
 }
 export interface GitHubPage {
   request: string; repositories: GitHubRemote[]; selected?: GitHubRemote;
-  pulls: GitHubPull[]; more: boolean; error?: string; transient?: boolean;
+  pulls: GitHubPull[]; more: boolean; error?: string; transient?: boolean; limited?: boolean;
 }
 
 export type DiffFile = Pick<PullFile, 'sha' | 'filename' | 'previous_filename' | 'status'>;
@@ -92,7 +92,7 @@ export type PullResult =
   | { branches: string[]; base: string }
   | { mergeBase: string; ahead: number; behind: number; files: PullFile[]; commits: string[]; duplicate?: number }
   | { number: number; warning?: string }
-  | { error: string };
+  | { error: string; offline?: boolean };
 
 export type WebviewToExtensionMessage =
   | { type: 'localBatch'; payload: { root: string; paths: string[]; staged: boolean } }

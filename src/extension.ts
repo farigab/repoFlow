@@ -85,7 +85,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   autoFetchService.start();
   registerGitWatchers(scope => {
-    if (scope === 'local' || !fetchCoordinator.isFetchActiveOrRecentlyCompleted()) {
+    if (scope === 'head' || scope === 'local' || !fetchCoordinator.isFetchActiveOrRecentlyCompleted()) {
       refreshCoordinator.requestRefresh(scope ?? 'git-watcher');
     }
   }, context.subscriptions);

@@ -335,6 +335,9 @@
     "watch": "node ./esbuild.mjs --watch",
     "typecheck": "tsc -p ./tsconfig.json --noEmit",
     "lint": "eslint . --ext .ts,.tsx",
+    "test:webview": "node --test scripts/webview.test.mjs",
+    "verify:vsix": "npm run build && npm run test:webview && vsce package --no-dependencies --out out-test/repoflow.vsix && node scripts/validate-vsix.mjs out-test/repoflow.vsix",
+    "verify": "npm run lint && npm test && npm run verify:vsix",
     "pretest": "tsc -p ./tsconfig.json --outDir out-test",
     "test": "node --test out-test/src/test/buildGraphRows.test.js out-test/src/test/gitParsers.test.js out-test/src/test/gitOperationParsers.test.js out-test/src/test/rebaseIntegration.test.js out-test/src/test/pullStats.test.js out-test/src/test/performance.test.js"
   },
@@ -365,7 +368,9 @@
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.1",
     "eslint": "^10.3.0",
-    "typescript": "^6.0.3"
+    "playwright-core": "^1.66.1",
+    "typescript": "^6.0.3",
+    "yauzl": "^3.4.0"
   },
   "overrides": {
     "diff": "^8.0.3",

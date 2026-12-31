@@ -12,7 +12,15 @@ import { Discussion, MergeControls, usePullActions } from './PullActions';
 
 export function usePullQuery(repo: GitHubRemote | undefined, input: PullAction | undefined, retry = 0) {
     const [reply, setReply] = useState<{ key: string; result: PullResult }>();
-    const key = JSON.stringify({ repo, input, retry });
+    const [connection, setConnection] = useState(0);
+    const key = JSON.stringify({ repo, input, retry, connection });
+    useEffect(() => {
+        if (reply?.key !== key || !('error' in reply.result) || !reply.result.offline ||
+            !input || !['details', 'files', 'checks', 'discussion', 'progress', 'readiness', 'hub', 'stats'].includes(input.action)) return;
+        const resume = () => setConnection(value => value + 1);
+        window.addEventListener('online', resume, { once: true });
+        return () => window.removeEventListener('online', resume);
+    }, [reply, key]);
     useEffect(() => {
         const { repo, input } = JSON.parse(key);
         if (!repo || !input) return;

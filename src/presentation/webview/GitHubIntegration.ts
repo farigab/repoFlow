@@ -624,7 +624,7 @@ export class GitHubIntegration {
     } catch (error) {
       const fallback = input.action === 'manage' ? 'Could not confirm the action. Refresh the PR before retrying.'
         : input.action === 'create' ? 'Could not confirm whether the pull request was created. Check the list before trying again.' : 'Could not connect to GitHub.';
-      result = { error: error instanceof Error && error.name === 'Error' ? error.message : fallback };
+      result = { error: error instanceof Error && error.name === 'Error' ? error.message : fallback, offline: error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError') };
     } finally {
       this.reads.delete(request);
       this.pending.delete(controller);
@@ -669,6 +669,7 @@ export class GitHubIntegration {
         if (!response.ok) {
           const limited = response.status === 429 || response.headers.get('x-ratelimit-remaining') === '0'
             || response.headers.has('retry-after');
+          result.limited = limited;
           result.transient = limited || response.status >= 500;
           result.error = limited ? 'GitHub API rate limit reached. Wait before trying again.'
             : response.status === 401 ? 'Your session expired. Disconnect and reconnect your account.'

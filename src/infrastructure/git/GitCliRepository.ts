@@ -1,3 +1,5 @@
+import { assertSafeRelativeGitPath } from '../../shared/gitInputValidation';
+import { exclusiveWrite } from './GitWrites';
 import { protectedBranch, sensitiveFiles } from './WorkflowSafety';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
@@ -84,7 +86,7 @@ class RebaseAbortedError extends Error {
 
 export class GitCliRepository implements GitRepository {
   private readonly graphCache = new SharedGitReads<GraphSnapshot>(3000, 4);
-  private readonly layout = new GraphLayout();
+  private layout = new GraphLayout();
   private readonly branches = new SharedGitReads<BranchSummary[]>();
   private readonly statuses = new SharedGitReads<WorkingTreeStatus>();
   private readonly details = new SharedGitReads<CommitDetail>(15000);
@@ -97,6 +99,12 @@ export class GitCliRepository implements GitRepository {
     private readonly openDiffHandler: (request: DiffRequest) => Promise<void>
   ) {
     this.gitRunner = new GitCommandRunner(output);
+  }
+
+  public releaseHistory(): void {
+    this.layout = new GraphLayout();
+    this.graphCache.clear();
+    this.details.clear();
   }
 
   public clearTransientCaches(): void {
@@ -496,6 +504,28 @@ export class GitCliRepository implements GitRepository {
     }));
   }
 
+  @exclusiveWrite
+  public async updateIndex(root: string, staged: boolean, paths?: string[]): Promise<void> {
+    const status = await this.getLocalChanges(root);
+    const conflicts = new Set(status.conflicted.map(file => file.path));
+    const entries = new Map((staged ? status.staged : status.unstaged)
+      .filter(file => !file.conflicted && !conflicts.has(file.path)).map(file => [file.path, file]));
+    const files = new Set<string>();
+    for (const name of paths ?? entries.keys()) {
+      const file = entries.get(assertSafeRelativeGitPath(name));
+      if (!file) throw new Error('File status changed. Review your selection.');
+      files.add(file.path);
+      if (staged && file.indexStatus === 'R' && file.originalPath) files.add(assertSafeRelativeGitPath(file.originalPath));
+    }
+    if (!files.size) return;
+    const unborn = staged && !await this.runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD'], { logErrors: false }).catch(() => '');
+    const action = !staged ? ['add'] : unborn ? ['rm', '--cached', '--quiet'] : ['restore', '--staged'];
+    await this.runGit(root, ['--literal-pathspecs', ...action, '--pathspec-from-file=-', '--pathspec-file-nul'], {
+      input: [...files].join('\0') + '\0'
+    });
+    this.clearGraphCaches();
+  }
+
   public async stageFile(repoRoot: string, targetPath: string): Promise<void> {
     await this.runGit(repoRoot, ['add', '--', targetPath]);
     this.clearGraphCaches();
@@ -525,6 +555,7 @@ export class GitCliRepository implements GitRepository {
     if (protectedBranch(branch, rules)) throw new Error('Protected branch: ' + branch + '. Check Git Graph Explorer safety settings.');
   }
 
+  @exclusiveWrite
   public async checkpoint(root: string, manual = false) {
     if (manual || vscode.workspace.getConfiguration('repoFlow.safety').get('checkpoints', true)) {
       await this.createRebaseBackup(root, 'HEAD');
@@ -548,6 +579,7 @@ export class GitCliRepository implements GitRepository {
     }
   }
 
+  @exclusiveWrite
   public async commit(repoRoot: string, message: string, amend = false): Promise<void> {
     await this.checkBranch(repoRoot);
     const staged = () => this.runGit(repoRoot, ['diff', '--cached', '--name-only', '--diff-filter=ACMRT', '-z']);
@@ -569,6 +601,7 @@ export class GitCliRepository implements GitRepository {
     this.clearGraphCaches();
   }
 
+  @exclusiveWrite
   public async createBranch(repoRoot: string, name: string, fromRef?: string): Promise<void> {
     await this.prepareSwitch(repoRoot, name);
     if (fromRef) {
@@ -608,18 +641,21 @@ export class GitCliRepository implements GitRepository {
     this.clearGraphCaches();
   }
 
+  @exclusiveWrite
   public async deleteBranch(repoRoot: string, name: string, force = false): Promise<void> {
     await this.checkBranch(repoRoot, name);
     await this.runGit(repoRoot, ['branch', force ? '-D' : '-d', '--', name]);
     this.clearGraphCaches();
   }
 
+  @exclusiveWrite
   public async deleteRemoteBranch(repoRoot: string, remote: string, name: string): Promise<void> {
     await this.checkBranch(repoRoot, name);
     await this.runGit(repoRoot, ['push', remote, '--delete', name]);
     this.clearGraphCaches();
   }
 
+  @exclusiveWrite
   public async checkout(repoRoot: string, ref: string): Promise<void> {
     await this.prepareSwitch(repoRoot, ref);
     const remoteBranch = this.parseRemoteBranchRef(ref);
@@ -633,6 +669,7 @@ export class GitCliRepository implements GitRepository {
     this.clearGraphCaches();
   }
 
+  @exclusiveWrite
   public async merge(repoRoot: string, sourceBranch: string): Promise<void> {
     const source = sourceBranch?.trim();
     if (!source) {
@@ -651,6 +688,7 @@ export class GitCliRepository implements GitRepository {
     this.clearGraphCaches();
   }
 
+  @exclusiveWrite
   public async checkoutPullRequest(root: string, remote: string, number: number, sha: string): Promise<string> {
     if (!Number.isSafeInteger(number) || number < 1 || !/^[a-f0-9]{40}$/.test(sha) || !/^[\w.-]+$/.test(remote) || remote.startsWith('-')) {
       throw new Error('Invalid pull request reference.');
@@ -667,6 +705,7 @@ export class GitCliRepository implements GitRepository {
     return branch;
   }
 
+  @exclusiveWrite
   public async fetch(repoRoot: string, options?: { quiet?: boolean }): Promise<boolean> {
     const changed = await fetchChanged(this.gitRunner, repoRoot, options);
     if (changed) this.clearGraphCaches();
@@ -683,6 +722,7 @@ export class GitCliRepository implements GitRepository {
     this.clearGraphCaches();
   }
 
+  @exclusiveWrite
   public async pushWithLease(repoRoot: string): Promise<void> {
     const rules = vscode.workspace.getConfiguration('repoFlow.safety', vscode.Uri.file(repoRoot)).get<string[]>('protectedBranches', []);
     if (!rules.length) {
@@ -715,6 +755,7 @@ export class GitCliRepository implements GitRepository {
     this.clearGraphCaches();
   }
 
+  @exclusiveWrite
   public async dropCommit(repoRoot: string, commitHash: string): Promise<void> {
     await this.checkpoint(repoRoot);
     await this.runGit(repoRoot, ['rebase', '--onto', `${commitHash}^`, commitHash]);
@@ -954,6 +995,7 @@ export class GitCliRepository implements GitRepository {
     return true;
   }
 
+  @exclusiveWrite
   public async restoreRebaseBackup(repoRoot: string, backupRef: string): Promise<void> {
     if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-(?:[a-z0-9._-]+-)?[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid Git Graph Explorer rebase backup reference.');
     await this.runGit(repoRoot, ['show-ref', '--verify', '--quiet', backupRef]);
@@ -999,6 +1041,7 @@ export class GitCliRepository implements GitRepository {
     return backupRef;
   }
 
+  @exclusiveWrite
   public async preflightRebasePlan(
     repoRoot: string,
     onto: string,
@@ -1007,6 +1050,7 @@ export class GitCliRepository implements GitRepository {
     return runRebasePreflight(repoRoot, onto, plan, (root, args, options) => this.runGit(root, args, options), (root, base, items) => this.rebaseWithPlan(root, base, items, undefined, { createBackup: false }));
   }
 
+  @exclusiveWrite
   public async resetTo(repoRoot: string, commitHash: string, mode: 'soft' | 'mixed' | 'hard'): Promise<void> {
     await this.checkpoint(repoRoot);
     await this.runGit(repoRoot, ['reset', `--${mode}`, commitHash]);
@@ -1129,6 +1173,7 @@ export class GitCliRepository implements GitRepository {
     this.clearGraphCaches();
   }
 
+  @exclusiveWrite
   public async applyStash(repoRoot: string, ref: string, paths?: string[]): Promise<void> {
     const selectedPaths = this.normalizePathList(paths);
     if (selectedPaths.length === 0) {
@@ -1142,6 +1187,7 @@ export class GitCliRepository implements GitRepository {
     this.clearGraphCaches();
   }
 
+  @exclusiveWrite
   public async popStash(repoRoot: string, ref: string, paths?: string[]): Promise<void> {
     const selectedPaths = this.normalizePathList(paths);
     if (selectedPaths.length === 0) {
@@ -1205,9 +1251,10 @@ export class GitCliRepository implements GitRepository {
     await this.openStashFileDiff(repoRoot, ref, selectedFile);
   }
 
-  public async getBlame(repoRoot: string, relativeFilePath: string): Promise<BlameEntry[]> {
+  public async getBlame(repoRoot: string, relativeFilePath: string, startLine?: number): Promise<BlameEntry[]> {
     const raw = await this.runGit(repoRoot, [
       'blame',
+      ...(startLine ? ['-L', startLine + ',+512'] : []),
       '--follow',
       '--root',
       '--porcelain',
