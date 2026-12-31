@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 
 interface GraphToolbarProps {
     reviewCount: number;
+    activityCount: number;
     githubAccount?: string;
     onOpenGithub: () => void;
     onSearch: () => void;
     onOpenSettings: () => void;
     onOpenPR: () => void;
+    onBrowserPR: () => void;
     onOpenDeleteBranches: () => void;
     onOpenStashModal: () => void;
     onOpenWorktreeModal: () => void;
@@ -16,11 +18,11 @@ interface GraphToolbarProps {
 }
 
 export function GraphToolbar({
-    reviewCount, githubAccount,
+    activityCount, reviewCount, githubAccount,
     onOpenGithub,
     onSearch,
     onOpenSettings,
-    onOpenPR,
+    onOpenPR, onBrowserPR,
     onOpenDeleteBranches,
     onOpenStashModal,
     onOpenWorktreeModal,
@@ -28,7 +30,7 @@ export function GraphToolbar({
     onOpenUndoModal,
     onOpenRebasePlanner
 }: GraphToolbarProps) {
-    const githubLabel = githubAccount ? `GitHub: connected as @${githubAccount} · ${reviewCount} awaiting your review` : 'Connect to GitHub';
+    const githubLabel = githubAccount ? `GitHub: connected as @${githubAccount} · ${reviewCount} awaiting your review · ${activityCount} PRs with new activity` : 'Connect to GitHub';
     const [moreActionsOpen, setMoreActionsOpen] = useState(false);
     const moreActionsRef = useRef<HTMLDivElement>(null);
 
@@ -53,6 +55,7 @@ export function GraphToolbar({
         <div className="panel__header-actions" ref={moreActionsRef}>
             <button id="github-history" type="button" className="panel__settings-btn" onClick={onOpenGithub} title={githubLabel} aria-label={githubLabel}>
                 <i className="codicon codicon-github" data-connected={Boolean(githubAccount)} aria-hidden="true" />
+                {githubAccount && activityCount > 0 && <span className="activity-dot" />}
                 {githubAccount && reviewCount > 0 && <span className="review-count" aria-hidden="true">{reviewCount}</span>}
             </button>
             <button type="button" className="panel__settings-btn" onClick={onSearch} title="Find in history" aria-label="Find in history">
@@ -61,9 +64,10 @@ export function GraphToolbar({
             <button
                 type="button"
                 className="panel__settings-btn graph-toolbar__wide-action"
+                id="new-pull-history"
                 onClick={onOpenPR}
-                title="Open Pull Request in Browser"
-                aria-label="Open Pull Request in Browser"
+                title="New pull request"
+                aria-label="New pull request"
             >
                 <i className="codicon codicon-git-pull-request-create" aria-hidden="true" />
             </button>
@@ -98,7 +102,10 @@ export function GraphToolbar({
             {moreActionsOpen ? (
                 <div className="panel-actions-menu">
                     <button type="button" className="graph-toolbar__compact-action" onClick={() => runMenuAction(onOpenPR)}>
-                        <i className="codicon codicon-git-pull-request-create" aria-hidden="true" /> Open Pull Request in Browser
+                        <i className="codicon codicon-git-pull-request-create" aria-hidden="true" /> New pull request
+                    </button>
+                    <button type="button" onClick={() => runMenuAction(onBrowserPR)}>
+                        <i className="codicon codicon-link-external" aria-hidden="true" /> Open Pull Request in Browser
                     </button>
                     <button type="button" className="graph-toolbar__compact-action" onClick={() => runMenuAction(onOpenWorktreeModal)}>
                         <i className="codicon codicon-repo-clone" aria-hidden="true" /> Worktree Manager

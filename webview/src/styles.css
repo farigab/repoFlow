@@ -1573,3 +1573,21 @@ select:focus {
 @media (max-width: 760px) {
   .sidebar { border-top: 1px solid var(--panel-border); border-left: 0; }
 }
+
+.view-state {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+  gap: 10px; padding: 20px 14px; color: var(--muted);
+  font-size: max(12px, .9rem); text-align: center; overflow-wrap: anywhere;
+}
+.view-state[role=alert] > i { color: var(--vscode-editorWarning-foreground, var(--warning)); }
+.view-state > span { min-width: 0; }
+.view-state button, .github-screen .view-state button {
+  color: var(--vscode-textLink-foreground, var(--text)); background: transparent; border: 1px solid var(--panel-border);
+  padding: 5px 10px; border-radius: 5px; cursor: pointer; margin: 0;
+}
+.view-state button:hover { text-decoration: underline; }
+#github-history { position: relative; }
+#github-history .activity-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--vscode-notificationsInfoIcon-foreground, #519aba);
+  position: absolute; top: 2px; right: 1px; box-shadow: 0 0 0 2px var(--bg);
+}

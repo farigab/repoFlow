@@ -1,4 +1,6 @@
-import { Skeleton } from './Skeleton';
+import { ViewState } from './ViewState';
+import { useHistoryWindow } from './graph/useHistoryWindow';
+import { HistoryColumns, HistoryRows } from './HistorySkeleton';
 import type { CSSProperties, MouseEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CommitSummary, GraphSnapshot } from '../../../src/core/models';
@@ -11,6 +13,7 @@ import { buildSearchPattern, formatDate, GRAPH_INSET, GRAPH_ROW_HEIGHT, laneX, s
 import { RepoStatusBanner, type RepoBannerAction } from './graph/RepoStatusBanner';
 
 interface GraphCanvasProps {
+    graphError: string; onRetry: () => void; activityCount: number;
     snapshot: GraphSnapshot;
     selectedCommitHash?: string;
     selectedUncommitted: boolean;
@@ -23,6 +26,7 @@ interface GraphCanvasProps {
     githubAccount?: string;
     onOpenGithub: () => void;
     onOpenPR: () => void;
+    onBrowserPR: () => void;
     onOpenDeleteBranches: () => void;
     onOpenStashModal: () => void;
     onOpenWorktreeModal: () => void;
@@ -44,8 +48,8 @@ export function GraphCanvas({
     onOpenContextMenu,
     onLoadMore,
     onOpenSettings,
-    reviewCount, githubAccount, onOpenGithub,
-    onOpenPR,
+    graphError, onRetry, activityCount, reviewCount, githubAccount, onOpenGithub,
+    onOpenPR, onBrowserPR,
     onOpenDeleteBranches,
     onOpenStashModal,
     onOpenWorktreeModal,
@@ -63,6 +67,7 @@ export function GraphCanvas({
     const totalHeight = snapshot.rows.length * GRAPH_ROW_HEIGHT + (hasUncommitted ? GRAPH_ROW_HEIGHT : 0);
 
     const viewportRef = useRef<HTMLDivElement>(null);
+    const range = useHistoryWindow(viewportRef, snapshot, hasUncommitted);
     const loadingRef = useRef(false);
     const [loadingMore, setLoadingMore] = useState(false);
     const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -79,7 +84,7 @@ export function GraphCanvas({
     useEffect(() => {
         loadingRef.current = false;
         setLoadingMore(false);
-    }, [snapshot]);
+    }, [snapshot, graphError]);
 
     const handleScroll = useCallback(() => {
         setHoverTooltip(null);
@@ -157,13 +162,18 @@ export function GraphCanvas({
         setCurrentMatchIndex(0);
     }, [searchQuery, caseSensitive, wholeWord, useRegex]);
 
+    const lastSearch = useRef('');
     useEffect(() => {
+        const next = JSON.stringify([searchQuery, caseSensitive, wholeWord, useRegex, currentMatchIndex]);
+        if (lastSearch.current === next) return;
+        lastSearch.current = next;
         if (matchedRows.length === 0 || !viewportRef.current) return;
         const match = matchedRows[currentMatchIndex % matchedRows.length];
         if (!match) return;
         const el = viewportRef.current.querySelector(`[data-hash="${match.commit.hash}"]`);
+        if (!el) window.dispatchEvent(new CustomEvent('reveal-history-commit', { detail: match.commit.hash }));
         el?.scrollIntoView({ block: 'nearest' });
-    }, [currentMatchIndex, matchedRows]);
+    }, [currentMatchIndex, matchedRows, searchQuery, caseSensitive, wholeWord, useRegex]);
 
     const handleNodeMouseEnter = useCallback((event: MouseEvent<SVGGElement>, commit: CommitSummary) => {
         if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
@@ -197,11 +207,11 @@ export function GraphCanvas({
                     <span>{snapshot.rows.length}{snapshot.hasMore ? '+' : ''} commit{snapshot.rows.length === 1 ? '' : 's'}</span>
                 </div>
                 <GraphToolbar
-                    reviewCount={reviewCount}
+                    activityCount={activityCount} reviewCount={reviewCount}
                     githubAccount={githubAccount}
                     onOpenGithub={onOpenGithub}
                     onSearch={openSearch}
-                    onOpenPR={onOpenPR}
+                    onOpenPR={onOpenPR} onBrowserPR={onBrowserPR}
                     onOpenWorktreeModal={onOpenWorktreeModal}
                     onOpenStashModal={onOpenStashModal}
                     onOpenBranchCompareModal={onOpenBranchCompareModal}
@@ -214,6 +224,9 @@ export function GraphCanvas({
 
             <RepoStatusBanner status={snapshot.localChanges} onAction={onBannerAction} onOpenConflictFile={onOpenConflictFile} onResolveConflict={onResolveConflict} rebaseProgress={rebaseProgress} />
 
+            {graphError && <ViewState error message={graphError} action={onRetry} />}
+            {!graphError && !snapshot.rows.length && !hasUncommitted &&
+                <ViewState icon="git-commit" message="No commits to display." action={onOpenSettings} label="Repository settings" />}
             <div className="graph__body">
                 {searchOpen && (
                     <FindBar
@@ -239,11 +252,10 @@ export function GraphCanvas({
                         '--graph-width': `${graphWidth}px`,
                         '--row-height': `${GRAPH_ROW_HEIGHT}px`
                     } as CSSProperties}>
-                        <div className="graph__columns" aria-hidden="true">
-                            <span>Commit</span><span>Author</span><span>Date</span><span>Hash</span>
-                        </div>
+                        <HistoryColumns />
                         <div className="graph__canvas">
                             <GraphSvg
+                                range={range}
                                 snapshot={snapshot}
                                 graphWidth={graphWidth}
                                 totalHeight={totalHeight}
@@ -256,6 +268,7 @@ export function GraphCanvas({
                                 onNodeMouseLeave={handleNodeMouseLeave}
                             />
                             <GraphRows
+                                range={range}
                                 snapshot={snapshot}
                                 totalChanges={totalChanges}
                                 hasUncommitted={hasUncommitted}
@@ -269,7 +282,7 @@ export function GraphCanvas({
                                 onOpenContextMenu={onOpenContextMenu}
                             />
                         </div>
-                        {loadingMore && <Skeleton label="Loading more commits" variant="history" rows={3} />}
+                        {loadingMore && <HistoryRows more />}
                     </div>
                 </div>
             </div>

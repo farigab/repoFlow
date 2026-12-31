@@ -1,3 +1,4 @@
+import { ViewState } from './ViewState';
 import { useEffect, useRef, useState } from 'react';
 import type { ExtensionToWebviewMessage, GitHubRemote, PullFile, PullAction, ReviewProgress } from '../../../src/shared/protocol';
 import { MarkdownPreview } from './MarkdownPreview';
@@ -5,7 +6,7 @@ import { FileIcon } from './FileIcon';
 import { vscode } from '../vscode';
 import './pullFiles.css';
 
-interface Props { number?: number; files: PullFile[]; repo: GitHubRemote; base: string; head?: string }
+interface Props { onViewed?: () => void; number?: number; files: PullFile[]; repo: GitHubRemote; base: string; head?: string }
 const codes: Record<string, string> = { added: 'A', modified: 'M', removed: 'D', renamed: 'R', copied: 'C', changed: 'M' };
 
 function groupFiles(files: PullFile[], prefix: string) {
@@ -42,7 +43,7 @@ function Tree({ files, prefix, row, expanded }: { expanded: boolean; files: Pull
     </>;
 }
 
-export function PullFiles({ files, repo, base, head, number }: Props) {
+export function PullFiles({ onViewed, files, repo, base, head, number }: Props) {
     const [query, setQuery] = useState('');
     const [status, setStatus] = useState('');
     const [expandedAll, setExpandedAll] = useState(true);
@@ -56,6 +57,7 @@ export function PullFiles({ files, repo, base, head, number }: Props) {
     const [discussion, setDiscussion] = useState('');
     const [tree, setTree] = useState(true);
     const [preview, setPreview] = useState('');
+    const [optimistic, setOptimistic] = useState<{ path: string; viewed: boolean }>();
     const [busy, setBusy] = useState('');
     const [error, setError] = useState<{ path: string; message: string }>();
     const active = useRef<{ request: string; path: string } | null>(null);
@@ -77,7 +79,10 @@ export function PullFiles({ files, repo, base, head, number }: Props) {
         };
         window.addEventListener('message', listener);
         vscode.postMessage({ type: 'githubCompose', payload: { repo, request, input: { action: 'progress', number, head } } });
-        return () => window.removeEventListener('message', listener);
+        return () => {
+            window.removeEventListener('message', listener);
+            vscode.postMessage({ type: 'cancelGitHubRead', payload: { request } });
+        };
     }, [repo, number, head, sync]);
     useEffect(() => {
         const receive = ({ data }: MessageEvent<ExtensionToWebviewMessage>) => {
@@ -85,21 +90,25 @@ export function PullFiles({ files, repo, base, head, number }: Props) {
             const path = active.current.path;
             active.current = null;
             setBusy('');
+            setOptimistic(undefined);
             const result = data.payload.result;
             if ('error' in result) setError({ path, message: result.error });
-            else if ('viewed' in result) setProgress(previous => {
-                if (!previous) return previous;
-                const viewed = new Set(previous.viewed);
-                if (result.viewed) viewed.add(path); else viewed.delete(path);
-                return { ...previous, viewed: [...viewed] };
-            });
+            else if ('viewed' in result) {
+                onViewed?.();
+                setProgress(previous => {
+                    if (!previous) return previous;
+                    const viewed = new Set(previous.viewed);
+                    if (result.viewed) viewed.add(path); else viewed.delete(path);
+                    return { ...previous, viewed: [...viewed] };
+                });
+            }
             else if ('audit' in result) setAudit({ path, text: result.audit });
             else if ('completed' in result && result.completed === 'Path copied') setNotice(result.completed);
 
         };
         window.addEventListener('message', receive);
         return () => window.removeEventListener('message', receive);
-    }, []);
+    }, [onViewed]);
     useEffect(() => {
         if (notice !== 'Path copied') return;
         const timer = window.setTimeout(() => setNotice(''), 1800);
@@ -108,11 +117,15 @@ export function PullFiles({ files, repo, base, head, number }: Props) {
     const send = (filename: string, input: PullAction) => {
         if (active.current) return;
         active.current = { request: crypto.randomUUID(), path: filename };
+        if (input.action === 'viewed') setOptimistic({ path: filename, viewed: input.viewed });
         setBusy(filename);
         setError(undefined);
         vscode.postMessage({ type: 'githubCompose', payload: { repo, request: active.current.request, input } });
     };
     const viewed = new Set(progress?.viewed);
+    if (optimistic) {
+        if (optimistic.viewed) viewed.add(optimistic.path); else viewed.delete(optimistic.path);
+    }
     const count = files.filter(file => viewed.has(file.filename)).length;
     const unresolved = new Set(progress?.threads.map(thread => thread.path));
     const term = query.trim().toLowerCase();
@@ -186,7 +199,8 @@ export function PullFiles({ files, repo, base, head, number }: Props) {
             <label><input type="checkbox" disabled={!progress} checked={onlyThreads} onChange={e => setOnlyThreads(e.target.checked)} /> Unresolved ({progress?.threads.length ?? 0})</label>
             <button type="button" title="Sync with GitHub" aria-label="Sync with GitHub" disabled={!!busy || syncing} onClick={() => setSync(value => value + 1)}><i className={'codicon codicon-sync' + (syncing ? ' codicon-modifier-spin' : '')} /></button>
         </div>}
-        {notice && <p role="status">{notice}</p>}
+        {notice && (notice === 'Path copied' ? <p role="status">{notice}</p>
+            : <ViewState error message={notice} action={() => { setNotice(''); setSync(value => value + 1); }} />)}
         <div className="pf-tools">
             <input type="search" placeholder="Filter files by path" aria-label="Filter files by path" value={query} onChange={event => { setQuery(event.target.value); setExpandedAll(true); }} />
             <select aria-label="Filter by change type" value={status} onChange={e => setStatus(e.target.value)}>
@@ -201,6 +215,7 @@ export function PullFiles({ files, repo, base, head, number }: Props) {
             <button type="button" title="Tree view" aria-label="Tree view" aria-pressed={tree} onClick={() => setTree(true)}><i className="codicon codicon-list-tree" /></button>
             <button type="button" title="List view" aria-label="List view" aria-pressed={!tree} onClick={() => setTree(false)}><i className="codicon codicon-list-flat" /></button>
         </div>
-        {!visible.length ? <p>No matching files.</p> : tree ? <Tree expanded={expandedAll} key={term + expandedAll} prefix="" files={visible} row={row} /> : visible.map(row)}
+        {!visible.length ? <ViewState icon="files" message={files.length ? 'No matching files.' : 'No files changed.'}
+            label="Clear filters" action={files.length ? () => { setQuery(''); setStatus(''); setOnlyNew(false); setOnlyThreads(false); } : undefined} /> : tree ? <Tree expanded={expandedAll} key={term + expandedAll} prefix="" files={visible} row={row} /> : visible.map(row)}
     </div>;
 }

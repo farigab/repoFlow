@@ -1,7 +1,8 @@
+import { GitHubRequests } from './GitHubRequests';
 import type { CommitAnalysisService } from '../../application/analysis/CommitAnalysisService';
-import type { PullFile } from '../../shared/protocol';
+import type { PullActivity, PullFile } from '../../shared/protocol';
 import type { GitRepository } from '../../core/ports/GitRepository';
-import { checkDetails, assign, details, fileInfo, loadStats, options, pages } from './PullData';
+import { checkDetails, assign, details, discussion, pullFiles, fileInfo, loadStats, options, pages } from './PullData';
 import * as vscode from 'vscode';
 import { reviewProgress } from './ReviewProgress';
 import type { LineComment } from '../diff/ReviewEditor';
@@ -46,19 +47,42 @@ async function repositories(): Promise<GitHubRemote[]> {
 }
 
 export class GitHubIntegration {
+  private readonly http: GitHubRequests;
   private revision = 0;
+  private idlePolls = 0;
+  private previousRoot = '';
+  private lastActivity = '';
+  private nextPoll = 0;
   private signingIn = false;
   private account?: string;
   private readonly reviewFiles = new Map<string, Map<string, string>>();
   private readonly threads = new Map<string, ReviewThread[]>();
   readonly diffs = new PullDiffProvider();
+  private readonly reads = new Map<string, AbortController>();
   private readonly pending = new Set<AbortController>();
 
   constructor(private readonly state: vscode.Memento,
     private readonly send: (message: ExtensionToWebviewMessage) => Promise<void>,
     private readonly analysis: CommitAnalysisService,
     private readonly repository: GitRepository,
-    private readonly refresh: () => Promise<void>) {}
+    private readonly refresh: () => Promise<void>,
+    log: (message: string) => void) {
+    this.http = new GitHubRequests(log);
+  }
+
+  dispose() { this.invalidate(); this.changed.dispose(); }
+
+  pausePolling() { this.poll?.abort(); }
+
+  private openPulls(slug: string, token: string, signal: AbortSignal) {
+    return pages<Pull>(async path => {
+      const response = await this.http.request('https://api.github.com/repos/' + slug + path, {
+        headers: { Authorization: 'Bearer ' + token }, redirect: 'error', signal
+      }, 90000);
+      if (!response.ok) throw new Error('Could not read open pull requests.');
+      return response;
+    }, '/pulls?state=open');
+  }
 
   handlers(): MessageHandlerMap {
     return {
@@ -72,6 +96,7 @@ export class GitHubIntegration {
       },
       pollReviews: payload => this.pollReviews(payload.root),
       githubCompose: payload => this.compose(payload),
+      cancelGitHubRead: async ({ request }) => { this.reads.get(request)?.abort(); },
       githubPulls: payload => this.list(payload),
       githubLink: async ({ slug, number, copy }) => {
         if (this.disabled || !slugPattern.test(slug) || !Number.isSafeInteger(number) || number < 1) return;
@@ -98,6 +123,7 @@ export class GitHubIntegration {
 
   branchBadges(root: string) {
     const previous = this.badges.get(root);
+    if (!vscode.window.state.focused) return previous?.entries ?? new Map<string, string>();
     if (previous && Date.now() - previous.time < 120000) return previous.entries;
     const cache = { time: Date.now(), entries: previous?.entries ?? new Map<string, string>() };
     this.badges.set(root, cache);
@@ -119,14 +145,8 @@ export class GitHubIntegration {
     const preferred = remotes.find(repo => repo.remote === 'origin') ?? remotes[0];
     const revision = this.revision;
     for (const repo of remotes) {
-      const pulls = await pages<Pull>(async path => {
-        if (this.disabled || this.revision !== revision) throw new Error('Disconnected');
-        const response = await fetch('https://api.github.com/repos/' + repo.slug + path, {
-          headers: { Authorization: 'Bearer ' + session.accessToken }, redirect: 'error', signal: AbortSignal.timeout(15000)
-        });
-        if (!response.ok) throw new Error('Unavailable');
-        return response;
-      }, '/pulls?state=open').catch(() => []);
+      if (revision !== this.revision || session.account.id !== this.account) return entries;
+      const pulls = await this.openPulls(repo.slug, session.accessToken, AbortSignal.timeout(30000));
       for (const pull of pulls) {
         if (pull.head.repo?.full_name.toLowerCase() !== repo.slug.toLowerCase()) continue;
         const key = repo.remote + '/' + pull.head.ref;
@@ -139,12 +159,60 @@ export class GitHubIntegration {
   }
 
   private readonly reviews = new Map<string, Set<number>>();
-  private readonly polling = new Set<string>();
+  private readonly activity = new Map<string, Map<number, { updated: string; comment: string; approval: string }>>();
+  private poll?: AbortController;
+  private async watchActivity(slug: string, pulls: Pull[], token: string, signal: AbortSignal) {
+    const previous = this.activity.get(slug);
+    const next = new Map(previous);
+    const changes = new Map<number, PullActivity>();
+    const changed = pulls.filter(pr => previous?.get(pr.number)?.updated !== pr.updated_at);
+    const query = `query($ids:[ID!]!) { nodes(ids:$ids) { ... on PullRequest {
+      number comments(last:1) { nodes { createdAt } }
+      reviews(last:1,states:[APPROVED]) { nodes { submittedAt } }
+      notes:reviews(last:1,states:[COMMENTED,CHANGES_REQUESTED]) { nodes { submittedAt } }
+    } } }`;
+    for (let i = 0; i < changed.length; i += 50) {
+      const batch = changed.slice(i, i + 50);
+      const response = await this.http.request('https://api.github.com/graphql', {
+        method: 'POST', signal, redirect: 'error',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query, variables: { ids: batch.map(pr => pr.node_id) } })
+      });
+      type Reviews = { nodes: { submittedAt: string }[] };
+      type Item = { number: number; comments: { nodes: { createdAt: string }[] }; reviews: Reviews; notes: Reviews };
+      const result = await response.json() as { data?: { nodes: (Item | null)[] } };
+      for (const item of result.data?.nodes ?? []) {
+        if (!item) continue;
+        const updated = batch.find(pr => pr.number === item.number)?.updated_at;
+        if (!updated) continue;
+        const comment = [item.comments.nodes[0]?.createdAt ?? '', item.notes.nodes[0]?.submittedAt ?? ''].sort()[1] ?? '';
+        const approval = item.reviews.nodes[0]?.submittedAt ?? '';
+        next.set(item.number, { updated, comment, approval });
+        const old = previous?.get(item.number);
+        if (old && (comment > old.comment || approval > old.approval)) {
+          changes.set(item.number, { number: item.number, requested: false, comments: comment > old.comment, approval: approval > old.approval });
+        }
+      }
+    }
+    signal.throwIfAborted();
+    const open = new Set(pulls.map(pr => pr.number));
+    for (const number of next.keys()) if (!open.has(number)) next.delete(number);
+    this.activity.set(slug, next);
+    if (changes.size) await this.send({ type: 'pullActivity', payload: { slug, activity: [...changes.values()] } });
+  }
 
-  private async pollReviews(root: string) {
-    if (this.disabled || !this.account || this.polling.has(root)) return;
+  private async pollReviews(root: string, force = false) {
+    if (this.disabled || !this.account || !vscode.window.state.focused) return;
+    if (!force && this.previousRoot === root && (this.poll || Date.now() < this.nextPoll)) return;
+    if (this.previousRoot !== root) {
+      this.previousRoot = root;
+      this.idlePolls = 0;
+      this.lastActivity = '';
+    }
     const revision = this.revision;
-    this.polling.add(root);
+    this.poll?.abort();
+    const controller = this.poll = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(60000)]);
     try {
       const session = await vscode.authentication.getSession('github', ['repo'], { silent: true });
       if (!session || session.account.id !== this.account) return;
@@ -152,35 +220,42 @@ export class GitHubIntegration {
       const repos = (await repositories()).filter(item => normalize(item.root) === normalize(root));
       const repo = repos.find(item => item.remote === 'origin') ?? repos[0];
       if (!repo || revision !== this.revision) return;
-      const pulls = await pages<Pull>(async path => {
-        if (revision !== this.revision) throw new Error('Session changed');
-        const response = await fetch('https://api.github.com/repos/' + repo.slug + path, {
-          headers: { Authorization: 'Bearer ' + session.accessToken }, signal: AbortSignal.timeout(15000), redirect: 'error'
-        });
-        if (!response.ok) throw new Error('Unavailable');
-        return response;
-      }, '/pulls?state=open');
+      const pulls = await this.openPulls(repo.slug, session.accessToken, signal);
       if (revision !== this.revision) return;
+      signal.throwIfAborted();
       const requests = pulls.filter(pr => pr.requested_reviewers?.some(user => String(user.id) === session.account.id));
       const previous = this.reviews.get(repo.slug);
       this.reviews.set(repo.slug, new Set(requests.map(pr => pr.number)));
       await this.send({ type: 'reviewCount', payload: { root, count: requests.length } });
       const added = previous && requests.filter(pr => !previous.has(pr.number));
-      if (added?.length && revision === this.revision) {
+      if (revision !== this.revision || signal.aborted) return;
+      if (added?.length) {
         void vscode.window.showInformationMessage('Review requested in ' + repo.slug + ' · ' + added.map(pr => '#' + pr.number).join(', '));
+        await this.send({ type: 'pullActivity', payload: { slug: repo.slug,
+          activity: added.map(pr => ({ number: pr.number, requested: true, comments: false, approval: false })) } });
       }
+      await this.watchActivity(repo.slug, pulls, session.accessToken, signal);
+      const signature = JSON.stringify(pulls.map(pr => [pr.number, pr.updated_at]));
+      this.idlePolls = signature === this.lastActivity ? Math.min(this.idlePolls + 1, 2) : 0;
+      this.lastActivity = signature;
+      this.nextPoll = Date.now() + 120000 * 2 ** this.idlePolls - 1000;
     } catch {
-      // Keep the last known count during transient outages.
+      if (!signal.aborted) this.nextPoll = Date.now() + 240000;
     } finally {
-      this.polling.delete(root);
+      if (this.poll === controller) this.poll = undefined;
     }
   }
 
   private invalidate() {
+    this.http.clear();
+    this.nextPoll = 0;
+    this.previousRoot = '';
     this.reviewFiles.clear();
     this.threads.clear();
     this.diffs.clear();
     this.reviews.clear();
+    this.poll?.abort();
+    this.activity.clear();
     this.revision++;
     this.refreshBadges();
     for (const controller of this.pending) controller.abort();
@@ -241,12 +316,12 @@ export class GitHubIntegration {
     const url = 'https://api.github.com/repos/' + selected.slug + '/pulls/' + input.number;
     const headers = { Authorization: 'Bearer ' + session.accessToken, 'Content-Type': 'application/json' };
     const revision = this.revision;
-    const current = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
+    const current = await this.http.request(url, { headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
     if (!current.ok || (await current.json() as { head: { sha: string } }).head.sha !== input.head || revision !== this.revision) {
       throw new Error('Refresh the PR before commenting. The revision or permissions changed.');
     }
     const body = reply ? { body: text } : { body: text, commit_id: input.head, path: input.file.filename, side, line };
-    const response = await fetch(url + '/comments' + (reply ? '/' + reply + '/replies' : ''), {
+    const response = await this.http.request(url + '/comments' + (reply ? '/' + reply + '/replies' : ''), {
       method: 'POST', headers, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(20000)
     });
     if (!response.ok) throw new Error('GitHub declined the comment. Check permissions and select a line in the diff.');
@@ -259,6 +334,9 @@ export class GitHubIntegration {
     const revision = this.revision;
     const controller = new AbortController();
     this.pending.add(controller);
+    if (['stats', 'options', 'checks', 'progress', 'details', 'files', 'discussion', 'templates', 'prepare', 'compare'].includes(input.action)) {
+      this.reads.set(request, controller);
+    }
     let result: PullResult;
     try {
       if (this.disabled) throw new Error('Reconnect to GitHub.');
@@ -271,10 +349,13 @@ export class GitHubIntegration {
       }
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]);
       const api = async (path: string, body?: object, method = body ? 'POST' : 'GET') => {
-        const response = await fetch('https://api.github.com/repos/' + selected.slug + path, {
+        const ttl = input.action === 'options' ? 120000 :
+          ['details', 'discussion', 'files', 'checks'].includes(input.action) && 'version' in input && input.version === 0
+            && !/^\/pulls\/\d+$/.test(path) ? 30000 : 0;
+        const response = await this.http.request('https://api.github.com/repos/' + selected.slug + path, {
           headers: { Authorization: 'Bearer ' + session.accessToken, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
           method, body: body && JSON.stringify(body), signal, redirect: 'error'
-        });
+        }, ttl, input.action === 'files' && path.includes('/files?') ? input.sha + input.baseSha : '');
         if (!response.ok) {
           const info = await response.json().catch(() => null) as { message?: string; errors?: { message?: string }[] } | null;
           const detail = Array.isArray(info?.errors) && info.errors[0]?.message;
@@ -285,7 +366,7 @@ export class GitHubIntegration {
         return response;
       };
       if (input.action === 'progress' || input.action === 'viewed') {
-        result = await reviewProgress(selected.slug, input, session.accessToken, signal);
+        result = await reviewProgress(selected.slug, input, session.accessToken, signal, this.http.request);
         if ('progress' in result && revision === this.revision) {
           this.threads.set(selected.slug + ':' + input.number + ':' + input.head, result.progress.threads);
         }
@@ -302,7 +383,7 @@ export class GitHubIntegration {
         const key = selected.slug + ':' + input.number + ':' + input.head;
         const patch = this.reviewFiles.get(key)?.get(input.file.filename) ?? '';
         await this.diffs.open(selected, input, patch, this.threads.get(key) ?? [], async (path, raw) => {
-          const response = await fetch('https://api.github.com/repos/' + selected.slug + path, {
+          const response = await this.http.stream('https://api.github.com/repos/' + selected.slug + path, {
             headers: { Authorization: 'Bearer ' + session.accessToken, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json' },
             signal, redirect: 'error'
           });
@@ -346,13 +427,17 @@ export class GitHubIntegration {
           result = { completed: 'Merged into ' + current.base.ref + '.' };
           this.refreshBadges();
         } else throw new Error('Unknown PR action.');
-        void this.pollReviews(selected.root);
+        if (task.kind === 'review' || task.kind === 'merge') void this.pollReviews(selected.root, true);
       } else if (input.action === 'stats') {
-        result = { stats: await loadStats(input.nodes, session.accessToken, signal) };
+        result = { stats: await loadStats(input.nodes, session.accessToken, signal, this.http.request) };
       } else if (input.action === 'details') {
-        const { hunks, ...info } = await details(api, input.number);
+        result = { details: await details(api, input.number) };
+      } else if (input.action === 'discussion') {
+        result = await discussion(api, input.number);
+      } else if (input.action === 'files') {
+        const { hunks, files } = await pullFiles(api, input.number, input.sha, input.baseSha);
         if (revision === this.revision) {
-          const key = selected.slug + ':' + input.number + ':' + info.sha;
+          const key = selected.slug + ':' + input.number + ':' + input.sha;
           this.reviewFiles.set(key, hunks);
           if (this.reviewFiles.size > 20) {
             const oldest = this.reviewFiles.keys().next().value;
@@ -362,7 +447,7 @@ export class GitHubIntegration {
             }
           }
         }
-        result = { details: info };
+        result = { files };
       } else if (input.action === 'options') {
         result = await options(api);
       } else if (input.action === 'templates') {
@@ -444,20 +529,22 @@ export class GitHubIntegration {
         : input.action === 'create' ? 'Could not confirm whether the pull request was created. Check the list before trying again.' : 'Could not connect to GitHub.';
       result = { error: error instanceof Error && error.name === 'Error' ? error.message : fallback };
     } finally {
+      this.reads.delete(request);
       this.pending.delete(controller);
     }
     if (request === 'native') {
       if ('error' in result) void vscode.window.showErrorMessage(result.error);
       return;
     }
-    if (revision === this.revision) await this.send({ type: 'githubComposeResult', payload: { request, result } });
+    if (!controller.signal.aborted && revision === this.revision) await this.send({ type: 'githubComposeResult', payload: { request, result } });
   }
 
-  private async list({ request, root, remote, page, state }: PayloadFor<'githubPulls'>) {
+  private async list({ request, root, remote, page, state, pins, resolveOnly }: PayloadFor<'githubPulls'>) {
     if (this.disabled) return this.status();
     const revision = this.revision;
     const controller = new AbortController();
     this.pending.add(controller);
+    this.reads.set(request, controller);
     const result: GitHubPage = { request, repositories: [], pulls: [], more: false };
     try {
       const session = await vscode.authentication.getSession('github', ['repo'], { silent: true });
@@ -470,9 +557,9 @@ export class GitHubIntegration {
       const selected = local.find(repo => repo.remote === (remote ?? 'origin'))
         ?? (remote ? undefined : local[0]);
       result.selected = selected;
-      if (selected && revision === this.revision) {
+      if (selected && !resolveOnly && revision === this.revision) {
         if (!Number.isSafeInteger(page) || page < 1) throw new Error('Invalid page');
-        const response = await fetch(`https://api.github.com/repos/${selected.slug}/pulls?state=${state === 'open' ? 'open' : 'closed'}&sort=updated&direction=desc&per_page=30&page=${page}`, {
+        const response = await this.http.request(`https://api.github.com/repos/${selected.slug}/pulls?state=${state === 'open' ? 'open' : 'closed'}&sort=updated&direction=desc&per_page=30&page=${page}`, {
           headers: { Authorization: 'Bearer ' + session.accessToken, Accept: 'application/vnd.github+json' },
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
           redirect: 'error'
@@ -480,12 +567,29 @@ export class GitHubIntegration {
         if (!response.ok) {
           const limited = response.status === 429 || response.headers.get('x-ratelimit-remaining') === '0'
             || response.headers.has('retry-after');
+          result.transient = limited || response.status >= 500;
           result.error = limited ? 'GitHub API rate limit reached. Wait before trying again.'
             : response.status === 401 ? 'Your session expired. Disconnect and reconnect your account.'
             : [403, 404].includes(response.status) ? 'Repository not found or access denied.'
             : `GitHub unavailable (HTTP ${response.status}).`;
         } else {
           const pulls = await response.json() as Pull[];
+          const favorites = pins?.[selected.slug];
+          if (page === 1 && Array.isArray(favorites) && favorites.length) {
+            const missing = [...new Set(favorites)].filter(n => Number.isSafeInteger(n) && n > 0 && !pulls.some(pr => pr.number === n));
+            for (let i = 0; i < missing.length; i += 4) {
+              controller.signal.throwIfAborted();
+              await Promise.allSettled(missing.slice(i, i + 4).map(async n => {
+                const pinned = await this.http.request('https://api.github.com/repos/' + selected.slug + '/pulls/' + n, {
+                  headers: { Authorization: 'Bearer ' + session.accessToken }, redirect: 'error',
+                  signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+                });
+                if (!pinned.ok) return;
+                const pr = await pinned.json() as Pull;
+                if ((pr.state === 'open') === (state === 'open')) pulls.push(pr);
+              }));
+            }
+          }
           result.more = !!response.headers.get('link')?.includes('rel="next"');
           result.pulls = pulls.filter(pr => state === 'open' || (state === 'merged' ? !!pr.merged_at : !pr.merged_at)).map(pr => ({
             state,
@@ -497,10 +601,12 @@ export class GitHubIntegration {
         }
       }
     } catch {
+      result.transient = true;
       result.error = 'Could not reach GitHub. Check your network connection and repository access.';
     } finally {
+      this.reads.delete(request);
       this.pending.delete(controller);
     }
-    if (revision === this.revision) await this.send({ type: 'githubPage', payload: result });
+    if (!controller.signal.aborted && revision === this.revision) await this.send({ type: 'githubPage', payload: result });
   }
 }

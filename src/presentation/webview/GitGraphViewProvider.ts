@@ -32,7 +32,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
   };
   private selectedCommitHash?: string;
   private pendingRevealHash?: string;
-  private refreshGeneration = 0;
+  private graphRequest?: AbortController;
   private fileThemeIcons?: Record<string, string>;
 
   public readonly github: GitHubIntegration;
@@ -44,7 +44,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
     fetchCoordinator: GitFetchCoordinator,
     private readonly output: vscode.OutputChannel,
     private readonly repoStatusBar?: vscode.StatusBarItem,
-    private readonly onRepositoryChanged?: () => void,
+    private readonly onRepositoryChanged?: (scope?: 'local' | 'refs') => void,
     commitAnalysis = new CommitAnalysisService(repository, output)
   ) {
     this.extensionUri = context.extensionUri;
@@ -58,7 +58,11 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       onRepositoryChanged: this.onRepositoryChanged
     });
 
-    const github = this.github = new GitHubIntegration(context.globalState, postMessage, commitAnalysis, repository, refresh);
+    const github = this.github = new GitHubIntegration(context.globalState, postMessage, commitAnalysis, repository, refresh, line => output.appendLine(line));
+    context.subscriptions.push(github, vscode.window.onDidChangeWindowState(state => {
+      if (!state.focused) github.pausePolling();
+      else if (this.currentPanel?.visible || this.currentView?.visible) void this.postMessage({ type: 'resumePolling' });
+    }));
     github.registerEditor(context);
     context.subscriptions.push(
       vscode.workspace.registerTextDocumentContentProvider(github.diffs.scheme, github.diffs),
@@ -133,8 +137,6 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
         void this.refresh();
       }
     }, undefined, this.viewDisposables);
-
-    void this.refresh();
   }
 
   public async openOrReveal(): Promise<boolean> {
@@ -211,14 +213,14 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       this.panelDisposables = [];
     }, undefined, this.panelDisposables);
 
+    let wasVisible = panel.visible;
     panel.onDidChangeViewState(() => {
-      if (panel.visible) {
-        void this.refresh();
-      }
+      if (panel.visible && !wasVisible) void this.refresh();
+      if (!panel.visible && !this.currentView?.visible) this.github.pausePolling();
+      wasVisible = panel.visible;
     }, undefined, this.panelDisposables);
 
-    this.currentPanel = panel;
-    void this.refresh();
+    this.currentPanel = panel; // The webview requests its first snapshot on ready.
     return true;
   }
 
@@ -232,18 +234,31 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
     void this.refresh();
   }
 
+  public async refreshLocal(): Promise<void> {
+    const repoRoot = await this.repository.resolveRepositoryRoot();
+    const localChanges = await this.repository.getLocalChanges(repoRoot);
+    if (this.repoStatusBar) {
+      this.repoStatusBar.text = buildRepoStatusBarText(localChanges);
+      this.repoStatusBar.tooltip = buildRepoSummary(localChanges);
+    }
+    await this.postMessage({ type: 'workingTreeChanged', payload: { repoRoot, localChanges } });
+  }
+
   public async refresh(): Promise<void> {
     if (!this.currentPanel && !this.currentView?.visible) {
       await this.refreshStatusBarOnly();
       return;
     }
 
-    const refreshGeneration = ++this.refreshGeneration;
-    const isCurrentRefresh = () => refreshGeneration === this.refreshGeneration;
+    this.graphRequest?.abort();
+    const controller = new AbortController();
+    this.graphRequest = controller;
+    const isCurrentRefresh = () => !controller.signal.aborted;
+    let received = false;
 
-    await this.postMessage({ type: 'busy', payload: { value: true, label: 'Refreshing Git graph...' } });
+    // Keep the existing graph interactive while fetching a new snapshot.
     try {
-      let snapshot = await this.repository.getGraph(this.filters);
+      let snapshot = await this.repository.getGraph(this.filters, controller.signal);
       if (!isCurrentRefresh()) return;
 
       while (
@@ -252,10 +267,11 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
         && !snapshot.rows.some((row) => row.commit.hash === this.pendingRevealHash)
       ) {
         this.filters = { ...this.filters, limit: this.filters.limit + 200 };
-        snapshot = await this.repository.getGraph(this.filters);
+        snapshot = await this.repository.getGraph(this.filters, controller.signal);
         if (!isCurrentRefresh()) return;
       }
 
+      received = true;
       await this.postMessage({ type: 'graphSnapshot', payload: snapshot });
 
       if (this.repoStatusBar) {
@@ -279,9 +295,14 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
         if (!isCurrentRefresh()) return;
         await this.postMessage({ type: 'commitDetail', payload: detail });
       }
+    } catch (error) {
+      if (!isCurrentRefresh()) return;
+      const message = error instanceof Error ? error.message : 'Could not load repository history.';
+      if (received) await this.host.postNotification('error', message);
+      else await this.postMessage({ type: 'graphError', payload: { message } });
     } finally {
       if (isCurrentRefresh()) {
-        await this.postMessage({ type: 'busy', payload: { value: false } });
+        this.graphRequest = undefined;
       }
     }
   }
@@ -314,6 +335,18 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       this.output.appendLine(`[webview-message] ${message.type}: ${errorMessage}`);
+      if (message.type === 'compareBranches' || message.type === 'loadRebaseReview' || message.type === 'selectCommit'
+          || message.type === 'loadRebasePlan' || message.type === 'loadPullRequestTemplates') {
+        const payload = message.payload;
+        const key = 'commitHash' in payload ? payload.commitHash : 'targetRef' in payload
+          ? JSON.stringify([payload.baseRef, payload.targetRef]) : 'baseRef' in payload ? payload.baseRef : '';
+        await this.postMessage({ type: 'readError', payload: { request: message.type, root: payload.repoRoot, key, message: errorMessage } });
+        return;
+      }
+      if (message.type === 'listStashes' || message.type === 'listWorktrees' || message.type === 'listUndoEntries') {
+        await this.postMessage({ type: 'listFailed', payload: { request: message.type, message: errorMessage } });
+        return;
+      }
       await this.host.postNotification('error', errorMessage);
     }
   }

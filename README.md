@@ -60,9 +60,9 @@ The graph also includes context actions for checkout, cherry-pick, branch creati
 
 Git Graph Explorer runs repository operations through the local Git CLI. Fetch, pull, push, and automatic fetch contact the remotes configured in Git and use Git's own credential handling. The extension does not send repository data to a RepoFlow service.
 
-Open **GitHub** beside the search button in **History** to connect through VS Code and browse open pull requests. Choose a repository and remote, search by title or number, or filter by author and direct review requests. The extension reads GitHub.com remotes from the built-in Git extension. Lists are sorted by most recent update and shown in groups of 30.
+Open **GitHub** beside the search button in **History** to connect through VS Code and browse open pull requests. Choose a repository and remote, search by title or number, or filter by author and direct review requests. The extension reads GitHub.com remotes from the built-in Git extension. Lists are shown in groups of 30. Pin a PR to keep it above the most recently updated results for that account and repository. The list shows viewed files alongside CI and review status. Returning from a PR restores your filters, search, page, focus and scroll position.
 
-**Open Pull Request in Browser** in History opens a prefilled web form. To publish directly, choose **New pull request** in the GitHub view. Select two published branches in the same repository, check the comparison, and edit the Markdown description. Choose **Create as draft** for a draft. The extension sends the title, description and branch names to GitHub when you click the creation button.
+Choose **New pull request** in History to open the GitHub composer directly. If you are signed out, connect first. To use a prefilled web form, choose **Open Pull Request in Browser** from the History overflow menu. Select two published branches in the same repository, check the comparison, and edit the Markdown description. Choose **Create as draft** for a draft. The extension sends the title, description and branch names to GitHub when you click the creation button.
 
 Select a PR title to read the description, discussion and file changes. List badges show CI status, conversation comments and approvals. The branch tree shows open PR numbers for matching branches. Filter changed files by path or switch between tree and list views. Select a file to open a read-only VS Code diff of its GitHub revisions (UTF-8 text up to 5 MB per side). Use the chevron for an inline patch. The comparison preview shows up to 300 files with up to 12,000 characters per patch.
 
@@ -72,7 +72,13 @@ Raster images open in a side-by-side comparison (10 MB per side). For SVG, selec
 
 The composer checks for duplicate pull requests and autosaves edits in the current webview per account and repository. Choose reviewers, labels and assignees before publishing. These are applied after creation, subject to repository permissions. **Draft with Copilot** sends the current title and description, commit subjects and a limited diff to the configured Copilot model. Review the suggestion before applying it.
 
-The GitHub badge counts direct review requests on the current History repository (origin, or the first GitHub remote). While the graph is open, the extension checks every two minutes and notifies you about new requests after the initial sync. Use the status selector to search open, merged or closed pull requests.
+The GitHub badge counts direct review requests on the current History repository (origin, or the first GitHub remote). While the graph is visible and VS Code has focus, checks start at two-minute intervals and slow to four and then eight minutes when activity stays unchanged. Notifications start after the initial sync. A dot marks new activity on open PRs, including comments and approvals. Open a PR to clear its indicator or use **Mark read** to clear all indicators. Use the status buttons to search open, merged or closed pull requests.
+
+Search filters loaded PRs immediately. After a 350 ms pause, the extension can load one more page automatically. Choose **Search more** to continue. Discussion, files and checks load when you open their tabs. If GitHub rejects a **Viewed** change, the previous state returns.
+
+Git auto-fetch follows its own settings. To inspect GitHub request counts, cache hits and shared requests, open **Output** and select **Git Graph Explorer**. Look for entries marked `[performance]`.
+
+The webview reuses recent PR lists and statistics for 30 seconds. It keeps first pages in memory for up to five minutes while refreshing them in the background. Use **Refresh** to request fresh data immediately. Disconnecting or switching accounts clears cached pages and unread indicators. Pin preferences are stored separately by account and repository in the webview state.
 
 In PR details, **Review & discussion** supports approvals, change requests, comments, mentions and replies to review threads. **Checks** shows check output and links to logs when available. **Check out PR** fetches the reviewed commit into a separate local branch and requires a clean working tree. Merge actions require confirmation and use the reviewed commit SHA. GitHub applies repository rules and permissions.
 

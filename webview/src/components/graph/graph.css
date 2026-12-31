@@ -407,3 +407,5 @@ mark.find-highlight { background: color-mix(in srgb, var(--warning) 45%, transpa
 
 #github-history:has(.review-count) { width: auto; gap: 4px; padding-inline: 6px; }
 .review-count { font: 600 11px/17px var(--font); min-width: 17px; padding-inline: 4px; border-radius: 10px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
+
+.graph__viewport { overflow-anchor: none; }

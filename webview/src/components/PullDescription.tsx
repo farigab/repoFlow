@@ -1,3 +1,5 @@
+import { useReadError, ViewState } from './ViewState';
+import { Bar } from './Skeleton';
 import { useEffect, useRef, useState } from 'react';
 import type { ExtensionToWebviewMessage, GitHubRemote, PullRequestTemplate } from '../../../src/shared/protocol';
 import { vscode } from '../vscode';
@@ -26,6 +28,8 @@ export function PullDescription({ repoRoot, githubRepo, restored, onManualEdit, 
     repoRoot: string; description: string; setDescription: (text: string) => void;
 }) {
     const [templates, setTemplates] = useState<PullRequestTemplate[] | null>(null);
+    const read = useReadError('loadPullRequestTemplates', repoRoot);
+    const [retry, setRetry] = useState(0);
     const [templateError, setTemplateError] = useState('');
     const [selectedTemplatePath, setSelectedTemplatePath] = useState('');
     const [loadedTemplatePath, setLoadedTemplatePath] = useState('');
@@ -70,8 +74,11 @@ export function PullDescription({ repoRoot, githubRepo, restored, onManualEdit, 
 
         window.addEventListener('message', handleMessage);
         vscode.postMessage({ type: 'loadPullRequestTemplates', payload: { repoRoot: repoRoot } });
-        return () => window.removeEventListener('message', handleMessage);
-    }, [repoRoot, githubRepo, setDescription]);
+        return () => {
+            window.removeEventListener('message', handleMessage);
+            vscode.postMessage({ type: 'cancelGitHubRead', payload: { request } });
+        };
+    }, [repoRoot, githubRepo, setDescription, retry]);
 
     const loadSelectedTemplate = () => {
         const template = templates?.find((candidate) => candidate.path === selectedTemplatePath);
@@ -86,7 +93,12 @@ export function PullDescription({ repoRoot, githubRepo, restored, onManualEdit, 
 
     return <>
         <div className="pr-template-picker">
-            {templateError ? <small role="alert">{templateError}</small> : templates === null ? <small>Looking for a pull request template…</small> : templates.length === 0 ? (
+            {templateError || read.error ? <ViewState error message={templateError || read.error} action={() => { read.reset(); setTemplateError(''); setRetry(retry + 1); }} /> : templates === null ? (
+                <div className="sk" role="status" aria-label="Looking for a pull request template">
+                    <span className="dialog-field">Template</span>
+                    <div className="pr-template-picker__controls"><Bar w="100%" h={40} /><Bar w={115} h={40} /></div>
+                </div>
+            ) : templates.length === 0 ? (
                 <small>No pull request template found in this repository.</small>
             ) : (
                 <>

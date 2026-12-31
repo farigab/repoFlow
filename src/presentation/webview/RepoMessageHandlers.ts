@@ -324,16 +324,10 @@ export class RepoMessageHandlers {
   private async handleLoadRebasePlan(payload: PayloadFor<'loadRebasePlan'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const baseRef = assertSafeGitRef(payload.baseRef, 'rebase base');
-    try {
-      await this.options.host.withBusy('Loading commits for rebase...', async () => {
-        const plan = await this.options.repository.getRebaseCommits(repoRoot, baseRef);
-        await this.options.postMessage({ type: 'rebasePlan', payload: { repoRoot, baseRef, ...plan } });
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      await this.options.postMessage({ type: 'rebasePlan', payload: { repoRoot, baseRef, commits: [], mergeCommitCount: 0, previewFiles: [] } });
-      await this.options.host.postNotification('error', message);
-    }
+    await this.options.host.withBusy('Loading commits for rebase...', async () => {
+      const plan = await this.options.repository.getRebaseCommits(repoRoot, baseRef);
+      await this.options.postMessage({ type: 'rebasePlan', payload: { repoRoot, baseRef, ...plan } });
+    });
   }
 
   private async handleStartRebasePlan(payload: PayloadFor<'startRebasePlan'>): Promise<void> {
@@ -468,7 +462,7 @@ export class RepoMessageHandlers {
     const filePath = assertSafeRelativeGitPath(payload.file.path);
     await this.options.host.executeRepositoryAction('Staging file...', async () => {
       await this.options.repository.stageFile(repoRoot, filePath);
-    });
+    }, undefined, 'local');
   }
 
   private async handleUnstageFile(payload: PayloadFor<'unstageFile'>): Promise<void> {
@@ -476,7 +470,7 @@ export class RepoMessageHandlers {
     const filePath = assertSafeRelativeGitPath(payload.file.path);
     await this.options.host.executeRepositoryAction('Unstaging file...', async () => {
       await this.options.repository.unstageFile(repoRoot, filePath);
-    });
+    }, undefined, 'local');
   }
 
   private async handleDiscardFile(payload: PayloadFor<'discardFile'>): Promise<void> {
@@ -493,7 +487,7 @@ export class RepoMessageHandlers {
     const stagedAddition = payload.file.indexStatus === 'A';
     await this.options.host.executeRepositoryAction('Discarding changes...', async () => {
       await this.options.repository.discardFile(repoRoot, filePath, tracked, stagedAddition);
-    });
+    }, undefined, 'local');
   }
 
   private async handleStageAllFiles(payload: PayloadFor<'stageAllFiles'>): Promise<void> {
@@ -504,7 +498,7 @@ export class RepoMessageHandlers {
     if (files.length === 0) return;
     await this.options.host.executeRepositoryAction('Staging all changes...', async () => {
       for (const file of files) await this.options.repository.stageFile(repoRoot, assertSafeRelativeGitPath(file.path));
-    });
+    }, undefined, 'local');
   }
 
   private async handleUnstageAllFiles(payload: PayloadFor<'unstageAllFiles'>): Promise<void> {
@@ -513,7 +507,7 @@ export class RepoMessageHandlers {
     if (status.staged.length === 0) return;
     await this.options.host.executeRepositoryAction('Unstaging all changes...', async () => {
       for (const file of status.staged) await this.options.repository.unstageFile(repoRoot, assertSafeRelativeGitPath(file.path));
-    });
+    }, undefined, 'local');
   }
 
   private async handleDiscardAllFiles(payload: PayloadFor<'discardAllFiles'>): Promise<void> {
@@ -538,7 +532,7 @@ export class RepoMessageHandlers {
         const tracked = file.indexStatus !== '?' && file.workTreeStatus !== '?';
         await this.options.repository.discardFile(repoRoot, filePath, tracked, file.indexStatus === 'A');
       }
-    });
+    }, undefined, 'local');
   }
 
   private async handleCommitChangesPrompt(payload: PayloadFor<'commitChangesPrompt'>): Promise<void> {
@@ -732,7 +726,7 @@ export class RepoMessageHandlers {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     await this.options.host.executeRepositoryAction('Pushing...', async () => {
       await this.options.repository.push(repoRoot);
-    });
+    }, undefined, 'refs');
   }
 
   private async handlePushWithLeaseRepo(payload: PayloadFor<'pushWithLeaseRepo'>): Promise<void> {
@@ -750,11 +744,12 @@ export class RepoMessageHandlers {
 
   private async handleFetchRepo(payload: PayloadFor<'fetchRepo'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
-    await this.options.host.executeRepositoryAction('Fetching...', async () => {
-      await this.options.fetchCoordinator.fetch(repoRoot, {
+    await this.options.host.withBusy('Fetching...', async () => {
+      const result = await this.options.fetchCoordinator.fetch(repoRoot, {
         reason: 'webview-fetch',
         minimumIntervalMs: DUPLICATE_FETCH_WINDOW_MS
       });
+      await this.options.host.refreshAfterFetch(result.status === 'fetched');
     });
   }
 

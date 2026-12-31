@@ -1,3 +1,4 @@
+import type { RequestFn } from './GitHubRequests';
 import type { PullAction, PullResult, ReviewThread } from '../../shared/protocol';
 
 type Request = Extract<PullAction, { action: 'progress' | 'viewed' }>;
@@ -9,10 +10,10 @@ interface Review {
   reviewThreads: Connection<Thread>;
 }
 
-export async function reviewProgress(slug: string, input: Request, token: string, signal: AbortSignal): Promise<PullResult> {
+export async function reviewProgress(slug: string, input: Request, token: string, signal: AbortSignal, request: RequestFn = fetch): Promise<PullResult> {
   const [owner, name] = slug.split('/');
   async function graphql<T>(query: string, variables: object): Promise<T> {
-    const response = await fetch('https://api.github.com/graphql', {
+    const response = await request('https://api.github.com/graphql', {
       method: 'POST', redirect: 'error', signal,
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ query, variables })

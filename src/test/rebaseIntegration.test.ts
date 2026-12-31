@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import test from 'node:test';
 import { createRebaseSequenceEditor, preflightRebasePlan, type RebasePlanEntry } from '../infrastructure/git/RebaseSequenceEditor';
-import { GitCommandRunner } from '../infrastructure/git/GitCommandRunner';
+import { fetchChanged, GitCommandRunner } from '../infrastructure/git/GitCommandRunner';
 import { validateRebasePlan } from '../core/RebasePlanValidation';
 
 const execFileAsync = promisify(execFile);
@@ -217,4 +217,22 @@ test('rebase plan validation rejects empty results, stale plans, duplicate commi
     { hash: commits[1].hash, action: 'pick' },
     { hash: commits[2].hash, action: 'pick' }
   ], commits) ?? '', /must be preserved/);
+});
+
+test('Fetch detects new and pruned remote branches but ignores unchanged refs', async () => {
+  const { root } = await makeRepo();
+  const clone = await fs.mkdtemp(path.join(os.tmpdir(), 'repoflow-fetch-test-'));
+  try {
+    await git(clone, ['clone', root, '.']);
+    const fetch = () => fetchChanged(new GitCommandRunner(output), clone, { quiet: true });
+    assert.equal(await fetch(), false);
+    await git(root, ['branch', 'extra']);
+    assert.equal(await fetch(), true);
+    assert.equal(await fetch(), false);
+    await git(root, ['branch', '-d', 'extra']);
+    assert.equal(await fetch(), true);
+  } finally {
+    await fs.rm(clone, { recursive: true, force: true });
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });

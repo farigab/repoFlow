@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ExtensionToWebviewMessage, GitHubRemote, MergeMethod, PullAction, PullResult } from '../../../src/shared/protocol';
+import type { ExtensionToWebviewMessage, GitHubRemote, MergeMethod, PullAction, PullComment, PullResult } from '../../../src/shared/protocol';
 import { vscode } from '../vscode';
 import { MarkdownPreview } from './MarkdownPreview';
 
@@ -75,7 +75,7 @@ export function MergeControls({ info, actions }: Controls) {
     </div>;
 }
 
-export function Discussion({ info, actions }: Controls) {
+export function Discussion({ info, comments, actions }: Controls & { comments: PullComment[] }) {
     const [body, setBody] = useState('');
     const [mode, setMode] = useState<'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES'>('COMMENT');
     const [thread, setThread] = useState<number>();
@@ -95,7 +95,7 @@ export function Discussion({ info, actions }: Controls) {
                 {mode === 'APPROVE' ? 'Submit approval' : mode === 'REQUEST_CHANGES' ? 'Request changes' : thread ? 'Post reply' : 'Post comment'}
             </button>
         </div>
-        {info.comments.map((comment, index) => <section key={index}>
+        {comments.map((comment, index) => <section key={index}>
             <strong>@{comment.author}</strong> · {new Date(comment.date).toLocaleString('en-US')} {comment.path}
             <MarkdownPreview markdown={comment.body} />
             <button disabled={actions.busy} onClick={() => {

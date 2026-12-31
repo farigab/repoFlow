@@ -1,3 +1,4 @@
+import { ViewState } from './ViewState';
 import { useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import type { BranchSummary, GraphSnapshot } from '../../../src/core/models';
@@ -85,7 +86,7 @@ export function DeleteBranchesModal({ snapshot, onClose }: Readonly<DeleteBranch
                         <ul>{Array.from(selectedBranches, (name) => <li key={name}><code>{name}</code></li>)}</ul>
                     </>
                 ) : deletableBranches.length === 0 ? (
-                    <p className="dialog-empty">No local branches available to delete.</p>
+                    <ViewState message="No local branches available to delete." />
                 ) : (
                     <>
                         <div className="dialog-toolbar">

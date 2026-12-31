@@ -1,4 +1,6 @@
-import { Skeleton } from './Skeleton';
+import { recentDetail, rememberDetail, activityKey } from './pullSession';
+import { ViewState } from './ViewState';
+import { AssignSkeleton, ChecksSkeleton, PullSkeleton, PullTabSkeleton } from './PullSkeletons';
 import { PullFiles } from './PullFiles';
 import { useEffect, useState } from 'react';
 import type { ExtensionToWebviewMessage, GitHubRemote, PullAction, PullOptions, PullResult, PullStats } from '../../../src/shared/protocol';
@@ -7,12 +9,12 @@ import { MarkdownPreview } from './MarkdownPreview';
 import './pullTools.css';
 import { Discussion, MergeControls, usePullActions } from './PullActions';
 
-export function usePullQuery(repo: GitHubRemote | undefined, input: PullAction | undefined) {
+export function usePullQuery(repo: GitHubRemote | undefined, input: PullAction | undefined, retry = 0) {
     const [reply, setReply] = useState<{ key: string; result: PullResult }>();
-    const key = JSON.stringify({ repo, input });
+    const key = JSON.stringify({ repo, input, retry });
     useEffect(() => {
-        const params = JSON.parse(key);
-        if (!params.repo || !params.input) return;
+        const { repo, input } = JSON.parse(key);
+        if (!repo || !input) return;
         const request = crypto.randomUUID();
         const receive = ({ data }: MessageEvent<ExtensionToWebviewMessage>) => {
             if (data.type === 'githubComposeResult' && data.payload.request === request) {
@@ -20,8 +22,14 @@ export function usePullQuery(repo: GitHubRemote | undefined, input: PullAction |
             }
         };
         window.addEventListener('message', receive);
-        vscode.postMessage({ type: 'githubCompose', payload: { request, ...params } });
-        return () => window.removeEventListener('message', receive);
+        const send = () => vscode.postMessage({ type: 'githubCompose', payload: { request, repo, input } });
+        const timer = input.action === 'stats' ? window.setTimeout(send, 120) : undefined;
+        if (!timer) send();
+        return () => {
+            window.clearTimeout(timer);
+            window.removeEventListener('message', receive);
+            vscode.postMessage({ type: 'cancelGitHubRead', payload: { request } });
+        };
     }, [key]);
     return reply?.key === key ? reply.result : undefined;
 }
@@ -33,17 +41,37 @@ export function Stats({ value }: { value?: PullStats }) {
         <span data-check={value.checks}>CI · {label ?? 'Unknown'}</span>
         <span title="Conversation comments"><i className="codicon codicon-comment" /> {value.comments}</span>
         <span title="Approvals"><i className="codicon codicon-thumbsup" /> {value.approvals}</span>
+        {value.total !== undefined && value.viewed !== undefined && <span className="pr-viewed" title="Files viewed on GitHub">
+            <progress aria-label="Files viewed" max={value.total || 1} value={value.viewed} /> {value.viewed}/{value.total} viewed
+        </span>}
     </span>;
 }
 
-export function PullDetails({ repo, number, back, stats }: {
-    repo: GitHubRemote; number: number; back: (changed: boolean) => void; stats?: PullStats;
+export function PullDetails({ repo, number, back, stats, onViewed }: {
+    repo: GitHubRemote; number: number; back: (changed: boolean) => void; onViewed: () => void; stats?: PullStats;
 }) {
     const actions = usePullActions(repo, number);
-    const result = usePullQuery(repo, { action: 'details', number, version: actions.version });
+    const cacheKey = activityKey(repo.slug, number);
+    const [initial] = useState(() => recentDetail(cacheKey));
+    const cached = actions.version === 0 ? initial : undefined;
+    const response = usePullQuery(repo, cached ? undefined : { action: 'details', number, version: actions.version });
+    const latest = cached ?? response;
+    useEffect(() => {
+        if (response && 'details' in response) rememberDetail(cacheKey, response);
+        else if (actions.version) rememberDetail(cacheKey);
+    }, [cacheKey, response, actions.version]);
+    const [previous, setPrevious] = useState<typeof latest>();
+    useEffect(() => {
+        if (latest && 'details' in latest) setPrevious(latest);
+    }, [latest]);
+    const result = latest ?? previous;
+    const controls = !latest ? { ...actions, busy: true } : actions;
+    const [visited, setVisited] = useState({ files: false, discussion: false, checks: false });
     const [tab, setTab] = useState(0);
     const info = result && 'details' in result ? result.details : undefined;
-    const runs = usePullQuery(repo, info ? { action: 'checks', sha: info.sha, version: actions.version } : undefined);
+    const thread = usePullQuery(repo, visited.discussion && info ? { action: 'discussion', number, version: actions.version } : undefined);
+    const changes = usePullQuery(repo, visited.files && info ? { action: 'files', number, sha: info.sha, baseSha: info.baseSha, version: actions.version } : undefined);
+    const runs = usePullQuery(repo, info && visited.checks && latest ? { action: 'checks', sha: info.sha, version: actions.version } : undefined);
     return <div className="pr-inspect">
         <div className="gc-heading">
             <button autoFocus disabled={actions.busy} onClick={() => back(actions.changed)}><i className="codicon codicon-arrow-left" /> Pull requests</button>
@@ -52,29 +80,40 @@ export function PullDetails({ repo, number, back, stats }: {
         <h2>{repo.slug} · #{number}</h2>
         <div className="gc-heading">
             {actions.version === 0 && <Stats value={stats} />}
-            <button disabled={actions.busy} onClick={actions.refresh}><i className="codicon codicon-refresh" /> Refresh</button>
+            <button disabled={controls.busy} onClick={actions.refresh}><i className="codicon codicon-refresh" /> Refresh</button>
         </div>
         {actions.error && <p role="alert">{actions.error}</p>}
         {(actions.message || actions.busy) && <p role="status">{actions.busy ? 'Working…' : actions.message}</p>}
-        {!result ? <Skeleton label="Loading pull request" variant="details" rows={5} /> : 'error' in result ? <p role="alert">{result.error}</p> : info && <>
+        {!result ? <PullSkeleton tab={tab} /> : 'error' in result ? <ViewState error message={result.error} action={actions.refresh} /> : info && <>
             <h3>{info.title}</h3>
-            <MergeControls info={info} actions={actions} />
+            <MergeControls info={info} actions={controls} />
             <div className="gh-filters"><div>
-                {['Description', 'Review & discussion (' + info.comments.length + ')', 'Files (' + info.files.length + ')', 'Checks'].map((name, index) =>
-                    <button key={index} disabled={actions.busy} aria-pressed={tab === index} onClick={() => setTab(index)}>{name}</button>)}
+                {['Description', 'Review & discussion (' + info.commentCount + ')', 'Files (' + info.fileCount + ')', 'Checks'].map((name, index) =>
+                    <button key={index} disabled={actions.busy} aria-pressed={tab === index} onClick={() => {
+                        setTab(index);
+                        if (index) setVisited(old => ({ ...old, [index === 1 ? 'discussion' : index === 2 ? 'files' : 'checks']: true }));
+                    }}>{name}</button>)}
             </div></div>
             {tab === 0 && <MarkdownPreview markdown={info.body || 'No description provided.'} />}
-            <div hidden={tab !== 1}><Discussion info={info} actions={actions} /></div>
-            {tab === 3 && (!runs ? <Skeleton label="Loading checks" /> : 'checks' in runs ? <div className="pr-files">
+            {visited.discussion && <div hidden={tab !== 1}>
+                {!thread ? <PullTabSkeleton tab={1} /> : 'comments' in thread ?
+                    <Discussion info={info} comments={thread.comments} actions={controls} /> :
+                    <ViewState error message={'error' in thread ? thread.error : 'Discussion unavailable.'} action={actions.refresh} />}
+            </div>}
+            {tab === 3 && (!runs ? <ChecksSkeleton /> : 'checks' in runs ? <div className="pr-files">
                 {runs.incomplete && <p>Some checks could not be loaded. Check your GitHub permissions.</p>}
-                {!runs.incomplete && !runs.checks.length && <p>No checks reported for this commit.</p>}
+                {!runs.incomplete && !runs.checks.length && <ViewState icon="checklist" message="No checks reported for this commit." />}
                 {runs.checks.map((check, index) => <details key={index} open={['failure', 'timed_out', 'error', 'action_required'].includes(check.state)}>
                     <summary>{check.name} · <strong>{check.state.replaceAll('_', ' ')}</strong></summary>
                     <pre>{check.detail || 'No additional details reported.'}</pre>
                     {check.url?.startsWith('https://') && <a href={check.url} rel="noreferrer">View check logs</a>}
                 </details>)}
-            </div> : <p role="alert">Could not load checks.</p>)}
-            {tab === 2 && <PullFiles number={number} repo={repo} base={info.baseSha} head={info.sha} files={info.files} />}
+            </div> : <ViewState error message="Could not load checks." action={actions.refresh} />)}
+            {visited.files && <div hidden={tab !== 2}>
+                {!changes ? <PullTabSkeleton tab={2} /> : 'files' in changes ?
+                    <PullFiles key={info.sha} onViewed={onViewed} number={number} repo={repo} base={info.baseSha} head={info.sha} files={changes.files} /> :
+                    <ViewState error message={'error' in changes ? changes.error : 'Files unavailable.'} action={actions.refresh} />}
+            </div>}
         </>}
     </div>;
 }
@@ -82,9 +121,10 @@ export function PullDetails({ repo, number, back, stats }: {
 export function Assignments({ repo, value, update }: {
     repo: GitHubRemote; value: PullOptions; update: (value: PullOptions) => void;
 }) {
-    const result = usePullQuery(repo, { action: 'options' });
-    if (!result) return <Skeleton label="Loading reviewers, assignees and labels" rows={3} />;
-    if (!('options' in result)) return <p>Repository options unavailable.</p>;
+    const [retry, setRetry] = useState(0);
+    const result = usePullQuery(repo, { action: 'options' }, retry);
+    if (!result) return <AssignSkeleton />;
+    if (!('options' in result)) return <ViewState error message="Repository options unavailable." action={() => setRetry(retry + 1)} />;
     return <div className="pr-assign">
         {(['reviewers', 'assignees', 'labels'] as const).map(key => <details key={key}>
             <summary>{key} · {value[key].length || 'None'}</summary>

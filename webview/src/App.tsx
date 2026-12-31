@@ -1,4 +1,6 @@
-import { Skeleton } from './components/Skeleton';
+import { activityKey, rememberDetail, changeAccount, pullActivity } from './components/pullSession';
+import { ViewState, useReadError } from './components/ViewState';
+import { HistorySkeleton } from './components/HistorySkeleton';
 import { FileTheme } from './components/FileIcon';
 import { startTransition, useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import type { BranchCompareResult, CommitAnalysisMode, CommitAnalysisModelOption, CommitAnalysisResult, CommitDetail, CommitFileChange, CommitSummary, DiffRequest, GraphFilters, GraphSnapshot, StashEntry, UndoEntry, WorkingTreeFile, WorktreeEntry } from '../../src/core/models';
@@ -58,16 +60,20 @@ export function App() {
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [githubOpen, setGithubOpen] = useState(false);
+    const [graphError, setGraphError] = useState('');
+    const [activityCount, setActivityCount] = useState(0);
     const [reviewCount, setReviewCount] = useState(0);
     const [githubAuth, setGithubAuth] = useState<GitHubAuth>();
+    const [startComposer, setStartComposer] = useState(false);
     const [prOpen, setPrOpen] = useState(false);
     const [deleteBranchesOpen, setDeleteBranchesOpen] = useState(false);
+    const [listFailure, setListFailure] = useState<{ request: string; message: string }>();
     const [stashOpen, setStashOpen] = useState(false);
-    const [stashes, setStashes] = useState<StashEntry[]>([]);
+    const [stashes, setStashes] = useState<StashEntry[]>();
     const [worktreeOpen, setWorktreeOpen] = useState(false);
     const [branchCompareOpen, setBranchCompareOpen] = useState(false);
     const [undoOpen, setUndoOpen] = useState(false);
-    const [worktrees, setWorktrees] = useState<WorktreeEntry[]>([]);
+    const [worktrees, setWorktrees] = useState<WorktreeEntry[]>();
     const [compareResult, setCompareResult] = useState<BranchCompareResult | null>(null);
     const [rebasePlannerOpen, setRebasePlannerOpen] = useState(false);
     const [rebaseBackupManagerOpen, setRebaseBackupManagerOpen] = useState(false);
@@ -79,7 +85,7 @@ export function App() {
     const [rebasePreflight, setRebasePreflight] = useState<{ baseRef: string; planKey: string; conflicts: string[]; conflictCommit?: { hash: string; subject: string }; error?: string } | null>(null);
     const [rebaseProgress, setRebaseProgress] = useState<{ completed: number; total: number; commitHash: string; subject: string; phase: 'applying' | 'review' | 'git-paused' | 'complete' } | null>(null);
     const [rebaseReviewDetail, setRebaseReviewDetail] = useState<CommitDetail | null>(null);
-    const [undoEntries, setUndoEntries] = useState<UndoEntry[]>([]);
+    const [undoEntries, setUndoEntries] = useState<UndoEntry[]>();
     const [worktreeError, setWorktreeError] = useState<{ message: string; path?: string; canForce?: boolean } | null>(null);
     const [isUncommittedSelected, setIsUncommittedSelected] = useState(false);
     const [isCommitDetailsOpen, setIsCommitDetailsOpen] = useState(false);
@@ -91,14 +97,21 @@ export function App() {
     const requestedCommitHashRef = useRef<string | undefined>(undefined);
     const activeRepoRootRef = useRef<string | undefined>(undefined);
 
+    const commitRead = useReadError('selectCommit', snapshot?.repoRoot, selectedCommitHash);
     const reviewRoot = snapshot?.repoRoot;
     useEffect(() => {
         setReviewCount(0);
         if (!githubAuth?.connected || !reviewRoot) return;
-        const poll = () => vscode.postMessage({ type: 'pollReviews', payload: { root: reviewRoot } });
+        const poll = () => {
+            if (!document.hidden) vscode.postMessage({ type: 'pollReviews', payload: { root: reviewRoot } });
+        };
+        document.addEventListener('visibilitychange', poll);
         poll();
         const timer = window.setInterval(poll, 120000);
-        return () => window.clearInterval(timer);
+        return () => {
+            document.removeEventListener('visibilitychange', poll);
+            window.clearInterval(timer);
+        };
     }, [reviewRoot, githubAuth?.connected, githubAuth?.avatarId]);
 
     const deferredFilters = {
@@ -112,6 +125,24 @@ export function App() {
             const message = event.data;
 
             switch (message.type) {
+                case 'graphError':
+                    setGraphError(message.payload.message);
+                    return;
+                case 'pullActivity':
+                    for (const item of message.payload.activity) {
+                        const key = activityKey(message.payload.slug, item.number);
+                        rememberDetail(key);
+                        const old = pullActivity.get(key);
+                        pullActivity.set(key, {
+                            number: item.number, requested: item.requested || !!old?.requested,
+                            comments: item.comments || !!old?.comments, approval: item.approval || !!old?.approval
+                        });
+                    }
+                    setActivityCount(pullActivity.size);
+                    return;
+                case 'resumePolling':
+                    if (!document.hidden && activeRepoRootRef.current) vscode.postMessage({ type: 'pollReviews', payload: { root: activeRepoRootRef.current } });
+                    return;
                 case 'reviewCount':
                     if (message.payload.root === activeRepoRootRef.current) setReviewCount(message.payload.count);
                     return;
@@ -120,12 +151,19 @@ export function App() {
                         const state = vscode.getState<Record<string, unknown>>();
                         if (state?.pullDrafts) vscode.setState({ ...state, pullDrafts: {} });
                     }
+                    changeAccount(message.payload.avatarId);
+                    setActivityCount(pullActivity.size);
                     setGithubAuth(message.payload);
                     return;
                 case 'fileIconTheme':
                     setFileThemeIcons(message.payload.icons);
                     return;
+                case 'workingTreeChanged':
+                    setSnapshot(current => current?.repoRoot === message.payload.repoRoot
+                        ? { ...current, localChanges: message.payload.localChanges } : current);
+                    return;
                 case 'graphSnapshot':
+                    setGraphError('');
                     activeRepoRootRef.current = message.payload.repoRoot;
                     setSnapshot(message.payload);
                     setFilters(message.payload.filters);
@@ -160,11 +198,7 @@ export function App() {
                     requestedCommitHashRef.current = commitHash;
                     setSelectedCommitHash(commitHash);
                     setIsCommitDetailsOpen(true);
-                    // Give React one tick to render the selected row, then scroll to it.
-                    window.setTimeout(() => {
-                        document.querySelector(`[data-hash="${commitHash}"]`)
-                            ?.scrollIntoView({ block: 'center' });
-                    }, 50);
+                    requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('reveal-history-commit', { detail: commitHash })));
                     return;
                 }
                 case 'busy':
@@ -173,6 +207,9 @@ export function App() {
                 case 'notification':
                     setNotification(message.payload);
                     window.setTimeout(() => setNotification(null), 3000);
+                    return;
+                case 'listFailed':
+                    setListFailure(message.payload);
                     return;
                 case 'stashList':
                     setStashes(message.payload.entries);
@@ -453,7 +490,7 @@ export function App() {
         if (!snapshot || !rebaseProgress || rebaseProgress.phase !== 'review') return;
         if (rebaseReviewDetail?.hash === rebaseProgress.commitHash) return;
         vscode.postMessage({ type: 'loadRebaseReview', payload: { repoRoot: snapshot.repoRoot, commitHash: rebaseProgress.commitHash } });
-    }, [snapshot, rebaseProgress, rebaseReviewDetail]);
+    }, [snapshot?.repoRoot, rebaseProgress, rebaseReviewDetail]);
 
     const handleRebaseReviewAction = useCallback((action: 'continue' | 'skip' | 'abort') => {
         if (!snapshot) return;
@@ -476,6 +513,8 @@ export function App() {
 
     const handleOpenStashModal = useCallback(() => {
         if (snapshot) {
+            setStashes(undefined);
+            setListFailure(undefined);
             vscode.postMessage({ type: 'listStashes', payload: { repoRoot: snapshot.repoRoot } });
         }
         setStashOpen(true);
@@ -483,6 +522,8 @@ export function App() {
 
     const handleOpenWorktreeModal = useCallback(() => {
         if (snapshot) {
+            setWorktrees(undefined);
+            setListFailure(undefined);
             vscode.postMessage({ type: 'listWorktrees', payload: { repoRoot: snapshot.repoRoot } });
         }
         setWorktreeOpen(true);
@@ -505,7 +546,7 @@ export function App() {
         if (!snapshot) return;
         setRebasePlanBaseRef(undefined);
         vscode.postMessage({ type: 'loadRebasePlan', payload: { repoRoot: snapshot.repoRoot, baseRef } });
-    }, [snapshot]);
+    }, [snapshot?.repoRoot]);
 
     const handleStartRebasePlan = useCallback((baseRef: string, plan: RebasePlanItem[]) => {
         if (!snapshot) return;
@@ -522,6 +563,8 @@ export function App() {
 
     const handleOpenUndoModal = useCallback(() => {
         if (snapshot) {
+            setUndoEntries(undefined);
+            setListFailure(undefined);
             vscode.postMessage({ type: 'listUndoEntries', payload: { repoRoot: snapshot.repoRoot } });
         }
         setUndoOpen(true);
@@ -531,10 +574,14 @@ export function App() {
         ? (analysisByCommit[getAnalysisKey(selectedCommit.hash, analysisMode, analysisModelSelection)] ?? { status: 'idle' })
         : { status: 'idle' } satisfies CommitAnalysisViewState;
 
+    const retryGraph = () => {
+        setGraphError('');
+        vscode.postMessage({ type: 'ready' });
+    };
     if (githubOpen) {
-        return <FileTheme.Provider value={fileThemeIcons}><GitHubScreen auth={githubAuth} root={snapshot?.repoRoot ?? ''} onBack={() => {
+        return <FileTheme.Provider value={fileThemeIcons}><GitHubScreen startComposer={startComposer} onRead={() => setActivityCount(pullActivity.size)} activityCount={activityCount} auth={githubAuth} root={snapshot?.repoRoot ?? ''} onBack={() => {
             setGithubOpen(false);
-            requestAnimationFrame(() => document.getElementById('github-history')?.focus());
+            requestAnimationFrame(() => document.getElementById(startComposer ? 'new-pull-history' : 'github-history')?.focus());
         }} />
             {notification && <div className={`toast toast--${notification.kind}`} role="status">{notification.message}</div>}
         </FileTheme.Provider>;
@@ -543,9 +590,8 @@ export function App() {
     if (!snapshot) {
         return (
             <main className="shell">
-                <header className="panel__header"><h2>History</h2></header>
                 {notification?.kind === 'error' && <div role="alert">{notification.message}</div>}
-                <Skeleton label="Opening repository history" variant="history" rows={50} />
+                {graphError ? <ViewState error message={graphError} action={retryGraph} /> : <HistorySkeleton />}
             </main>
         );
     }
@@ -569,13 +615,20 @@ export function App() {
                     onOpenContextMenu={handleOpenContextMenu}
                     onLoadMore={handleLoadMore}
                     onOpenSettings={() => setSettingsOpen(true)}
+                    graphError={graphError} onRetry={retryGraph} activityCount={activityCount}
                     reviewCount={reviewCount}
                     githubAccount={githubAuth?.connected ? githubAuth.accountLabel : undefined}
                     onOpenGithub={() => {
+                        setStartComposer(false);
                         setGithubOpen(true);
                         vscode.postMessage({ type: 'checkGitHubAuth' });
                     }}
-                    onOpenPR={() => setPrOpen(true)}
+                    onOpenPR={() => {
+                        setStartComposer(true);
+                        setGithubOpen(true);
+                        vscode.postMessage({ type: 'checkGitHubAuth' });
+                    }}
+                    onBrowserPR={() => setPrOpen(true)}
                     onOpenDeleteBranches={() => setDeleteBranchesOpen(true)}
                     onOpenStashModal={handleOpenStashModal}
                     onOpenWorktreeModal={handleOpenWorktreeModal}
@@ -602,6 +655,11 @@ export function App() {
                                 onDiscardAll={() => handleBulkChange('discardAllFiles')}
                                 onCommit={handleCommit}
                             />
+                            : commitRead.error && selectedCommitHash && selectedCommit?.hash !== selectedCommitHash
+                              ? <ViewState error message={commitRead.error} action={() => {
+                                    commitRead.reset();
+                                    vscode.postMessage({ type: 'selectCommit', payload: { repoRoot: snapshot.repoRoot, commitHash: selectedCommitHash } });
+                                }} />
                             : <CommitDetails
                                 fileThemeIcons={fileThemeIcons}
                                 detail={selectedCommitHash && selectedCommit?.hash !== selectedCommitHash ? null : selectedCommit}
@@ -694,15 +752,19 @@ export function App() {
             ) : null}
             {stashOpen && snapshot ? (
                 <StashModal
+                    onRetry={handleOpenStashModal}
                     snapshot={snapshot}
                     stashes={stashes}
+                    listError={listFailure?.request === 'listStashes' ? listFailure.message : undefined}
                     onClose={() => setStashOpen(false)}
                 />
             ) : null}
             {worktreeOpen && snapshot ? (
                 <WorktreeModal
+                    onRetry={handleOpenWorktreeModal}
                     repoRoot={snapshot.repoRoot}
                     entries={worktrees}
+                    listError={listFailure?.request === 'listWorktrees' ? listFailure.message : undefined}
                     branches={snapshot.branches}
                     busy={busy.value}
                     worktreeError={worktreeError}
@@ -718,6 +780,7 @@ export function App() {
             ) : null}
             {rebasePlannerOpen && snapshot ? (
                 <RebasePlannerModal
+                    repoRoot={snapshot.repoRoot}
                     branches={snapshot.branches}
                     currentBranch={snapshot.localChanges.currentBranch}
                     upstream={snapshot.localChanges.upstream}
@@ -739,6 +802,7 @@ export function App() {
             ) : null}
             {rebaseProgress?.phase === 'review' && snapshot ? (
                 <RebaseReviewModal
+                    repoRoot={snapshot.repoRoot}
                     detail={rebaseReviewDetail?.hash === rebaseProgress.commitHash ? rebaseReviewDetail : null}
                     progress={rebaseProgress}
                     onLoad={handleLoadRebaseReview}
@@ -758,8 +822,10 @@ export function App() {
             ) : null}
             {undoOpen && snapshot ? (
                 <UndoModal
+                    onRetry={handleOpenUndoModal}
                     snapshot={snapshot}
                     entries={undoEntries}
+                    listError={listFailure?.request === 'listUndoEntries' ? listFailure.message : undefined}
                     onClose={() => setUndoOpen(false)}
                 />
             ) : null}

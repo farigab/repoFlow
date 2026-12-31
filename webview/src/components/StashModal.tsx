@@ -1,3 +1,5 @@
+import { ViewState } from './ViewState';
+import { RepositoryListSkeleton } from './DialogSkeletons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GraphSnapshot, StashEntry, StashFile, WorkingTreeFile } from '../../../src/core/models';
 import { vscode } from '../vscode';
@@ -6,7 +8,9 @@ import { RepoDialog } from './RepoDialog';
 
 interface StashModalProps {
     snapshot: GraphSnapshot;
-    stashes: StashEntry[];
+    stashes: StashEntry[] | undefined;
+    listError?: string;
+    onRetry: () => void;
     onClose: () => void;
 }
 
@@ -101,7 +105,8 @@ function FilePathText({ path: filePath, originalPath }: { path: string; original
     );
 }
 
-export function StashModal({ snapshot, stashes, onClose }: StashModalProps) {
+export function StashModal({ snapshot, stashes: items, listError, onRetry, onClose }: StashModalProps) {
+    const stashes = items ?? [];
     const [activeTab, setActiveTab] = useState<ActiveTab>('list');
     const [stashMessage, setStashMessage] = useState('');
     const [includeUntracked, setIncludeUntracked] = useState(false);
@@ -137,6 +142,7 @@ export function StashModal({ snapshot, stashes, onClose }: StashModalProps) {
     }, [eligibleCreatePaths, eligibleCreateSet, localFileKey]);
 
     useEffect(() => {
+        if (!items) return;
         setSelectedStashFiles((previous) => {
             const next: Record<string, string[]> = {};
             stashes.forEach((entry) => {
@@ -292,7 +298,7 @@ export function StashModal({ snapshot, stashes, onClose }: StashModalProps) {
             <div id="stash-panel" role="tabpanel" aria-labelledby={`stash-tab-${activeTab}`}>
                 {activeTab === 'list' ? (
                     <>
-                        {!stashes.length && <p className="dialog-empty">No stashes yet. Use New stash to save your changes.</p>}
+                        {!items ? (listError ? <ViewState error message={listError} action={onRetry} /> : <RepositoryListSkeleton list="stashes" />) : !stashes.length && <ViewState message="No stashes yet. Use New stash to save your changes." action={() => selectTab('create')} label="New stash" />}
                         <ul>
                             {stashes.map((entry) => {
                                 const selected = selectedOrAll(entry, selectedStashFiles);

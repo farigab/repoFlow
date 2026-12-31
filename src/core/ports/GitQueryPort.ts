@@ -17,7 +17,7 @@ export interface GitQueryPort {
   getRepositoryRoots(): Promise<string[]>;
   resolveRepositoryRoot(preferredPath?: string): Promise<string>;
   setSelectedRepositoryRoot(repoRoot: string): Promise<void>;
-  getGraph(filters: GraphFilters): Promise<GraphSnapshot>;
+  getGraph(filters: GraphFilters, signal?: AbortSignal): Promise<GraphSnapshot>;
   getCommitDetail(repoRoot: string, commitHash: string): Promise<CommitDetail>;
   getCommitPatch(repoRoot: string, commitHash: string): Promise<string>;
   getBranches(repoRoot: string): Promise<BranchSummary[]>;

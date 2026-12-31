@@ -4,14 +4,16 @@
 
 ### GitHub and pull requests
 
+- **Added:** Pin PRs to the top of a repository, track viewed files from the list, and see new comments, approvals, and review requests after the initial sync. Open a PR to mark its activity as read.
+- **Changed:** Returning from a PR restores filters, search, page, focus, and scroll position. Recent lists stay available while refreshing or retrying a temporary network failure.
 - **Added:** Connect through VS Code from the GitHub button beside Search in History. The button turns green when connected. RepoFlow restores the session silently and remembers when you disconnect.
-- **Added:** The GitHub badge counts direct review requests for the current repository. History checks for new requests every two minutes while open. The branch tree shows matching open PR numbers.
+- **Added:** The GitHub badge counts direct review requests for the current repository. History checks for new requests every two to eight minutes while visible and focused. The branch tree shows matching open PR numbers.
 - **Added:** Choose a repository and remote, switch between **Open**, **Merged**, and **Closed**, and search by title or number. Filter by author or review request, copy links, or open PRs in the browser. Results show the most recently updated PRs first in pages of 30.
 - **Fixed:** Switching repositories or remotes refreshes the PR list without reopening GitHub. Refreshing the same repository keeps the current list visible.
 
 ### Creating pull requests
 
-- **Changed:** **Open Pull Request in Browser** in History opens a prefilled web form. **New pull request** in GitHub publishes a PR or draft directly from VS Code.
+- **Changed:** The **New pull request** shortcut in History opens the GitHub composer directly. **Open Pull Request in Browser** remains available in the History overflow menu.
 - **Added:** Both forms load repository templates, support Markdown editing and preview, and warn when the source and target branches match. RepoFlow remembers the selected template.
 - **Added:** The GitHub composer compares published branches, flags duplicate PRs, saves edits per account and repository during the session, and lets you select reviewers, assignees, and labels.
 - **Added:** Ask Copilot to draft a title and description or review the proposed changes before publishing. You can inspect suggestions before applying them.
@@ -34,7 +36,13 @@
 
 ### Interface and maintenance
 
-- **Changed:** Theme-aware skeletons now appear while loading History, additional commits, commit details, AI analysis, GitHub views, branch comparisons, and rebase previews. Animations respect reduced-motion preferences.
+- **Changed:** History refreshes in the background. Staging and unstaging refresh only local changes. Fetching unchanged references keeps the current graph in place. Automatic fetch prioritizes the active repository.
+- **Changed:** GitHub limits concurrent requests to four, shares duplicate reads, and revalidates cached responses with ETags. Check **Output > Git Graph Explorer** for request counts and cache hits.
+- **Changed:** PR search filters loaded results immediately and limits automatic pagination. Use **Search more** to continue. Discussion, files and checks load on demand. Marking a file as viewed updates immediately and rolls back if synchronization fails.
+- **Changed:** History renders the visible commit range and surrounding rows, preserves the scroll position across updates, and cancels superseded log requests. GitHub also cancels obsolete reads.
+- **Changed:** Skeletons wait 150 ms before appearing. Empty states use consistent icons and actions, and failed reads offer inline retries.
+- **Changed:** Loading placeholders follow the layout of History, commit details, AI analysis, pull request forms and reviews, branch comparisons, and rebase plans and previews. They adapt to panel width and respect reduced-motion preferences.
+- **Fixed:** Stash, Worktrees, and Undo show their list layouts while Git responds and only display an empty state after a successful lookup.
 - **Changed:** Updated dependencies and CI workflows, added a security policy and Dependabot merge automation, and addressed CodeQL findings.
 
 ## 1.4.5 - 2026-12-20

@@ -28,7 +28,7 @@ import type { GitRepository } from '../../core/ports/GitRepository';
 import type { RebasePlanProgress } from '../../core/ports/GitBranchPort';
 import { EMPTY_TREE } from '../../shared/constants';
 import { GitCache } from './GitCache';
-import { GitCommandRunner, type GitRunOptions } from './GitCommandRunner';
+import { fetchChanged, GitCommandRunner, type GitRunOptions } from './GitCommandRunner';
 import { createRebaseSequenceEditor, preflightRebasePlan as runRebasePreflight } from './RebaseSequenceEditor';
 import {
   escapePathSpec,
@@ -106,6 +106,8 @@ export class GitCliRepository implements GitRepository {
     this.graphInFlight.clear();
   }
 
+  public get activeRoot() { return this.selectedRepoRoot; }
+
   public async getRepositoryRoots(): Promise<string[]> {
     const candidates = new Set<string>();
     const gitExtension = vscode.extensions.getExtension<GitExtensionExports>('vscode.git');
@@ -146,10 +148,6 @@ export class GitCliRepository implements GitRepository {
       candidates.add(this.selectedRepoRoot);
     }
 
-    for (const root of await this.getRepositoryRoots()) {
-      candidates.add(root);
-    }
-
     for (const candidate of candidates) {
       try {
         const output = await this.runGit(candidate, ['rev-parse', '--show-toplevel']);
@@ -159,6 +157,8 @@ export class GitCliRepository implements GitRepository {
       }
     }
 
+    const [fallback] = await this.getRepositoryRoots();
+    if (fallback) return fallback;
     throw new Error('No Git repository found in the current workspace.');
   }
 
@@ -166,8 +166,9 @@ export class GitCliRepository implements GitRepository {
     this.selectedRepoRoot = await this.resolveRepositoryRoot(repoRoot);
   }
 
-  public async getGraph(filters: GraphFilters): Promise<GraphSnapshot> {
+  public async getGraph(filters: GraphFilters, signal?: AbortSignal): Promise<GraphSnapshot> {
     const repoRoot = await this.resolveRepositoryRoot();
+    signal?.throwIfAborted();
     const cacheKey = JSON.stringify({ repoRoot, filters });
     const cached = this.graphCache.get(cacheKey);
 
@@ -175,6 +176,8 @@ export class GitCliRepository implements GitRepository {
       return cached;
     }
 
+    // A cancellable caller must not share another request’s abort signal.
+    if (signal) return this.loadGraphSnapshot(repoRoot, filters, cacheKey, this.graphCacheVersion, signal);
     const inFlight = this.graphInFlight.get(cacheKey);
     if (inFlight) {
       return inFlight;
@@ -189,7 +192,7 @@ export class GitCliRepository implements GitRepository {
     }
   }
 
-  private async loadGraphSnapshot(repoRoot: string, filters: GraphFilters, cacheKey: string, cacheVersion: number): Promise<GraphSnapshot> {
+  private async loadGraphSnapshot(repoRoot: string, filters: GraphFilters, cacheKey: string, cacheVersion: number, signal?: AbortSignal): Promise<GraphSnapshot> {
     const branchesPromise = this.getBranches(repoRoot);
     const localChangesPromise = this.getLocalChanges(repoRoot);
     const search = filters.search?.trim();
@@ -218,13 +221,14 @@ export class GitCliRepository implements GitRepository {
     }
 
     const [rawLog, branches, localChanges, repoConfig, rawWorktrees] = await Promise.all([
-      isHashSearch ? this.getHashSearchLog(repoRoot, search ?? '', logArgs) : this.runGit(repoRoot, logArgs),
+      isHashSearch ? this.getHashSearchLog(repoRoot, search ?? '', logArgs, signal) : this.runGit(repoRoot, logArgs, { signal }),
       branchesPromise,
       localChangesPromise,
       this.getRepoConfig(repoRoot),
-      this.runGit(repoRoot, ['worktree', 'list', '--porcelain']).catch(() => '')
+      this.runGit(repoRoot, ['worktree', 'list', '--porcelain'], { signal }).catch(() => '')
     ]);
 
+    signal?.throwIfAborted();
     const worktreeHeads = parseWorktreeList(rawWorktrees)
       .filter((w) => !w.isMain)
       .map((w) => w.head);
@@ -332,7 +336,7 @@ export class GitCliRepository implements GitRepository {
 
   public async getLocalChanges(repoRoot: string): Promise<WorkingTreeStatus> {
     const [raw, rawGitDir, rebaseBackups] = await Promise.all([
-      this.runGit(repoRoot, ['status', '--porcelain=2', '--branch', '--find-renames']),
+      this.runGit(repoRoot, ['--no-optional-locks', 'status', '--porcelain=2', '--branch', '--find-renames']),
       this.runGit(repoRoot, ['rev-parse', '--git-dir']),
       this.listRebaseBackups(repoRoot)
     ]);
@@ -623,13 +627,10 @@ export class GitCliRepository implements GitRepository {
     return branch;
   }
 
-  public async fetch(repoRoot: string, options?: { quiet?: boolean }): Promise<void> {
-    const args = ['fetch', '--all', '--prune'];
-    if (options?.quiet) {
-      args.push('--quiet');
-    }
-    await this.runGit(repoRoot, args, { logCommand: options?.quiet !== true });
-    this.clearGraphCaches();
+  public async fetch(repoRoot: string, options?: { quiet?: boolean }): Promise<boolean> {
+    const changed = await fetchChanged(this.gitRunner, repoRoot, options);
+    if (changed) this.clearGraphCaches();
+    return changed;
   }
 
   public async pull(repoRoot: string): Promise<void> {
@@ -1369,7 +1370,7 @@ export class GitCliRepository implements GitRepository {
     return localChanges.staged.length + localChanges.unstaged.length + localChanges.conflicted.length > 0;
   }
 
-  private async getHashSearchLog(repoRoot: string, query: string, fallbackLogArgs: string[]): Promise<string> {
+  private async getHashSearchLog(repoRoot: string, query: string, fallbackLogArgs: string[], signal?: AbortSignal): Promise<string> {
     const rawCommit = await this.runGit(repoRoot, [
       'show',
       '--no-patch',
@@ -1377,9 +1378,10 @@ export class GitCliRepository implements GitRepository {
       '--decorate=full',
       '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ad%x1f%s%x1f%D%x1e',
       `${query}^{commit}`
-    ], { logErrors: false }).catch(() => '');
+    ], { logErrors: false, signal }).catch(() => '');
 
-    return rawCommit || this.runGit(repoRoot, fallbackLogArgs);
+    signal?.throwIfAborted();
+    return rawCommit || this.runGit(repoRoot, fallbackLogArgs, { signal });
   }
 
   private parseRemoteBranchRef(ref: string): { remoteRef: string; localName: string } | undefined {

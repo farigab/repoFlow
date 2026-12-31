@@ -1,4 +1,5 @@
-import { Skeleton } from './Skeleton';
+import { ComparisonSkeleton } from './PullSkeletons';
+import { Bar } from './Skeleton';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExtensionToWebviewMessage, GitHubRemote, PullOptions, PullAction, PullResult } from '../../../src/shared/protocol';
 import { vscode } from '../vscode';
@@ -35,6 +36,7 @@ export function GitHubComposer({ repo, account, onClose, inspect }: Props) {
     const active = useRef('');
     const send = useCallback((input: PullAction) => {
         const request = crypto.randomUUID();
+        if (active.current) vscode.postMessage({ type: 'cancelGitHubRead', payload: { request: active.current } });
         active.current = request;
         setBusy(input.action);
         setError('');
@@ -67,7 +69,10 @@ export function GitHubComposer({ repo, account, onClose, inspect }: Props) {
         };
         window.addEventListener('message', receive);
         send({ action: 'prepare' });
-        return () => window.removeEventListener('message', receive);
+        return () => {
+            window.removeEventListener('message', receive);
+            if (active.current) vscode.postMessage({ type: 'cancelGitHubRead', payload: { request: active.current } });
+        };
     }, [repo, send, saved]);
 
     useEffect(() => {
@@ -90,6 +95,7 @@ export function GitHubComposer({ repo, account, onClose, inspect }: Props) {
         : !head || !base || head === base ? 'Source and target branches must be different.' : '';
     const ready = !diff?.duplicate && !suggestion && !busy && !!title.trim() && !!diff?.ahead && !!head && !!base && head !== base;
     const change = (source: string, target: string) => {
+        if (active.current) vscode.postMessage({ type: 'cancelGitHubRead', payload: { request: active.current } });
         active.current = '';
         setBusy(undefined);
         setDirty(true);
@@ -102,11 +108,12 @@ export function GitHubComposer({ repo, account, onClose, inspect }: Props) {
     };
     const branch = (source: boolean) => <label>
         {source ? 'Source' : 'Target'}
+        {busy === 'prepare' ? <span className="sk"><Bar w="100%" h={36} /></span> :
         <select value={source ? head : base} disabled={!branches.length} aria-describedby={warning ? 'gc-warning' : undefined}
             onChange={event => source ? change(event.target.value, base) : change(head, event.target.value)}>
             <option value="" disabled>Select a branch</option>
             {branches.map(name => <option key={name} disabled={name === (source ? base : head)}>{name}</option>)}
-        </select>
+        </select>}
     </label>;
 
     if (created) return <section className="gh-empty" role="status">
@@ -179,8 +186,8 @@ export function GitHubComposer({ repo, account, onClose, inspect }: Props) {
                 <aside>
                     <h3><i className="codicon codicon-git-compare" /> Comparison</h3>
                     <div aria-live="polite">
-                        {busy === 'prepare' ? <Skeleton label="Loading branches from GitHub" rows={2} />
-                        : busy === 'compare' ? <Skeleton label="Comparing branches" rows={3} />
+                        {busy === 'prepare' ? <div className="sk" role="status" aria-label="Loading branches from GitHub"><Bar w="88%" /><br /><Bar w="52%" /></div>
+                        : busy === 'compare' ? <ComparisonSkeleton />
                         : diff ? <>
                             {diff.duplicate && <button className="pr-existing" type="button" onClick={() => inspect(diff.duplicate!)}>
                                 Open existing pull request #{diff.duplicate} <i className="codicon codicon-arrow-right" />

@@ -1,8 +1,9 @@
 import type { MouseEvent } from 'react';
 import type { CommitSummary, GraphSnapshot } from '../../../../src/core/models';
-import { formatDate, highlightText, shortRef } from './graphUtils';
+import { GRAPH_ROW_HEIGHT, formatDate, highlightText, shortRef } from './graphUtils';
 
 interface GraphRowsProps {
+    range: { start: number; end: number };
     snapshot: GraphSnapshot;
     totalChanges: number;
     hasUncommitted: boolean;
@@ -17,6 +18,7 @@ interface GraphRowsProps {
 }
 
 export function GraphRows({
+    range,
     snapshot,
     totalChanges,
     hasUncommitted,
@@ -42,7 +44,7 @@ export function GraphRows({
     ].filter(Boolean).join(' · ');
 
     return (
-        <div className="graph__rows">
+        <div className="graph__rows" style={{ height: (snapshot.rows.length + Number(hasUncommitted)) * GRAPH_ROW_HEIGHT }}>
             {hasUncommitted && (
                 <button
                     type="button"
@@ -54,7 +56,8 @@ export function GraphRows({
                     <span className="graph-row__changes" title={changeSummary}>{changeSummary}</span>
                 </button>
             )}
-            {snapshot.rows.map((row) => {
+            <div aria-hidden="true" style={{ height: range.start * GRAPH_ROW_HEIGHT }} />
+            {snapshot.rows.slice(range.start, range.end).map((row) => {
                 const isSelected = !selectedUncommitted && row.commit.hash === selectedCommitHash;
                 const { commit } = row;
                 const labels = commit.refs.map((ref) => shortRef(ref.name));
@@ -73,6 +76,20 @@ export function GraphRows({
                     <button
                         key={row.commit.hash}
                         data-hash={row.commit.hash}
+                        onKeyDown={event => {
+                            if (event.altKey || event.ctrlKey || event.metaKey) return;
+                            const next = event.key === 'ArrowDown' ? row.row + 1 : event.key === 'ArrowUp' ? row.row - 1
+                                : event.key === 'Home' ? 0 : event.key === 'End' ? snapshot.rows.length - 1 : undefined;
+                            if (next === undefined) return;
+                            const target = snapshot.rows[next]?.commit.hash;
+                            if (!target) return;
+                            event.preventDefault();
+                            const focus = () => document.querySelector<HTMLButtonElement>('[data-hash="' + target + '"]')?.focus();
+                            if (next < range.start || next >= range.end) {
+                                window.dispatchEvent(new CustomEvent('reveal-history-commit', { detail: target }));
+                                requestAnimationFrame(focus);
+                            } else focus();
+                        }}
                         type="button"
                         className={rowClass}
                         aria-pressed={isSelected}

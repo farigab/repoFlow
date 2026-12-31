@@ -1,4 +1,5 @@
-import { Skeleton } from './Skeleton';
+import { useReadError, ViewState } from './ViewState';
+import { PlanSkeleton, PreviewSkeleton } from './DialogSkeletons';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, TriangleAlert } from 'lucide-react';
 import type { BranchCompareResult, BranchSummary, CommitSummary, DiffRequest } from '../../../src/core/models';
@@ -9,6 +10,7 @@ export type RebaseAction = 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'dr
 export interface RebasePlanItem { hash: string; action: RebaseAction; message?: string; }
 
 interface RebasePlannerModalProps {
+    repoRoot: string;
     branches: BranchSummary[];
     currentBranch?: string;
     upstream?: string;
@@ -28,7 +30,7 @@ interface RebasePlannerModalProps {
     onClose: () => void;
 }
 
-export function RebasePlannerModal({ branches, currentBranch, upstream, initialBaseRef, commits, mergeCommitCount, previewFiles, loadedBaseRef, busy, hasLocalChanges, onLoad, onStart, onOpenFile, onOpenDiff, preflightResult, onCheckConflicts, onClose }: RebasePlannerModalProps) {
+export function RebasePlannerModal({ repoRoot, branches, currentBranch, upstream, initialBaseRef, commits, mergeCommitCount, previewFiles, loadedBaseRef, busy, hasLocalChanges, onLoad, onStart, onOpenFile, onOpenDiff, preflightResult, onCheckConflicts, onClose }: RebasePlannerModalProps) {
     const options = useMemo(() => {
         const available = branches.filter((branch) => branch.name.startsWith('refs/remotes/') || !branch.remote);
         if (initialBaseRef && !available.some((branch) => branch.shortName === initialBaseRef || branch.name === initialBaseRef)) {
@@ -66,6 +68,7 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
     }, [revealHash, searchQuery, plan]);
 
     const commitByHash = useMemo(() => new Map(commits.map((commit) => [commit.hash, commit])), [commits]);
+    const read = useReadError('loadRebasePlan', repoRoot, baseRef);
     const planReady = loadedBaseRef === baseRef;
     const planIssue = planReady ? validateRebasePlan(plan, commits) : undefined;
     const hasPlanEdits = planReady && (baseRef !== (initialBaseRef ?? defaultBase) || JSON.stringify(plan) !== JSON.stringify(commits.map((commit) => ({ hash: commit.hash, action: commit.parentHashes.length > 1 ? 'merge' : 'pick' }))));
@@ -193,7 +196,7 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                     <div className="rebase-planner__heading">
                         <div>
                             <h3 className="dialog-caption">Commit sequence</h3>
-                            <strong>{planReady ? `${plan.length} commits to replay` : 'Loading commits…'}</strong>
+                            <strong>{planReady ? `${plan.length} commits to replay` : read.error ? 'Commits unavailable' : 'Loading commits…'}</strong>
                         </div>
                         <select aria-label="Commit display order" value={displayOrder} onChange={(e) => setDisplayOrder(e.target.value as 'oldest' | 'newest')}>
                             <option value="oldest">Oldest → newest</option>
@@ -205,9 +208,9 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                         placeholder="Filter by message, author or hash" aria-label="Filter commits"
                     />
                     <div className="rebase-planner__list">
-                        {!planReady && baseRef && <Skeleton label="Loading commits" rows={5} />}
-                        {planReady && !plan.length && <p className="dialog-empty">No commits found between this base and the current branch.</p>}
-                        {planReady && plan.length > 0 && !visiblePlan.length && <p className="dialog-empty">No commits match this filter.</p>}
+                        {!planReady && baseRef && (read.error ? <ViewState error message={read.error} action={() => { read.reset(); onLoad(baseRef); }} /> : <PlanSkeleton />)}
+                        {planReady && !plan.length && <ViewState message="No commits found between this base and the current branch." />}
+                        {planReady && plan.length > 0 && !visiblePlan.length && <ViewState message="No commits match this filter." action={() => setSearchQuery('')} label="Clear filter" />}
                         {planReady && visiblePlan.map(({ item, displayIndex, planIndex, commit }) => {
                             if (!commit) return null;
                             const grouped = item.action === 'squash' || item.action === 'fixup';
@@ -282,7 +285,8 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                 <aside className="rebase-planner__preview">
                     <details open>
                         <summary className="dialog-caption">Live preview · Resulting history</summary>
-                        {previewItems.map((item) => (
+                        {!planReady && baseRef && !read.error && <PreviewSkeleton />}
+                        {planReady && previewItems.map((item) => (
                             <div key={item.key} className="rebase-preview__commit">
                                 <span title={item.label}>{item.combined ? 'Combined commit group' : item.label}</span>
                                 <div>
@@ -298,18 +302,18 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                             </div>
                         ))}
                     </details>
-                    <div className="rebase-preview__summary">
+                    {planReady && <div className="rebase-preview__summary">
                         <span><strong>{keptCount}</strong> result commits</span>
                         <span><strong>{plan.filter((item) => item.action === 'squash' || item.action === 'fixup').length}</strong> combined</span>
                         <span><strong>{plan.filter((item) => item.action === 'drop').length}</strong> dropped</span>
-                    </div>
+                    </div>}
                     {hasLocalChanges && (
                         <p className="dialog-warning"><TriangleAlert aria-hidden="true" />Finish any operation and commit or stash local changes before rebasing.</p>
                     )}
-                    {mergeCommitCount > 0 && (
+                    {planReady && mergeCommitCount > 0 && (
                         <small>{mergeCommitCount} merge commit{mergeCommitCount > 1 ? 's' : ''} will be preserved. Merges stay in place and combining is disabled.</small>
                     )}
-                    <details className="rebase-preview__files">
+                    {planReady && <details className="rebase-preview__files">
                         <summary>{previewFiles.length} changed file{previewFiles.length === 1 ? '' : 's'} in this branch</summary>
                         <ul>
                             {previewFiles.map((file) => (
@@ -327,7 +331,7 @@ export function RebasePlannerModal({ branches, currentBranch, upstream, initialB
                             ))}
                         </ul>
                         <small>File changes reflect the current branch compared with the selected base.</small>
-                    </details>
+                    </details>}
                     <div className="rebase-preflight">
                         <button type="button" disabled={busy || !planReady || hasLocalChanges || Boolean(planIssue)} onClick={() => onCheckConflicts(baseRef, plan)}>
                             Check for conflicts

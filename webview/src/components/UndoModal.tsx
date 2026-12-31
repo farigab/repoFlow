@@ -1,3 +1,5 @@
+import { ViewState } from './ViewState';
+import { RepositoryListSkeleton } from './DialogSkeletons';
 import { TriangleAlert } from 'lucide-react';
 import type { GraphSnapshot, UndoEntry } from '../../../src/core/models';
 import { vscode } from '../vscode';
@@ -5,11 +7,14 @@ import { RepoDialog } from './RepoDialog';
 
 interface UndoModalProps {
     snapshot: GraphSnapshot;
-    entries: UndoEntry[];
+    entries: UndoEntry[] | undefined;
+    listError?: string;
+    onRetry: () => void;
     onClose: () => void;
 }
 
-export function UndoModal({ snapshot, entries, onClose }: UndoModalProps) {
+export function UndoModal({ snapshot, entries: items, listError, onRetry, onClose }: UndoModalProps) {
+    const entries = items ?? [];
     return (
         <RepoDialog title="Undo last operation" context="Safety" onClose={onClose}>
             <section className="dialog-section">
@@ -17,7 +22,7 @@ export function UndoModal({ snapshot, entries, onClose }: UndoModalProps) {
                     <TriangleAlert aria-hidden="true" />
                     A hard reset can discard uncommitted changes. Choose the reflog point you want to restore.
                 </p>
-                {entries.length === 0 && <p className="dialog-empty">No recent Git operations found.</p>}
+                {!items ? (listError ? <ViewState error message={listError} action={onRetry} /> : <RepositoryListSkeleton list="operations" />) : !entries.length && <ViewState message="No recent Git operations found." />}
                 <ul>
                     {entries.map((entry) => (
                         <li key={entry.ref} className="undo-entry">

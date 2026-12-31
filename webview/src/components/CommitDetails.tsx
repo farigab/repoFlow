@@ -1,4 +1,6 @@
-import { Skeleton } from './Skeleton';
+import { ViewState } from './ViewState';
+import { CommitSkeleton } from './HistorySkeleton';
+import { Lines } from './Skeleton';
 import { FileIcon } from './FileIcon';
 import { useEffect, useMemo, useState } from 'react';
 import type { CommitAnalysisMode, CommitAnalysisModelOption, CommitAnalysisResult, CommitDetail, CommitFileChange } from '../../../src/core/models';
@@ -281,7 +283,7 @@ function FolderGroup({ labelParts, node, depth, detail, onOpenDiff, fileThemeIco
 function renderAnalysisContent(state: CommitAnalysisViewState) {
     switch (state.status) {
         case 'loading':
-            return <Skeleton label="Generating commit analysis" variant="text" rows={6} />;
+            return <div className="sk details__analysis-sections" role="status" aria-label="Generating commit analysis"><Lines /><Lines /></div>;
         case 'error':
             return <p className="details__analysis-error">{state.message}</p>;
         case 'success':
@@ -324,7 +326,7 @@ export function CommitDetails({ detail, repoRoot, fileThemeIcons, analysisMode, 
     const [activeTab, setActiveTab] = useState<'analysis' | 'files'>('files');
 
     if (!detail || !tree) {
-        return <Skeleton label="Loading commit details" variant="details" rows={6} />;
+        return <CommitSkeleton analysis={activeTab === 'analysis'} onClose={onClose} />;
     }
 
     const analysisButtonLabel = analysisState.status === 'loading'
@@ -477,7 +479,7 @@ export function CommitDetails({ detail, repoRoot, fileThemeIcons, analysisMode, 
                                 <button type="button" onClick={() => setAllFoldersExpanded(false)}>Collapse all</button>
                             </div>
                         </div>
-                        {filteredFiles.length === 0 ? <p className="details__files-empty">No changed files match this filter.</p> : null}
+                        {filteredFiles.length === 0 ? <ViewState icon="files" message={fileQuery ? 'No changed files match this filter.' : 'No changed files.'} action={fileQuery ? () => setFileQuery('') : undefined} label="Clear filter" /> : null}
                         {tree.files.map((file) => renderCommitFile(file, detail, onOpenDiff, fileThemeIcons))}
                         {[...tree.children.entries()].map(([name, child]) => (
                             <FolderGroup

@@ -4,6 +4,7 @@ import type { CommitSummary, GraphSnapshot } from '../../../../src/core/models';
 import { getLaneColor, GRAPH_ROW_HEIGHT, laneX } from './graphUtils';
 
 interface GraphSvgProps {
+    range: { start: number; end: number };
     snapshot: GraphSnapshot;
     graphWidth: number;
     totalHeight: number;
@@ -17,6 +18,7 @@ interface GraphSvgProps {
 }
 
 export function GraphSvg({
+    range,
     snapshot,
     graphWidth,
     totalHeight,
@@ -44,7 +46,7 @@ export function GraphSvg({
         [snapshot.worktreeHeads]
     );
 
-    const edges = useMemo(() => snapshot.rows.flatMap((row) => {
+    const paths = useMemo(() => snapshot.rows.flatMap((row) => {
         return row.connections.map((connection) => {
             const parentRow = rowByHash.get(connection.parentHash);
             if (parentRow === undefined) {
@@ -62,21 +64,23 @@ export function GraphSvg({
                 ? `M ${startX} ${startY} V ${endY}`
                 : `M ${startX} ${startY} C ${startX} ${midY}, ${endX} ${midY}, ${endX} ${bendEnd} V ${endY}`;
 
-            return (
-                <path
-                    key={`${row.commit.hash}-${connection.parentHash}`}
-                    d={path}
-                    fill="none"
-                    stroke={getLaneColor(connection.lane)}
-                    strokeOpacity={0.8}
-                    strokeWidth={1.75}
-                    strokeLinecap="round"
-                />
-            );
+            return { from: row.row, to: parentRow, path, color: getLaneColor(connection.lane),
+                id: row.commit.hash + '-' + connection.parentHash };
         });
-    }).filter(Boolean), [snapshot.rows, rowByHash]);
+    }), [snapshot.rows, rowByHash]);
 
-    const nodes = useMemo(() => snapshot.rows.map((row) => {
+    // Keep edges crossing the viewport even when both endpoints are off screen.
+    const edges = useMemo(() => {
+        const visible = [];
+        for (const edge of paths) {
+            if (!edge || edge.from >= range.end || edge.to < range.start) continue;
+            visible.push(<path key={edge.id} d={edge.path} fill="none" stroke={edge.color}
+                strokeOpacity={0.8} strokeWidth={1.75} strokeLinecap="round" />);
+        }
+        return visible;
+    }, [paths, range]);
+
+    const nodes = useMemo(() => snapshot.rows.slice(range.start, range.end).map((row) => {
         const x = laneX(row.lane);
         const y = row.row * GRAPH_ROW_HEIGHT + GRAPH_ROW_HEIGHT / 2;
         const isSelected = !selectedUncommitted && row.commit.hash === selectedCommitHash;
@@ -114,7 +118,7 @@ export function GraphSvg({
                 ) : null}
             </g>
         );
-    }), [snapshot.rows, selectedCommitHash, selectedUncommitted, worktreeHeadSet, onSelectCommit, onNodeMouseEnter, onNodeMouseLeave]);
+    }), [snapshot.rows, range, selectedCommitHash, selectedUncommitted, worktreeHeadSet, onSelectCommit, onNodeMouseEnter, onNodeMouseLeave]);
 
     return (
         <svg className="graph__svg" width={graphWidth} height={totalHeight} viewBox={`0 0 ${graphWidth} ${totalHeight}`} preserveAspectRatio="none" role="img" aria-label="Git graph canvas">

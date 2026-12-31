@@ -17,7 +17,7 @@ interface GitGraphHostServicesOptions {
   output: vscode.OutputChannel;
   postMessage: (message: ExtensionToWebviewMessage) => Promise<void>;
   refresh: () => Promise<void>;
-  onRepositoryChanged?: () => void;
+  onRepositoryChanged?: (scope?: 'local' | 'refs') => void;
 }
 
 interface TypedConfirmationOptions {
@@ -142,12 +142,17 @@ export class GitGraphHostServices {
     return assertSafeRelativeGitPaths(paths);
   }
 
-  public async executeRepositoryAction(label: string, action: () => Promise<void>, successMessage = 'Operation completed successfully.'): Promise<boolean> {
+  public async refreshAfterFetch(changed: boolean): Promise<void> {
+    if (this.options.onRepositoryChanged) this.options.onRepositoryChanged(changed ? 'refs' : 'local');
+    else await this.options.refresh();
+  }
+
+  public async executeRepositoryAction(label: string, action: () => Promise<void>, successMessage = 'Operation completed successfully.', scope?: 'local' | 'refs'): Promise<boolean> {
     try {
       await this.withBusy(label, async () => {
         await action();
         if (this.options.onRepositoryChanged) {
-          this.options.onRepositoryChanged();
+          this.options.onRepositoryChanged(scope);
         } else {
           await this.options.refresh();
         }

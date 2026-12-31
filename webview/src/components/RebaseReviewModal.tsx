@@ -1,10 +1,12 @@
-import { Skeleton } from './Skeleton';
+import { useReadError, ViewState } from './ViewState';
+import { ReviewSkeleton } from './DialogSkeletons';
 import { useEffect } from 'react';
 import { Check, Eye, FileDiff, GitCommitHorizontal, SkipForward, X } from 'lucide-react';
 import type { CommitDetail, DiffRequest } from '../../../src/core/models';
 import { RepoDialog } from './RepoDialog';
 
 interface RebaseReviewModalProps {
+    repoRoot: string;
     detail: CommitDetail | null;
     progress: { completed: number; total: number; commitHash: string; subject: string };
     onLoad: () => void;
@@ -14,8 +16,9 @@ interface RebaseReviewModalProps {
     onOpenDiff: (request: Omit<DiffRequest, 'repoRoot'>) => void;
 }
 
-export function RebaseReviewModal({ detail, progress, onLoad, onContinue, onSkip, onAbort, onOpenDiff }: RebaseReviewModalProps) {
+export function RebaseReviewModal({ repoRoot, detail, progress, onLoad, onContinue, onSkip, onAbort, onOpenDiff }: RebaseReviewModalProps) {
     useEffect(() => { onLoad(); }, [onLoad, progress.commitHash]);
+    const read = useReadError('loadRebaseReview', repoRoot, progress.commitHash);
     const shownSubject = detail?.subject || progress.subject || progress.commitHash.slice(0, 8);
     return (
         <RepoDialog
@@ -45,7 +48,7 @@ export function RebaseReviewModal({ detail, progress, onLoad, onContinue, onSkip
             </section>
             <section className="rebase-review__files">
                 <h3>Changed files</h3>
-                {!detail ? <Skeleton label="Loading commit changes" /> : detail.files.length ? <div className="rebase-review__file-list">{detail.files.map((file) => (
+                {!detail ? (read.error ? <ViewState error message={read.error} action={() => { read.reset(); onLoad(); }} /> : <ReviewSkeleton />) : detail.files.length ? <div className="rebase-review__file-list">{detail.files.map((file) => (
                     <button key={`${file.status}:${file.path}`} type="button" className="rebase-review__file" onClick={() => onOpenDiff({ commitHash: detail.hash, parentHash: detail.parentHashes[0], filePath: file.path, originalPath: file.originalPath })}>
                         <i className={`codicon ${getReviewFileIcon(file.path)}`} aria-hidden="true" />
                         <span className={`status-badge status-badge--${file.status.charAt(0).toLowerCase()}`} title={`${file.status} file`}>{file.status}</span>
@@ -60,7 +63,7 @@ export function RebaseReviewModal({ detail, progress, onLoad, onContinue, onSkip
                         </span>
                         <span className="rebase-review__open">View diff <FileDiff aria-hidden="true" /></span>
                     </button>
-                ))}</div> : <p className="rebase-review__empty">No file changes are available for this commit.</p>}
+                ))}</div> : <ViewState message="No file changes are available for this commit." />}
             </section>
         </RepoDialog>
     );

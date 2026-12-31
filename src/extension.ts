@@ -42,7 +42,7 @@ export function activate(context: vscode.ExtensionContext): void {
     fetchCoordinator,
     output,
     repoStatusBar,
-    () => refreshCoordinator.requestRefresh('webview-action'),
+    scope => refreshCoordinator.requestRefresh(scope ?? 'webview-action'),
     commitAnalysis
   );
   const blameController = new GitBlameController(repository, output);
@@ -59,13 +59,15 @@ export function activate(context: vscode.ExtensionContext): void {
     invalidateBlameCache: () => blameController.invalidateCache(),
     refreshBranchTree: () => branchTreeProvider.refresh(),
     refreshGraph: () => graphViewProvider.refresh(),
+    refreshLocal: () => graphViewProvider.refreshLocal(),
     output
   });
   const autoFetchService = new GitAutoFetchService(
     repository,
     fetchCoordinator,
     () => refreshCoordinator.requestRefresh('auto-fetch'),
-    output
+    output,
+    () => repository.activeRoot
   );
 
   context.subscriptions.push(
@@ -80,12 +82,12 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   autoFetchService.start();
-  registerGitWatchers(() => {
-    if (!fetchCoordinator.isFetchActiveOrRecentlyCompleted()) {
-      refreshCoordinator.requestRefresh('git-watcher');
+  registerGitWatchers(scope => {
+    if (scope === 'local' || !fetchCoordinator.isFetchActiveOrRecentlyCompleted()) {
+      refreshCoordinator.requestRefresh(scope ?? 'git-watcher');
     }
   }, context.subscriptions);
-  registerRepoCommands(repository, fetchCoordinator, graphViewProvider, () => refreshCoordinator.requestRefresh('repo-command'), context.subscriptions);
+  registerRepoCommands(repository, fetchCoordinator, graphViewProvider, scope => refreshCoordinator.requestRefresh(scope ?? 'repo-command'), context.subscriptions);
   registerBranchCommands(
     repository,
     fetchCoordinator,

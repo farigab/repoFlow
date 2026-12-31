@@ -16,11 +16,12 @@ export interface GitHubAuth {
 export interface GitHubRemote { current?: string; root: string; remote: string; slug: string }
 export interface PullFile { sha: string; previous_filename?: string; filename: string; additions: number; deletions: number; status: string; patch?: string }
 export interface PullOptions { reviewers: string[]; assignees: string[]; labels: string[] }
-export interface PullStats { checks: string; comments: number; approvals: number }
+export interface PullStats { checks: string; comments: number; approvals: number; viewed?: number; total?: number }
 export type PullState = 'open' | 'closed' | 'merged';
 export type MergeMethod = 'merge' | 'squash' | 'rebase';
 export interface PullCheck { name: string; state: string; detail: string; url?: string }
 export interface PullComment { thread?: number; author: string; body: string; date: string; path?: string }
+export interface PullActivity { number: number; comments: boolean; approval: boolean; requested: boolean }
 export interface GitHubPull {
   node: string; state: PullState;
   number: number; title: string; author: string; head: string; base: string;
@@ -28,7 +29,7 @@ export interface GitHubPull {
 }
 export interface GitHubPage {
   request: string; repositories: GitHubRemote[]; selected?: GitHubRemote;
-  pulls: GitHubPull[]; more: boolean; error?: string;
+  pulls: GitHubPull[]; more: boolean; error?: string; transient?: boolean;
 }
 
 export type DiffFile = Pick<PullFile, 'sha' | 'filename' | 'previous_filename' | 'status'>;
@@ -43,6 +44,8 @@ export type PullAction =
   | { action: 'reviewFile'; path: string; patch: string }
   | { action: 'copyPath'; path: string }
   | { action: 'stats'; nodes: string[]; version: string }
+  | { action: 'discussion'; number: number; version: number }
+  | { action: 'files'; number: number; sha: string; baseSha: string; version: number }
   | { action: 'details'; number: number; version: number }
   | { action: 'checks'; sha: string; version: number }
   | { action: 'audit'; head: string; base: string }
@@ -66,7 +69,9 @@ export type PullResult =
   | { completed: string }
   | { audit: string }
   | { checks: PullCheck[]; incomplete: boolean }
-  | { details: { baseSha: string; sha: string; head: string; base: string; state: PullState; draft: boolean; mergeable: boolean | null; mergeState: string; methods: MergeMethod[]; title: string; body: string; files: PullFile[]; comments: PullComment[] } }
+  | { comments: PullComment[] }
+  | { files: PullFile[] }
+  | { details: { baseSha: string; sha: string; head: string; base: string; state: PullState; draft: boolean; mergeable: boolean | null; mergeState: string; methods: MergeMethod[]; title: string; body: string; fileCount: number; commentCount: number } }
   | { options: PullOptions; unavailable: string[] }
   | { suggestion: { title: string; body: string } }
   | { templates: PullRequestTemplate[] }
@@ -120,7 +125,8 @@ export type WebviewToExtensionMessage =
   | { type: 'disconnectGitHub' }
   | { type: 'githubCompose'; payload: { request: string; repo: GitHubRemote; input: PullAction } }
   | { type: 'pollReviews'; payload: { root: string } }
-  | { type: 'githubPulls'; payload: { state: PullState; request: string; root: string; remote?: string; page: number } }
+  | { type: 'cancelGitHubRead'; payload: { request: string } }
+  | { type: 'githubPulls'; payload: { state: PullState; request: string; root: string; remote?: string; pins?: Record<string, number[]>; resolveOnly?: boolean; page: number } }
   | { type: 'githubLink'; payload: { slug: string; number: number; copy: boolean } }
   | { type: 'checkGitHubAuth' }
   | { type: 'signInToGitHub' }
@@ -156,6 +162,9 @@ export type WebviewToExtensionMessage =
 
 export type ExtensionToWebviewMessage =
   | { type: 'fileIconTheme'; payload: { icons: Record<string, string> } }
+  | { type: 'readError'; payload: { request: 'compareBranches' | 'loadRebaseReview' | 'selectCommit' | 'loadRebasePlan' | 'loadPullRequestTemplates'; key: string; root: string; message: string } }
+  | { type: 'graphError'; payload: { message: string } }
+  | { type: 'workingTreeChanged'; payload: Pick<GraphSnapshot, 'repoRoot' | 'localChanges'> }
   | { type: 'graphSnapshot'; payload: GraphSnapshot }
   | { type: 'commitDetail'; payload: CommitDetail }
   | { type: 'rebaseReviewDetail'; payload: { repoRoot: string; detail: CommitDetail } }
@@ -163,6 +172,8 @@ export type ExtensionToWebviewMessage =
   | { type: 'commitAnalysisError'; payload: { commitHash: string; mode: CommitAnalysisMode; modelSelection: string; message: string } }
   | { type: 'commitAnalysisModels'; payload: { selection: string; options: CommitAnalysisModelOption[] } }
   | { type: 'pullRequestTemplates'; payload: { repoRoot: string; templates: PullRequestTemplate[]; error?: string } }
+  | { type: 'pullActivity'; payload: { slug: string; activity: PullActivity[] } }
+  | { type: 'resumePolling' }
   | { type: 'reviewCount'; payload: { root: string; count: number } }
   | { type: 'githubAuthStatus'; payload: GitHubAuth }
   | { type: 'reviewThreadChanged'; payload: { slug: string; number: number } }
@@ -171,6 +182,7 @@ export type ExtensionToWebviewMessage =
   | { type: 'revealCommit'; payload: { commitHash: string } }
   | { type: 'busy'; payload: { value: boolean; label?: string } }
   | { type: 'notification'; payload: { kind: 'info' | 'error'; message: string } }
+  | { type: 'listFailed'; payload: { request: 'listStashes' | 'listWorktrees' | 'listUndoEntries'; message: string } }
   | { type: 'stashList'; payload: { entries: StashEntry[] } }
   | { type: 'worktreeList'; payload: { entries: WorktreeEntry[] } }
   | { type: 'worktreeError'; payload: { message: string; path?: string; canForce?: boolean } }

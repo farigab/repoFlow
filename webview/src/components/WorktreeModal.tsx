@@ -1,3 +1,5 @@
+import { ViewState } from './ViewState';
+import { RepositoryListSkeleton } from './DialogSkeletons';
 import { useEffect, useRef, useState } from 'react';
 import type { BranchSummary, WorktreeEntry } from '../../../src/core/models';
 import { vscode } from '../vscode';
@@ -6,7 +8,9 @@ import { RepoDialog } from './RepoDialog';
 
 interface WorktreeModalProps {
     repoRoot: string;
-    entries: WorktreeEntry[];
+    entries: WorktreeEntry[] | undefined;
+    listError?: string;
+    onRetry: () => void;
     branches: BranchSummary[];
     busy: boolean;
     worktreeError: { message: string; path?: string; canForce?: boolean } | null;
@@ -49,7 +53,8 @@ function WorktreeAction({ icon: Icon, label, disabled, onClick }: WorktreeAction
     );
 }
 
-export function WorktreeModal({ repoRoot, entries, branches, busy, worktreeError, onClose }: WorktreeModalProps) {
+export function WorktreeModal({ repoRoot, entries: items, listError, onRetry, branches, busy, worktreeError, onClose }: WorktreeModalProps) {
+    const entries = items ?? [];
     const [addMode, setAddMode] = useState<AddMode>('existing');
     const [selectedBranch, setSelectedBranch] = useState('');
     const [newBranchName, setNewBranchName] = useState('');
@@ -159,7 +164,7 @@ export function WorktreeModal({ repoRoot, entries, branches, busy, worktreeError
     return (
         <RepoDialog
             title="Worktree manager"
-            context={`${entries.length} worktree${entries.length === 1 ? '' : 's'}`}
+            context={!items ? 'Worktrees' : `${entries.length} worktree${entries.length === 1 ? '' : 's'}`}
             onClose={onClose}
             onCancel={null}
             dismissOnBackdrop={!hasDraft}
@@ -171,7 +176,7 @@ export function WorktreeModal({ repoRoot, entries, branches, busy, worktreeError
         >
             <section className="dialog-section">
                 <h3 className="dialog-caption">{entries.length === 1 ? 'Current' : 'Worktrees'}</h3>
-                {!entries.length && <p className="dialog-empty">No linked worktrees. Add one below to create a new checkout.</p>}
+                {!items ? (listError ? <ViewState error message={listError} action={onRetry} /> : <RepositoryListSkeleton list="worktrees" />) : !entries.length && <ViewState message="No linked worktrees. Add one below to create a new checkout." />}
                 <ul>
                     {entries.map((entry) => {
                         const branch = entry.branch?.replace('refs/heads/', '');

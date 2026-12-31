@@ -24,7 +24,8 @@ export class GitAutoFetchService implements vscode.Disposable {
     private readonly repository: GitRepository,
     private readonly fetchCoordinator: GitFetchCoordinator,
     private readonly onRepositoryChanged: () => void,
-    private readonly output: vscode.OutputChannel
+    private readonly output: vscode.OutputChannel,
+    private readonly activeRoot: () => string | undefined
   ) { }
 
   public start(): void {
@@ -93,6 +94,8 @@ export class GitAutoFetchService implements vscode.Disposable {
 
     try {
       const repoRoots = await this.repository.getRepositoryRoots();
+      const active = this.activeRoot();
+      repoRoots.sort((a, b) => Number(b === active) - Number(a === active));
       let fetchedAnyRepository = false;
       let hadFailure = false;
 
@@ -109,7 +112,7 @@ export class GitAutoFetchService implements vscode.Disposable {
             reason: 'auto-fetch',
             minimumIntervalMs: config.intervalMs
           });
-          fetchedAnyRepository ||= result.status === 'fetched';
+          fetchedAnyRepository ||= result.status === 'fetched' && (!active || repoRoot === active);
         } catch (error) {
           hadFailure = true;
           const message = error instanceof Error ? error.message : String(error);

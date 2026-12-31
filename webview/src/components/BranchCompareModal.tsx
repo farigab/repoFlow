@@ -1,4 +1,5 @@
-import { Skeleton } from './Skeleton';
+import { useReadError, ViewState } from './ViewState';
+import { CompareSkeleton } from './DialogSkeletons';
 import { useEffect, useMemo, useState } from 'react';
 import type { BranchCompareFile, BranchCompareResult, DiffRequest, GraphSnapshot } from '../../../src/core/models';
 import { vscode } from '../vscode';
@@ -33,6 +34,7 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
   const [targetRef, setTargetRef] = useState(defaultTarget);
   const [pendingCompare, setPendingCompare] = useState<{ baseRef: string; targetRef: string } | null>(null);
 
+  const read = useReadError('compareBranches', snapshot.repoRoot, JSON.stringify([baseRef, targetRef]));
   const matchingResult = result?.baseRef === baseRef && result.targetRef === targetRef ? result : null;
   const isComparing = pendingCompare?.baseRef === baseRef && pendingCompare.targetRef === targetRef && matchingResult == null;
 
@@ -44,6 +46,7 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
 
   const handleCompare = () => {
     if (!baseRef || !targetRef || baseRef === targetRef) return;
+    read.reset();
     setPendingCompare({ baseRef, targetRef });
     vscode.postMessage({ type: 'compareBranches', payload: { repoRoot: snapshot.repoRoot, baseRef, targetRef } });
   };
@@ -80,7 +83,7 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
         onSourceChange={setBaseRef}
         onTargetChange={setTargetRef}
       />
-      {isComparing && <Skeleton label="Comparing branches" />}
+      {isComparing && (read.error ? <ViewState error message={read.error} action={handleCompare} /> : <CompareSkeleton />)}
       {matchingResult ? (
         <section className="dialog-section compare-result">
           <h3 className="dialog-caption">Result</h3>
@@ -110,7 +113,7 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
                       <span>{commit.subject}</span>
                     </div>
                   ))
-                  : <div className="compare-list__empty">No commits only in target.</div>}
+                  : <ViewState message="No commits only in target." />}
               </div>
             </div>
             <div>
@@ -123,7 +126,7 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
                       <span>{commit.subject}</span>
                     </div>
                   ))
-                  : <div className="compare-list__empty">No commits only in base.</div>}
+                  : <ViewState message="No commits only in base." />}
               </div>
             </div>
           </div>
@@ -146,7 +149,7 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
                     <span className="compare-file__stats">+{file.additions} / -{file.deletions}</span>
                   </button>
                 ))
-                : <div className="compare-list__empty">No file differences between branch tips.</div>}
+                : <ViewState message="No file differences between branch tips." />}
             </div>
           </div>
         </section>
