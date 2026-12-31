@@ -127,3 +127,15 @@ test('Uncommitted changes toggles Local Changes on repeated clicks', async t => 
   await row.click();
   await panel.waitFor();
 });
+
+test('History routes repository tools from a narrow menu', async t => {
+  const page = await open(t);
+  await page.setViewportSize({ width: 520, height: 640 });
+  await page.locator('.graph-row--working').click();
+  await page.locator('.changes-scroll').waitFor();
+  for (const [name, tool] of [['Git Bisect', 'bisect'], ['Submodule Manager', 'submodules']]) {
+    await page.getByRole('button', { name: 'More Actions' }).click();
+    await page.getByRole('button', { name }).click();
+    assert.deepEqual(await page.evaluate(() => window.messages.filter(m => m.type === 'workspaceTool').at(-1).payload), { root: '/demo', tool });
+  }
+});

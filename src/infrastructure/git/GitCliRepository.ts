@@ -671,8 +671,8 @@ export class GitCliRepository implements GitRepository {
     this.clearGraphCaches();
   }
 
-  public previewMerge(root: string, source: string) {
-    return previewMerge(this.gitRunner, root, source);
+  public previewMerge(root: string, source: string, cherryPick = false) {
+    return previewMerge(this.gitRunner, root, source, cherryPick);
   }
 
   @exclusiveWrite
@@ -742,9 +742,15 @@ export class GitCliRepository implements GitRepository {
     this.graphCache.clear();
   }
 
-  public async cherryPick(repoRoot: string, commitHash: string): Promise<void> {
-    await this.runGit(repoRoot, ['cherry-pick', commitHash]);
-    this.clearGraphCaches();
+  @exclusiveWrite
+  public async cherryPick(repoRoot: string, preview: MergePreview): Promise<void> {
+    await verifyMerge(this.gitRunner, repoRoot, preview);
+    if (await this.runGit(repoRoot, ['status', '--porcelain'])) throw new Error('Commit or stash local changes before cherry-picking.');
+    try {
+      await this.runGit(repoRoot, ['cherry-pick', preview.incoming]);
+    } finally {
+      this.clearGraphCaches();
+    }
   }
 
   public async revert(repoRoot: string, commitHash: string): Promise<void> {

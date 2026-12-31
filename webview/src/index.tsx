@@ -5,6 +5,7 @@ import { App } from './App';
 import './styles.css';
 import './components/graph/graph.css';
 import './dialogs.css';
+import './interface.css';
 
 const container = document.getElementById('root');
 

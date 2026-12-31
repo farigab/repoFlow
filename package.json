@@ -94,6 +94,8 @@
       { "command": "repoFlow.nextPRFile", "key": "alt+shift+down", "when": "resourceScheme == repoflow-pr && isInDiffEditor || activeWebviewPanelId == repoFlow.imageDiff" }
     ],
     "commands": [
+      {"command":"repoFlow.bisect","title":"Git Graph Explorer: Git Bisect…","icon":"$(debug-step-over)"},
+      {"command":"repoFlow.submodules","title":"Git Graph Explorer: Submodule Manager…","icon":"$(file-submodule)"},
       {"command":"repoFlow.ignore","title":"Git Graph Explorer: Git Ignore Manager…","icon":"$(exclude)"},
       {"command":"repoFlow.quickSwitch","title":"Git Graph Explorer: Quick Switch"},
       {"command":"repoFlow.health","title":"Git Graph Explorer: Branch Health"},

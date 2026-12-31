@@ -80,6 +80,10 @@ Git Graph Explorer runs repository operations through the local Git CLI. Fetch, 
 
 ## History tools
 
+- **Git Bisect** in **More Actions** starts with HEAD as bad. Choose a known good ancestor, test each checkout, then use **Git Bisect** in the status banner to mark it good, bad or skipped. Reset to return to the original checkout.
+- **Cherry-pick Preview** in a commit's context menu simulates a single commit and opens file comparisons in VS Code. Apply from a clean checkout. Merge commits requiring a mainline parent and multiple-commit sequences are outside this preview.
+- **Submodule Manager** in **More Actions** lists top-level submodules. Open an initialized module in another window, synchronize its configured URL or check out the revision recorded by the parent repository.
+
 In **History**, press **Alt+/** to search commands. Use **↑**, **↓**, **Home** and **End** to navigate focused commit rows, files and pull requests. Drag the divider to save separate side-by-side and stacked layouts.
 
 - **Time Machine** opens a searchable list of files at a commit. Right-click a commit or use the history icon in its details. Open a text file read-only without changing branches.

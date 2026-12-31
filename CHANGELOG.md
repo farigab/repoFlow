@@ -51,6 +51,9 @@
 
 ### History tools
 
+- **Added:** Start **Git Bisect** from More Actions or the Command Palette. Mark revisions as good, bad or skipped from the History banner, copy the first bad commit hash and reset to the original checkout.
+- **Added:** **Cherry-pick Preview** shows the changes and potential conflicts of a single non-merge commit in the native diff editor. Applying the commit requires a clean checkout and a matching target revision.
+- **Added:** **Submodule Manager** lists top-level submodules and their recorded revision status. Initialize or update a module, sync its URL or open it in another VS Code window.
 - **Added:** Explore a year of commit activity by day, compare a file or selection with the clipboard, and browse file or line revisions in the Explorer timeline.
 - **Changed:** History groups related menu actions and shows shortcut hints. Repository settings include category search and a link to extension preferences.
 
@@ -91,6 +94,9 @@
 
 ### Interface and maintenance
 
+- **Changed:** Unified typography, spacing, headers, menus, dialogs and keyboard focus styles across the Webview. More Actions now groups commands by task and respects the available window height.
+- **Fixed:** Local Changes no longer clips the More Actions menu in narrow layouts.
+- **Added:** Git integration tests cover bisect, single-commit previews and submodule operations. A Webview test checks access to repository tools with Local Changes open.
 - Added browser tests for large file lists, multi-selection, Smart Commit, GitHub reconnection and rate limits.
 - CI and the Windows publishing script run automated checks and validate the VSIX manifest, bundled assets and license files. The publishing script uploads the exact package that passed validation.
 

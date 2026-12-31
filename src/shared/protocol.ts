@@ -99,7 +99,7 @@ export type WebviewToExtensionMessage =
   | { type: 'activityDays'; payload: { root: string; request: string } }
   | { type: 'changeStats'; payload: { root: string; request: string } }
   | { type: 'smartCommit'; payload: { root: string; request: string; action: 'history' | 'draft' | 'commit'; message?: string; amend?: boolean } }
-  | { type: 'workspaceTool'; payload: { tool: 'ignore' | 'quickSwitch' | 'health' | 'checkpoint' | 'multiPick' | 'heatmap' | 'tags' | 'bookmarks' | 'settings' | 'favoriteCommit' | 'stage'; hash?: string; path?: string; staged?: boolean; day?: string; root: string } }
+  | { type: 'workspaceTool'; payload: { tool: 'bisect' | 'submodules' | 'ignore' | 'quickSwitch' | 'health' | 'checkpoint' | 'multiPick' | 'heatmap' | 'tags' | 'bookmarks' | 'settings' | 'favoriteCommit' | 'stage'; hash?: string; path?: string; staged?: boolean; day?: string; root: string } }
   | { type: 'historyTool'; payload: { repoRoot: string; tool: 'browse' | 'cleanup'; hash?: string } }
   | { type: 'warmCommit'; payload: { repoRoot: string; commitHash: string } }
   | { type: 'saveDraft'; payload: { account: string; key: string; value?: unknown } }

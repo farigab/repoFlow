@@ -271,8 +271,10 @@ export class RepoMessageHandlers {
   private async handleCherryPick(payload: PayloadFor<'cherryPick'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const commitHash = assertCommitHash(payload.commitHash);
+    const preview = await chooseMerge(this.options.repository, repoRoot, commitHash, true);
+    if (!preview) return;
     await this.options.host.executeRepositoryAction('Cherry-picking...', async () => {
-      await this.options.repository.cherryPick(repoRoot, commitHash);
+      await this.options.repository.cherryPick(repoRoot, preview);
     });
   }
 

@@ -1,7 +1,7 @@
 import { ActivityCalendar } from './ActivityCalendar';
 import { RepoDialog } from '../RepoDialog';
 import { vscode } from '../../vscode';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 interface GraphToolbarProps {
     repoRoot: string; hash?: string; syncing: boolean;
@@ -51,13 +51,15 @@ export function GraphToolbar({
         ...(hash ? [{ name: 'Time Machine · ' + hash.slice(0, 8), icon: 'history', run: () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'browse', hash } }), disabled: false }] : []),
     ];
     const [calendar, setCalendar] = useState(false);
-    const launch = (tool: 'ignore' | 'quickSwitch' | 'health' | 'checkpoint' | 'multiPick' | 'heatmap' | 'tags' | 'bookmarks' | 'settings') => vscode.postMessage({ type: 'workspaceTool', payload: { root: repoRoot, tool } });
+    const launch = (tool: 'bisect' | 'submodules' | 'ignore' | 'quickSwitch' | 'health' | 'checkpoint' | 'multiPick' | 'heatmap' | 'tags' | 'bookmarks' | 'settings') => vscode.postMessage({ type: 'workspaceTool', payload: { root: repoRoot, tool } });
     const shortcuts: [string, () => void][] = [
         ['Quick Switch', () => launch('quickSwitch')],
         ['Branch Health', () => launch('health')],
         ['Save Commit Checkpoint', () => launch('checkpoint')],
         ['Cherry-pick Multiple Commits', () => launch('multiPick')],
         ['Commit Activity', () => setCalendar(true)],
+        ['Git Bisect', () => launch('bisect')],
+        ['Submodule Manager', () => launch('submodules')],
         ['Git Ignore Manager', () => launch('ignore')],
         ['Tags', () => launch('tags')], ['Favorites and Recent', () => launch('bookmarks')], ['Extension Settings', () => launch('settings')],
         ['GitHub', onOpenGithub], ['Find in History', onSearch], ['New Pull Request', onOpenPR],
@@ -71,6 +73,36 @@ export function GraphToolbar({
     const githubLabel = githubAccount ? `GitHub: connected as @${githubAccount} · ${reviewCount} awaiting your review · ${activityCount} PRs with new activity` : 'Connect to GitHub';
     const [moreActionsOpen, setMoreActionsOpen] = useState(false);
     const moreActionsRef = useRef<HTMLDivElement>(null);
+    const menuRef = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const menu = menuRef.current;
+        const toolbar = moreActionsRef.current;
+        if (!moreActionsOpen || !menu || !toolbar) return;
+        const position = () => {
+            const rect = toolbar.getBoundingClientRect();
+            menu.style.top = (rect.bottom + 4) + 'px';
+            menu.style.right = Math.max(6, Math.min(window.innerWidth - rect.right, window.innerWidth - menu.offsetWidth - 6)) + 'px';
+            menu.style.maxHeight = Math.max(48, window.innerHeight - rect.bottom - 14) + 'px';
+        };
+        menu.showPopover();
+        position();
+        const observer = new ResizeObserver(position);
+        observer.observe(toolbar.closest('.graph') ?? toolbar);
+        const escape = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setMoreActionsOpen(false);
+                toolbar.querySelector<HTMLButtonElement>('[aria-label="More Actions"]')?.focus();
+            }
+        };
+        window.addEventListener('keydown', escape);
+        window.addEventListener('resize', position);
+        return () => {
+            observer.disconnect();
+            menu.hidePopover();
+            window.removeEventListener('keydown', escape);
+            window.removeEventListener('resize', position);
+        };
+    }, [moreActionsOpen]);
 
     useEffect(() => {
         const onPointerDown = (event: globalThis.MouseEvent) => {
@@ -155,7 +187,7 @@ export function GraphToolbar({
                 <i className="codicon codicon-ellipsis" aria-hidden="true" />
             </button>
             {moreActionsOpen ? (
-                <div className="panel-actions-menu">
+                <div ref={menuRef} popover="manual" className="panel-actions-menu">
                     <button type="button" className="graph-toolbar__compact-action" onClick={() => runMenuAction(onOpenPR)}>
                         <i className="codicon codicon-git-pull-request-create" aria-hidden="true" /> New pull request
                     </button>
@@ -165,13 +197,13 @@ export function GraphToolbar({
                     <button type="button" className="graph-toolbar__compact-action" onClick={() => runMenuAction(onOpenStashModal)}>
                         <i className="codicon codicon-archive" aria-hidden="true" /> Git Stash
                     </button>
-                    <div className="context-menu__separator" />
+                    <div className="panel-actions-menu__group">Branches</div>
                     <button onClick={() => runMenuAction(() => launch('quickSwitch'))}><i className="codicon codicon-arrow-swap" /> Quick Switch</button>
                     <button onClick={() => runMenuAction(() => launch('health'))}><i className="codicon codicon-pulse" /> Branch Health</button>
                     <button type="button" onClick={() => runMenuAction(onOpenBranchCompareModal)}>
                         <i className="codicon codicon-git-compare" aria-hidden="true" /> Compare Branches
                     </button>
-                    <div className="context-menu__separator" />
+                    <div className="panel-actions-menu__group">History</div>
                     <button onClick={() => runMenuAction(() => launch('multiPick'))}><i className="codicon codicon-git-pull-request" /> Cherry-pick Multiple…</button>
                     <button onClick={() => runMenuAction(() => launch('checkpoint'))}><i className="codicon codicon-save" /> Save Checkpoint</button>
                     <button onClick={() => runMenuAction(() => setCalendar(true))}><i className="codicon codicon-calendar" /> Commit Activity</button>
@@ -186,7 +218,9 @@ export function GraphToolbar({
                     </button>
                     <button onClick={() => runMenuAction(() => launch('tags'))}><i className="codicon codicon-tag" /> Tags</button>
                     <button onClick={() => runMenuAction(() => launch('bookmarks'))}><i className="codicon codicon-star-empty" /> Favorites and Recent</button>
-                    <div className="context-menu__separator" />
+                    <div className="panel-actions-menu__group">Repository</div>
+                    <button onClick={() => runMenuAction(() => launch('bisect'))}><i className="codicon codicon-debug-step-over" /> Git Bisect…</button>
+                    <button onClick={() => runMenuAction(() => launch('submodules'))}><i className="codicon codicon-file-submodule" /> Submodule Manager…</button>
                     <button onClick={() => runMenuAction(() => launch('ignore'))}><i className="codicon codicon-exclude" /> Git Ignore Manager</button>
                     <button onClick={() => runMenuAction(() => launch('settings'))}><i className="codicon codicon-settings" /> Extension Settings</button>
                     <button type="button" onClick={() => runMenuAction(onOpenSettings)}>

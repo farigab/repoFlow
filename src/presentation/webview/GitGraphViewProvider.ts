@@ -95,6 +95,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       },
       workspaceTool: async ({ tool, root, hash, path: file, staged, day }) => {
         if (root !== await repository.resolveRepositoryRoot()) throw new Error('Repository changed. Refresh History.');
+        if (tool === 'bisect' || tool === 'submodules') await vscode.commands.executeCommand('repoFlow.' + tool, root);
         if (tool === 'ignore') {
           const uri = file ? vscode.Uri.file(path.join(root, assertSafeRelativeGitPath(file))) : undefined;
           await vscode.commands.executeCommand('repoFlow.ignore', uri);

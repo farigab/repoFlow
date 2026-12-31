@@ -14,7 +14,7 @@ export interface GitBranchPort {
   deleteBranch(repoRoot: string, name: string, force?: boolean): Promise<void>;
   deleteRemoteBranch(repoRoot: string, remote: string, name: string): Promise<void>;
   checkout(repoRoot: string, ref: string): Promise<void>;
-  previewMerge(repoRoot: string, source: string): Promise<MergePreview>;
+  previewMerge(repoRoot: string, source: string, cherryPick?: boolean): Promise<MergePreview>;
   merge(repoRoot: string, preview: MergePreview): Promise<void>;
   rebase(repoRoot: string, onto: string): Promise<void>;
   getRebaseCommits(repoRoot: string, onto: string): Promise<{ commits: CommitSummary[]; mergeCommitCount: number; previewFiles: BranchCompareResult['files'] }>;

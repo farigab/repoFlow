@@ -499,11 +499,12 @@ export function App() {
         vscode.postMessage({ type: 'loadMore', payload: { limit } });
     }, []);
 
-    const handleBannerAction = useCallback((action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase' | 'manage-rebase-backups') => {
+    const handleBannerAction = useCallback((action: 'bisect' | 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase' | 'manage-rebase-backups') => {
         if (!snapshot) return;
         const repoRoot = snapshot.repoRoot;
         const state = snapshot.localChanges.specialState ?? '';
-        if (action === 'continue') vscode.postMessage({ type: 'continueOperation', payload: { repoRoot, state } });
+        if (action === 'bisect') vscode.postMessage({ type: 'workspaceTool', payload: { root: repoRoot, tool: 'bisect' } });
+        else if (action === 'continue') vscode.postMessage({ type: 'continueOperation', payload: { repoRoot, state } });
         else if (action === 'skip') vscode.postMessage({ type: 'skipOperation', payload: { repoRoot } });
         else if (action === 'abort') vscode.postMessage({ type: 'abortOperation', payload: { repoRoot, state } });
         else if (action === 'pull') vscode.postMessage({ type: 'pullRepo', payload: { repoRoot } });
@@ -735,7 +736,7 @@ export function App() {
                     </button>
                     <div className="context-menu__separator" /><small className="rf-menu-label">Commit actions</small>
                     <button type="button" onClick={() => handleContextAction('cherryPick')}>
-                        Cherry Pick...
+                        Cherry-pick Preview…
                     </button>
                     <button type="button" onClick={() => handleContextAction('revert')}>
                         Revert...

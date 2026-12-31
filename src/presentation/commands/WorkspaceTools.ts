@@ -1,3 +1,4 @@
+import { manageBisect, manageSubmodules } from './RepositoryTools';
 import { manageIgnore } from './IgnoreManager';
 import { historyWorkflow } from './HistoryWorkflows';
 import * as vscode from 'vscode';
@@ -32,6 +33,13 @@ export function registerWorkspaceTools(context: vscode.ExtensionContext, repo: G
     await state.update(key, rest.slice(0, 200));
     vscode.window.setStatusBarMessage(remove ? 'Removed from favorites' : 'Added to favorites', 2000);
   };
+  for (const tool of ['bisect', 'submodules']) command(tool, async (expected?: string) => {
+    const root = await repo.resolveRepositoryRoot();
+    if (expected && root !== expected) throw new Error('Repository changed. Refresh History.');
+    const update = () => { repo.clearTransientCaches(); refresh(); };
+    if (tool === 'bisect') await manageBisect(runner, root, update);
+    else await manageSubmodules(runner, root, update);
+  });
   command('ignore', async (uri?: vscode.Uri) => manageIgnore(repo, runner, refresh, uri));
   command('favoriteBranch', async (item?: BranchTreeItem) => {
     const b = item?.branch;

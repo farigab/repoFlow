@@ -1,3 +1,4 @@
+import { bisectState, bisectStep, submoduleList, updateModule } from '../infrastructure/git/RepositoryTools';
 import { appendIgnore, ignoreChoices, readIgnore } from '../infrastructure/git/IgnoreRules';
 import { previewMerge, verifyMerge } from '../infrastructure/git/MergePreview';
 import { parseBlameOutput } from '../infrastructure/git/GitParsers';
@@ -443,4 +444,54 @@ test('merge preview lists conflicts, preserves clean status and rejects a moved 
     await git(root, ['branch', '-f', 'other', base]);
     await assert.rejects(verifyMerge(runner, root, preview), /changed/);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('cherry-pick simulates just one patch, detects conflicts and leaves HEAD unchanged', async t => {
+  const { root, base } = await makeRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const runner = new GitCommandRunner(output);
+  await commitFile(root, 'other', 'unrelated', 'other');
+  const pick = await commitFile(root, 'base.txt', 'selected', 'patch');
+  await git(root, ['switch', '-c', 'target', base]);
+  const plan = await previewMerge(runner, root, pick, true);
+  assert.deepEqual(plan.files.map(f => f.path), ['base.txt']);
+  assert.equal(plan.conflicted, false);
+  assert.equal(await git(root, ['rev-parse', 'HEAD']), base);
+  await commitFile(root, 'base.txt', 'different', 'conflict');
+  await assert.rejects(verifyMerge(runner, root, plan));
+  assert.equal((await previewMerge(runner, root, pick, true)).conflicted, true);
+  assert.equal(await git(root, ['status', '--porcelain']), '');
+});
+
+test('bisect identifies the first bad commit and restores the checkout', async t => {
+  const { root, base } = await makeRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const runner = new GitCommandRunner(output);
+  const bad = await commitFile(root, 'bug', 'bad', 'regression');
+  const tip = await commitFile(root, 'later', 'later', 'later');
+  const start = await bisectState(runner, root);
+  await bisectStep(runner, root, start, 'start', base);
+  await assert.rejects(bisectStep(runner, root, start, 'start', base));
+  const step = await bisectState(runner, root);
+  assert.equal(step.head, bad);
+  await bisectStep(runner, root, step, 'bad');
+  const done = await bisectState(runner, root);
+  assert.equal(done.result, bad);
+  await bisectStep(runner, root, done, 'reset');
+  assert.deepEqual(await bisectState(runner, root), { ...start, head: tip });
+});
+
+test('submodule manager handles paths with spaces and syncs a selected module', async t => {
+  const { root } = await makeRepo();
+  const child = await makeRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(child.root, { recursive: true, force: true }));
+  const runner = new GitCommandRunner(output);
+  assert.deepEqual(await submoduleList(runner, root), []);
+  await git(root, ['-c', 'protocol.file.allow=always', 'submodule', 'add', child.root, 'lib one']);
+  const [row] = await submoduleList(runner, root);
+  assert.equal(row.path, 'lib one');
+  assert.equal(row.hash, child.base);
+  await updateModule(runner, root, row, true);
+  await updateModule(runner, root, row, false);
 });
