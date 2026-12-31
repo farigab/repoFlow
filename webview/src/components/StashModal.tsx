@@ -21,7 +21,7 @@ interface LocalSelectableFile extends WorkingTreeFile {
     buckets: LocalFileBucket[];
 }
 
-const shortDateFormatter = new Intl.DateTimeFormat(undefined, {
+const shortDateFormatter = new Intl.DateTimeFormat('en-US', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -261,11 +261,11 @@ export function StashModal({ snapshot, stashes: items, listError, onRetry, onClo
 
     return (
         <RepoDialog
-            title="Git stash"
+            title="Git stash" className="stash-manager"
             context="Repository tools"
             onClose={onClose}
             dismissOnBackdrop={!hasDraft}
-            action={activeTab === 'create' && (
+            action={activeTab === 'create' && hasLocalChanges && (
                 <button type="submit" form="stash-form" className="dialog-primary" disabled={!canStash}>
                     Stash {selectedCreateCount > 0 ? `${selectedCreateCount} file${selectedCreateCount === 1 ? '' : 's'}` : 'files'}
                 </button>
@@ -288,6 +288,7 @@ export function StashModal({ snapshot, stashes: items, listError, onRetry, onClo
                         tabIndex={tab === activeTab ? 0 : -1}
                         onClick={() => selectTab(tab)}
                     >
+                        <i className={'codicon codicon-' + (tab === 'list' ? 'archive' : 'add')} />
                         {tab === 'list' ? 'Saved' : 'New stash'}
                         {(tab === 'list' ? stashes.length : localFiles.length) > 0 && (
                             <span>· {tab === 'list' ? stashes.length : localFiles.length}</span>
@@ -298,7 +299,11 @@ export function StashModal({ snapshot, stashes: items, listError, onRetry, onClo
             <div id="stash-panel" role="tabpanel" aria-labelledby={`stash-tab-${activeTab}`}>
                 {activeTab === 'list' ? (
                     <>
-                        {!items ? (listError ? <ViewState error message={listError} action={onRetry} /> : <RepositoryListSkeleton list="stashes" />) : !stashes.length && <ViewState message="No stashes yet. Use New stash to save your changes." action={() => selectTab('create')} label="New stash" />}
+                        {!items ? (listError ? <ViewState error message={listError} action={onRetry} /> : <RepositoryListSkeleton list="stashes" />) : !stashes.length && <div className="stash-empty">
+                            <i className="codicon codicon-archive" /><strong>No saved stashes</strong>
+                            <small>Save unfinished changes here and restore them later.</small>
+                            {hasLocalChanges && <button type="button" onClick={() => selectTab('create')}>New stash</button>}
+                        </div>}
                         <ul>
                             {stashes.map((entry) => {
                                 const selected = selectedOrAll(entry, selectedStashFiles);
@@ -356,16 +361,16 @@ export function StashModal({ snapshot, stashes: items, listError, onRetry, onClo
                 ) : (
                     <form id="stash-form" onSubmit={(e) => { e.preventDefault(); if (canStash) handleStash(); }}>
                         <section className="dialog-section">
-                            {hasLocalChanges ? (
+                            {!hasLocalChanges ? <div className="stash-empty">
+                                <i className="codicon codicon-check-all" /><strong>Working tree is clean</strong>
+                                <small>Make changes to your files to create a stash.</small>
+                            </div> : <>
                                 <div className="stash-changes">
                                     <strong>{localFiles.length} uncommitted change{localFiles.length === 1 ? '' : 's'}</strong>
                                     {stagedCount > 0 && <small>{stagedCount} staged</small>}
                                     {unstagedCount > 0 && <small>{unstagedCount} unstaged</small>}
                                     {conflictedCount > 0 && <small className="dialog-warning">{conflictedCount} conflicted</small>}
                                 </div>
-                            ) : (
-                                <p className="dialog-empty">Working tree is clean. Nothing to stash.</p>
-                            )}
                             <div className="stash-message">
                                 <label className="dialog-field">
                                     Message · optional
@@ -382,6 +387,7 @@ export function StashModal({ snapshot, stashes: items, listError, onRetry, onClo
                                     Include untracked
                                 </label>
                             </div>
+                            </>}
                         </section>
                         {hasLocalChanges && (
                             <section className="dialog-section">

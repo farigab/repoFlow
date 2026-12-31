@@ -17,7 +17,6 @@ import {
 import type { ExtensionToWebviewMessage, PullRequestTemplate } from '../../shared/protocol';
 import type { GitGraphHostServices } from './GitGraphHostServices';
 import type { MessageHandlerMap, PayloadFor } from './GitGraphMessageTypes';
-import { buildPrUrl, resolvePreferredRemoteForPullRequest } from './GitGraphUtils';
 
 interface RepoMessageHandlersOptions {
   commitAnalysis: CommitAnalysisService;
@@ -79,7 +78,6 @@ export class RepoMessageHandlers {
       openHookScript: async (payload) => this.handleOpenHookScript(payload),
       setRemoteUrl: async (payload) => this.handleSetRemoteUrl(payload),
       loadPullRequestTemplates: async (payload) => this.handleLoadPullRequestTemplates(payload),
-      openPullRequest: async (payload) => this.handleOpenPullRequest(payload),
       continueOperation: async (payload) => this.handleContinueOperation(payload),
       skipOperation: async (payload) => this.handleSkipOperation(payload),
       abortOperation: async (payload) => this.handleAbortOperation(payload),
@@ -668,25 +666,6 @@ export class RepoMessageHandlers {
       type: 'pullRequestTemplates',
       payload: { repoRoot: payload.repoRoot, templates }
     });
-  }
-
-  private async handleOpenPullRequest(payload: PayloadFor<'openPullRequest'>): Promise<void> {
-    const { repoRoot, sourceBranch, targetBranch, title, description } = payload;
-    const trustedRepoRoot = await this.options.host.getTrustedRepoRoot(repoRoot);
-    const trustedSourceBranch = assertSafeBranchName(sourceBranch);
-    const trustedTargetBranch = assertSafeBranchName(targetBranch);
-    const [config, branches] = await Promise.all([
-      this.options.repository.getRepoConfig(trustedRepoRoot),
-      this.options.repository.getBranches(trustedRepoRoot)
-    ]);
-    const remote = resolvePreferredRemoteForPullRequest(trustedSourceBranch, branches, config.remotes);
-    const remoteUrl = remote?.url ?? '';
-    const prUrl = buildPrUrl(remoteUrl, trustedSourceBranch, trustedTargetBranch, title, description);
-    if (prUrl) {
-      await vscode.env.openExternal(vscode.Uri.parse(prUrl));
-    } else {
-      await vscode.window.showWarningMessage(`Could not detect PR URL. Remote: ${remoteUrl || '(none)'}`);
-    }
   }
 
   private async handleContinueOperation(payload: PayloadFor<'continueOperation'>): Promise<void> {

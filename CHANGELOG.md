@@ -16,8 +16,8 @@
 
 ### Creating pull requests
 
-- **Changed:** The **New pull request** shortcut in History opens the GitHub composer directly. **Open Pull Request in Browser** remains available in the History overflow menu.
-- **Added:** Both forms load repository templates, support Markdown editing and preview, and warn when the source and target branches match. RepoFlow remembers the selected template.
+- **Changed:** The **New pull request** shortcut in History opens the GitHub composer directly. The separate browser form has been removed.
+- **Added:** The composer loads repository templates, supports Markdown editing and preview, and warns when the source and target branches match. RepoFlow remembers the selected template.
 - **Added:** The GitHub composer compares published branches, flags duplicate PRs, and lets you select reviewers, assignees, and labels.
 - **Added:** Ask Copilot to draft a title and description or review the proposed changes before publishing. You can inspect suggestions before applying them.
 
@@ -48,6 +48,11 @@
 - **Fixed:** Restored progress reporting for standalone rebases.
 
 ### Interface and maintenance
+
+- **Changed:** Filter Local Changes by path, collapse file groups and open files in the editor. Theme icons and compact actions make long lists easier to scan.
+- **Changed:** Review discussion cards show the author and file context. Preview Markdown before posting and use **Hide bots** to focus on human replies.
+- **Changed:** Git Blame loads commit statistics on hover, reuses cached results and includes a **Copy SHA** action.
+- **Changed:** Simplified History actions, model selection, PR assignments, stash states, repository settings, branch management and blame hovers. Time Machine is available from commit details and the commit context menu.
 
 - **Changed:** History restores a cached preview, remembers panel sizes and indicates background sync. Hovering over a commit or PR title preloads its details.
 

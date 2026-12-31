@@ -203,7 +203,7 @@ export function GitHubComposer({ repo, account, onClose, inspect }: Props) {
                                 <i className="codicon codicon-git-commit" /><span>{commit}</span>
                             </div>)}
                             {diff.ahead > diff.commits.length && <p>Showing the first {diff.commits.length} commits.</p>}
-                        </> : !error && branches.length >= 2 && <p>Select a source branch to compare branches on GitHub.</p>}
+                        </> : !error && branches.length >= 2 && <p>Choose a source branch to preview changes.</p>}
                     </div>
                     {error && <div role="alert"><p>{error}</p>
                         {!diff && <button type="button" onClick={() => send(head && base ? { action: 'compare', head, base } : { action: 'prepare' })}>Try again</button>}
@@ -216,7 +216,7 @@ export function GitHubComposer({ repo, account, onClose, inspect }: Props) {
                         <i className="codicon codicon-git-pull-request-create" />
                         {publishing ? 'Creating…' : draft ? 'Create draft' : 'Create pull request'}
                     </button>
-                    <p>This pull request will be created in <strong>{repo.slug}</strong>.</p>
+                    <p><i className="codicon codicon-repo" /> <strong>{repo.slug}</strong></p>
                 </aside>
             </div>
         </fieldset>

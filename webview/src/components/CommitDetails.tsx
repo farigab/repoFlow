@@ -1,3 +1,4 @@
+import { vscode } from '../vscode';
 import { ViewState } from './ViewState';
 import { CommitSkeleton } from './HistorySkeleton';
 import { Lines } from './Skeleton';
@@ -359,6 +360,10 @@ export function CommitDetails({ detail, repoRoot, fileThemeIcons, analysisMode, 
                         </div>
                     </div>
                     <div className="panel__header-actions">
+                        {repoRoot && <button type="button" className="panel__settings-btn" title="Time Machine · Browse files at this commit" aria-label="Time Machine"
+                            onClick={() => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'browse', hash: detail.hash } })}>
+                            <i className="codicon codicon-history" aria-hidden="true" />
+                        </button>}
                         <button
                             type="button"
                             className="panel__settings-btn"

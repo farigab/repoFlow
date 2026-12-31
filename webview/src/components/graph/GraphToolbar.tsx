@@ -11,7 +11,6 @@ interface GraphToolbarProps {
     onSearch: () => void;
     onOpenSettings: () => void;
     onOpenPR: () => void;
-    onBrowserPR: () => void;
     onOpenDeleteBranches: () => void;
     onOpenStashModal: () => void;
     onOpenWorktreeModal: () => void;
@@ -25,7 +24,7 @@ export function GraphToolbar({
     onOpenGithub,
     onSearch,
     onOpenSettings,
-    onOpenPR, onBrowserPR,
+    onOpenPR,
     onOpenDeleteBranches,
     onOpenStashModal,
     onOpenWorktreeModal,
@@ -46,14 +45,15 @@ export function GraphToolbar({
         window.addEventListener('keydown', key);
         return () => window.removeEventListener('keydown', key);
     }, []);
+    const draftMessage = () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'message' } });
     const tools = [
         { name: 'Branch Cleanup', icon: 'git-branch', run: () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'cleanup' } }) },
-        { name: 'Time Machine · ' + (hash?.slice(0, 8) ?? 'Select a commit'), icon: 'history', run: () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'browse', hash } }), disabled: !hash },
-        { name: 'Draft Commit Message with Copilot', icon: 'sparkle', run: () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'message' } }) }
+        ...(hash ? [{ name: 'Time Machine · ' + hash.slice(0, 8), icon: 'history', run: () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'browse', hash } }), disabled: false }] : []),
+        { name: 'Draft Commit Message with Copilot', icon: 'sparkle', run: draftMessage }
     ];
     const shortcuts: [string, () => void][] = [
         ['GitHub', onOpenGithub], ['Find in History', onSearch], ['New Pull Request', onOpenPR],
-        ['Open Pull Request in Browser', onBrowserPR], ['Worktree Manager', onOpenWorktreeModal],
+        ['Worktree Manager', onOpenWorktreeModal],
         ['Git Stash', onOpenStashModal], ['Compare Branches', onOpenBranchCompareModal],
         ['Undo Center', onOpenUndoModal], ['Interactive Rebase', onOpenRebasePlanner],
         ['Delete Local Branches', onOpenDeleteBranches], ['Repository Settings', onOpenSettings]
@@ -147,14 +147,11 @@ export function GraphToolbar({
             </button>
             {moreActionsOpen ? (
                 <div className="panel-actions-menu">
-                    <button onClick={() => runMenuAction(showPalette)}><i className="codicon codicon-terminal" /> Command Palette · Alt+/</button>
-                    {tools.map(item => <button key={item.name} disabled={item.disabled} onClick={() => runMenuAction(item.run)}>
-                        <i className={'codicon codicon-' + item.icon} /> {item.name}</button>)}
+                    <button type="button" onClick={() => runMenuAction(draftMessage)}>
+                        <i className="codicon codicon-sparkle" /> Draft Commit Message
+                    </button>
                     <button type="button" className="graph-toolbar__compact-action" onClick={() => runMenuAction(onOpenPR)}>
                         <i className="codicon codicon-git-pull-request-create" aria-hidden="true" /> New pull request
-                    </button>
-                    <button type="button" onClick={() => runMenuAction(onBrowserPR)}>
-                        <i className="codicon codicon-link-external" aria-hidden="true" /> Open Pull Request in Browser
                     </button>
                     <button type="button" className="graph-toolbar__compact-action" onClick={() => runMenuAction(onOpenWorktreeModal)}>
                         <i className="codicon codicon-repo-clone" aria-hidden="true" /> Worktree Manager
@@ -174,6 +171,7 @@ export function GraphToolbar({
                     <button type="button" onClick={() => runMenuAction(onOpenDeleteBranches)}>
                         <i className="codicon codicon-trash" aria-hidden="true" /> Delete Local Branches
                     </button>
+                    <div className="context-menu__separator" />
                     <button type="button" onClick={() => runMenuAction(onOpenSettings)}>
                         <i className="codicon codicon-settings-gear" aria-hidden="true" /> Repository Settings
                     </button>

@@ -10,7 +10,6 @@ import type { RebasePlanItem } from './components/RebasePlannerModal';
 import { BranchCompareModal } from './components/BranchCompareModal';
 import { CommitAnalysisModelModal } from './components/CommitAnalysisModelModal';
 import { CommitDetails } from './components/CommitDetails';
-import { CreatePRModal } from './components/CreatePRModal';
 import { DeleteBranchesModal } from './components/DeleteBranchesModal';
 import { GraphCanvas } from './components/GraphCanvas';
 import { LocalChangesPanel } from './components/LocalChangesPanel';
@@ -66,7 +65,6 @@ export function App() {
     const [reviewCount, setReviewCount] = useState(0);
     const [githubAuth, setGithubAuth] = useState<GitHubAuth>();
     const [startComposer, setStartComposer] = useState(false);
-    const [prOpen, setPrOpen] = useState(false);
     const [deleteBranchesOpen, setDeleteBranchesOpen] = useState(false);
     const [listFailure, setListFailure] = useState<{ request: string; message: string }>();
     const [stashOpen, setStashOpen] = useState(false);
@@ -641,7 +639,6 @@ export function App() {
                         setGithubOpen(true);
                         vscode.postMessage({ type: 'checkGitHubAuth' });
                     }}
-                    onBrowserPR={() => setPrOpen(true)}
                     onOpenDeleteBranches={() => setDeleteBranchesOpen(true)}
                     onOpenStashModal={handleOpenStashModal}
                     onOpenWorktreeModal={handleOpenWorktreeModal}
@@ -658,7 +655,7 @@ export function App() {
                 {showSidebar ? (
                     <aside className="sidebar">
                         {isUncommittedSelected && (snapshot.localChanges.staged.length + snapshot.localChanges.unstaged.length + snapshot.localChanges.conflicted.length) > 0
-                            ? <LocalChangesPanel
+                            ? <LocalChangesPanel key={snapshot.repoRoot} icons={fileThemeIcons} onOpen={handleOpenConflictFile}
                                 status={snapshot.localChanges}
                                 onStage={handleStageFile}
                                 onUnstage={handleUnstageFile}
@@ -700,6 +697,10 @@ export function App() {
 
             {contextMenu ? (
                 <div className="context-menu" style={{ left: contextMenu.x, top: contextMenu.y }}>
+                    <button type="button" onClick={() => {
+                        vscode.postMessage({ type: 'historyTool', payload: { repoRoot: snapshot.repoRoot, tool: 'browse', hash: contextMenu.commit.hash } });
+                        setContextMenu(null);
+                    }}><i className="codicon codicon-history" /> Time Machine</button>
                     <button type="button" onClick={() => handleContextAction('checkout')}>
                         Checkout...
                     </button>
@@ -749,12 +750,6 @@ export function App() {
                     filters={filters}
                     onChangeFilters={setFilters}
                     onClose={() => setSettingsOpen(false)}
-                />
-            ) : null}
-            {prOpen ? (
-                <CreatePRModal
-                    snapshot={snapshot}
-                    onClose={() => setPrOpen(false)}
                 />
             ) : null}
             {deleteBranchesOpen && snapshot ? (

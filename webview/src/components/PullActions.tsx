@@ -89,30 +89,65 @@ export function Discussion({ info, comments, actions }: Controls & { comments: P
         saveDraft(actions.draftKey, body ? { body, thread } : undefined);
     }, [body, thread, actions.draftKey]);
     const editor = useRef<HTMLTextAreaElement>(null);
+    const [preview, setPreview] = useState(false);
+    const [hideBots, setHideBots] = useState(false);
+    const isBot = (comment: PullComment) => comment.author.endsWith('[bot]');
+    const visible = comments.filter(comment => !hideBots || !isBot(comment));
+    const reply = (comment: PullComment) => {
+        setMode('COMMENT');
+        setThread(comment.thread);
+        setPreview(false);
+        if (!comment.thread) setBody(previous => previous || '@' + comment.author + ' ');
+        requestAnimationFrame(() => {
+            editor.current?.focus();
+            editor.current?.scrollIntoView({ block: 'center' });
+        });
+    };
     return <>
-        <div className="pr-editor">
-            <select aria-label="Review action" value={mode} disabled={actions.busy || !!thread} onChange={event => setMode(event.target.value as typeof mode)}>
-                <option value="COMMENT">{thread ? 'Reply to review thread' : 'Comment'}</option>
-                {info.state === 'open' && <option value="APPROVE">Approve</option>}
-                {info.state === 'open' && <option value="REQUEST_CHANGES">Request changes</option>}
-            </select>
-            {thread && <button onClick={() => setThread(undefined)}>Cancel reply</button>}
-            <textarea aria-label="Review message" ref={editor} disabled={actions.busy} value={body} onChange={event => setBody(event.target.value)}
-                placeholder={mode === 'APPROVE' ? 'Optional review message' : 'Write a message in Markdown…'} />
-            <button className="gh-primary" disabled={actions.busy || (mode !== 'APPROVE' && !body.trim())}
-                onClick={() => actions.run(info.sha, mode === 'COMMENT' ? { kind: 'comment', body, thread } : { kind: 'review', event: mode, body })}>
-                {mode === 'APPROVE' ? 'Submit approval' : mode === 'REQUEST_CHANGES' ? 'Request changes' : thread ? 'Post reply' : 'Post comment'}
-            </button>
+        <div className="review-box">
+            <div className="review-bar">
+                <button aria-pressed={!preview} onClick={() => setPreview(false)}><i className="codicon codicon-edit" /> Write</button>
+                <button aria-pressed={preview} onClick={() => setPreview(true)}><i className="codicon codicon-open-preview" /> Preview</button>
+                {thread && <button onClick={() => setThread(undefined)}>Cancel reply</button>}
+            </div>
+            {thread && <div className="review-target"><i className="codicon codicon-reply" /> Replying in {comments.find(c => c.thread === thread)?.path ?? 'review thread'}</div>}
+            {preview ? <MarkdownPreview markdown={body || 'Nothing to preview.'} /> :
+                <textarea aria-label="Review message" ref={editor} disabled={actions.busy} value={body} onChange={event => setBody(event.target.value)}
+                    placeholder={mode === 'APPROVE' ? 'Optional review message' : 'Write a message in Markdown…'} />}
+            <div className="review-bar">
+                <select aria-label="Review action" value={mode} disabled={actions.busy || !!thread} onChange={event => setMode(event.target.value as typeof mode)}>
+                    <option value="COMMENT">{thread ? 'Reply in thread' : 'Comment'}</option>
+                    {info.state === 'open' && <option value="APPROVE">Approve</option>}
+                    {info.state === 'open' && <option value="REQUEST_CHANGES">Request changes</option>}
+                </select>
+                <button className="gh-primary" disabled={actions.busy || (mode !== 'APPROVE' && !body.trim())}
+                    onClick={() => actions.run(info.sha, mode === 'COMMENT' ? { kind: 'comment', body, thread } : { kind: 'review', event: mode, body })}>
+                    <i className="codicon codicon-send" />
+                    {mode === 'APPROVE' ? 'Submit approval' : mode === 'REQUEST_CHANGES' ? 'Request changes' : thread ? 'Post reply' : 'Post comment'}
+                </button>
+            </div>
         </div>
-        {comments.map((comment, index) => <section key={index}>
-            <strong>@{comment.author}</strong> · {new Date(comment.date).toLocaleString('en-US')} {comment.path}
-            <MarkdownPreview markdown={comment.body} />
-            <button disabled={actions.busy} onClick={() => {
-                setMode('COMMENT');
-                setThread(comment.thread);
-                setBody(previous => previous || (comment.thread ? '' : '@' + comment.author + ' '));
-                editor.current?.focus();
-            }}>{comment.thread ? 'Reply in thread' : 'Reply with mention'}</button>
-        </section>)}
+        <div className="review-feed-title">
+            <strong>Conversation · {visible.length}</strong>
+            {comments.some(isBot) && <label><input type="checkbox" checked={hideBots} onChange={e => setHideBots(e.target.checked)} /> Hide bots</label>}
+        </div>
+        {!visible.length && <p>{comments.length ? 'Bot comments are hidden.' : 'No comments yet.'}</p>}
+        {visible.map((comment, index) => {
+            const bot = isBot(comment);
+            const date = new Date(comment.date);
+            return <article className="review-card" key={[comment.author, comment.date, index].join(':')}>
+                <div className="review-bar">
+                    <i className={'codicon codicon-' + (bot ? 'hubot' : 'account')} />
+                    <strong>@{comment.author.replace(/\[bot\]$/, '')}</strong>
+                    {bot && <small>Bot</small>}
+                    <time dateTime={comment.date}>{Number.isFinite(date.getTime()) && date.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                    <button disabled={actions.busy} title={comment.thread ? 'Reply in thread' : 'Reply with mention'} onClick={() => reply(comment)}>
+                        <i className="codicon codicon-reply" /> Reply
+                    </button>
+                </div>
+                {comment.path && <div className="review-target"><i className="codicon codicon-file-code" /> {comment.path}</div>}
+                <MarkdownPreview markdown={comment.body} />
+            </article>;
+        })}
     </>;
 }

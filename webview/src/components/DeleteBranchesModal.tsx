@@ -24,6 +24,9 @@ export function DeleteBranchesModal({ snapshot, onClose }: Readonly<DeleteBranch
     const deletableBranches = localBranches.filter((b) => !b.current);
     const [selectedBranches, setSelectedBranches] = useState<Set<string>>(new Set());
     const [confirming, setConfirming] = useState(false);
+    const [query, setQuery] = useState('');
+    const visible = deletableBranches.filter(branch => branch.shortName.toLowerCase().includes(query.trim().toLowerCase()));
+    const allVisible = visible.length > 0 && visible.every(branch => selectedBranches.has(branch.shortName));
     const toggleBranch = (branchName: string) => {
         const updated = new Set(selectedBranches);
         if (updated.has(branchName)) {
@@ -35,11 +38,12 @@ export function DeleteBranchesModal({ snapshot, onClose }: Readonly<DeleteBranch
     };
 
     const selectAll = () => {
-        if (selectedBranches.size === deletableBranches.length) {
-            setSelectedBranches(new Set());
-            return;
+        const next = new Set(selectedBranches);
+        for (const branch of visible) {
+            if (allVisible) next.delete(branch.shortName);
+            else next.add(branch.shortName);
         }
-        setSelectedBranches(new Set(deletableBranches.map((b) => b.shortName)));
+        setSelectedBranches(next);
     };
 
     const handleDelete = () => {
@@ -58,10 +62,12 @@ export function DeleteBranchesModal({ snapshot, onClose }: Readonly<DeleteBranch
     };
 
     return (
-        <RepoDialog
+        <RepoDialog focusInput
+            className="branch-manager"
             key={confirming ? 'confirm' : 'select'}
             title={confirming ? 'Confirm deletion' : 'Delete local branches'}
-            context={confirming ? 'Destructive action' : `${deletableBranches.length} deletable`}
+            context={confirming ? 'Destructive action' : 'Branch management'}
+            hint={!confirming && 'Remote branches are kept.'}
             onClose={onClose}
             onCancel={confirming ? () => setConfirming(false) : onClose}
             dismissOnBackdrop={selectedBranches.size === 0}
@@ -72,11 +78,20 @@ export function DeleteBranchesModal({ snapshot, onClose }: Readonly<DeleteBranch
                     disabled={!selectedBranches.size}
                     onClick={confirming ? handleDelete : () => setConfirming(true)}
                 >
-                    Delete ({selectedBranches.size})
+                    {selectedBranches.size ? 'Delete (' + selectedBranches.size + ')' : 'Delete'}
                 </button>
             }
         >
             <section className="dialog-section">
+                {!confirming && <div className="branch-tools">
+                    <input type="search" aria-label="Filter local branches" placeholder="Filter local branches…" value={query} onChange={e => setQuery(e.target.value)} />
+                    <button type="button" title="Find merged or inactive branches and branches without an upstream" onClick={() => {
+                        onClose();
+                        vscode.postMessage({ type: 'historyTool', payload: { repoRoot: snapshot.repoRoot, tool: 'cleanup' } });
+                    }}>
+                        <i className="codicon codicon-filter" /> Branch Cleanup
+                    </button>
+                </div>}
                 {confirming ? (
                     <>
                         <p className="dialog-warning" role="alert">
@@ -91,13 +106,14 @@ export function DeleteBranchesModal({ snapshot, onClose }: Readonly<DeleteBranch
                     <>
                         <div className="dialog-toolbar">
                             <label className="dialog-choice">
-                                <input type="checkbox" checked={selectedBranches.size === deletableBranches.length} onChange={selectAll} />
-                                Select all
+                                <input type="checkbox" disabled={!visible.length} checked={allVisible} onChange={selectAll} />
+                                Select all ({visible.length})
                             </label>
                             <small>{selectedBranches.size} selected</small>
                         </div>
                         <ul>
-                            {deletableBranches.map((branch) => (
+                            {!visible.length && <li>No matching branches</li>}
+                            {visible.map((branch) => (
                                 <li key={branch.name}>
                                     <label className="branch-row">
                                         <input
@@ -105,7 +121,7 @@ export function DeleteBranchesModal({ snapshot, onClose }: Readonly<DeleteBranch
                                             checked={selectedBranches.has(branch.shortName)}
                                             onChange={() => toggleBranch(branch.shortName)}
                                         />
-                                        <code>{branch.shortName}</code>
+                                        <i className="codicon codicon-git-branch" /><code>{branch.shortName}</code>
                                         {branch.upstream && <code className="branch-row__upstream" title={branch.upstream}>{branch.upstream}</code>}
                                     </label>
                                 </li>

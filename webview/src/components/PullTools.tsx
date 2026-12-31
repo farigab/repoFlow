@@ -131,18 +131,25 @@ export function Assignments({ repo, value, update }: {
     repo: GitHubRemote; value: PullOptions; update: (value: PullOptions) => void;
 }) {
     const [retry, setRetry] = useState(0);
+    const [search, setSearch] = useState('');
     const result = usePullQuery(repo, { action: 'options' }, retry);
     if (!result) return <AssignSkeleton />;
     if (!('options' in result)) return <ViewState error message="Repository options unavailable." action={() => setRetry(retry + 1)} />;
     return <div className="pr-assign">
-        {(['reviewers', 'assignees', 'labels'] as const).map(key => <details key={key}>
-            <summary>{key} · {value[key].length || 'None'}</summary>
-            <div>{Array.from(new Set([...value[key], ...result.options[key]])).map(name =>
+        {(['reviewers', 'assignees', 'labels'] as const).map((key, index) => {
+            const names = [...new Set([...value[key], ...result.options[key]])];
+            const matches = names.filter(name => name.toLowerCase().includes(search.trim().toLowerCase()));
+            return <details key={key} name="pr-options" onToggle={event => { if (event.currentTarget.open) setSearch(''); }}>
+            <summary><i className={'codicon codicon-' + ['organization', 'person', 'tag'][index]} />
+                {['Reviewers', 'Assignees', 'Labels'][index]}<small title={value[key].join(', ')}>{value[key].length || 'None'}</small>
+                <i className="codicon codicon-chevron-down" /></summary>
+            <div>{names.length > 6 && <input type="search" placeholder={'Filter ' + key} aria-label={'Filter ' + key} value={search} onChange={e => setSearch(e.target.value)} />}
+                {matches.map(name =>
                 <label key={name}><input type="checkbox" checked={value[key].includes(name)}
                     onChange={event => update({ ...value, [key]: event.target.checked ? [...value[key], name] : value[key].filter(item => item !== name) })} />{name}</label>)}
-                {!result.options[key].length && <p>No options available.</p>}
+                {!matches.length && <p>No matching options.</p>}
             </div>
-        </details>)}
+        </details>; })}
         {result.unavailable.length > 0 && <p>Could not load {result.unavailable.join(', ')}.</p>}
     </div>;
 }

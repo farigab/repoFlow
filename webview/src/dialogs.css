@@ -565,3 +565,57 @@ label.branch-row { cursor: pointer; }
   .rebase-review__counts { min-width: auto; gap: 5px; }
   .rebase-review__open { display: none; }
 }
+
+/* Compact repository tools */
+.repo-dialog:is(.model-chooser,.repo-settings,.stash-manager,.branch-manager) {
+  --gutter: clamp(16px, 4vw, 26px);
+  --row-hover: var(--vscode-list-hoverBackground, color-mix(in srgb, var(--text) 6%, transparent));
+  --positive: var(--vscode-testing-iconPassed, var(--vscode-gitDecoration-addedResourceForeground, var(--text)));
+}
+:is(.model-chooser,.repo-settings,.stash-manager,.branch-manager) .repo-dialog__header { padding-block: 20px 18px; }
+:is(.model-chooser,.repo-settings,.stash-manager,.branch-manager) .repo-dialog__footer { padding-block: 12px; }
+:is(.model-chooser,.repo-settings,.stash-manager,.branch-manager) .repo-dialog__footer button { min-height: 36px; padding: 6px 16px; }
+.repo-dialog.model-chooser { width: 510px; max-height: min(640px, 86vh); }
+.model-search, .repo-settings .stash-tabs, .stash-manager .stash-tabs {
+  position: sticky; top: 0; z-index: 2; background: var(--surface);
+}
+.model-search { display: flex; align-items: center; gap: 10px; color: var(--muted); border-bottom: 1px solid var(--line); padding-block: 5px; }
+.model-search:focus-within { border-color: var(--vscode-focusBorder); }
+.model-search input[type=search] { border: none; min-width: 0; }
+.model-options { display: grid; gap: 2px; padding-block: 12px; }
+.model-options button { display: grid; grid-template-columns: 18px minmax(0,1fr) 18px; text-align: left; gap: 12px; border: 1px solid transparent; padding: 10px 12px; }
+.model-options button span { display: grid; gap: 3px; }
+.model-options small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+.model-options button[aria-pressed=true] { background: var(--vscode-list-inactiveSelectionBackground, var(--row-hover)); color: var(--vscode-list-inactiveSelectionForeground, var(--text)); }
+.model-options .codicon-check, .repo-settings .branch-row[aria-current=true] code:first-child { color: var(--positive); }
+.model-options button:hover, .branch-manager .branch-row:hover, .branch-manager .branch-row:has(:checked) { background: var(--row-hover); }
+.stash-empty { display: grid; justify-items: center; gap: 8px; padding-block: 36px; text-align: center; }
+#stash-form .stash-empty { padding-block: 12px; }
+.stash-empty > .codicon { font-size: 24px; padding: 12px; border-radius: 50%; color: var(--muted); background: var(--row-hover); margin-bottom: 5px; }
+.stash-empty > .codicon-check-all { color: var(--positive); }
+.stash-empty button { min-height: 34px; margin-top: 8px; }
+.repo-settings .stash-tabs { overflow-x: auto; overflow-y: hidden; gap: 20px; }
+.repo-settings .stash-tabs button { flex: none; margin-bottom: 0; transition: none; }
+.repo-settings .stash-tabs button[aria-pressed=true] { color: var(--text); border-bottom-color: currentColor; }
+.repo-settings .settings-page { padding-bottom: 12px; }
+.repo-settings .config-section { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; padding-block: 18px; }
+.repo-settings .config-section h3 { display: block; padding: 0; font-size: 13px; font-weight: 600; color: var(--text); }
+.repo-settings .config-stack { grid-template-columns: repeat(auto-fit,minmax(min(200px,100%),1fr)); gap: 10px; }
+.repo-settings .config-hook, .repo-settings .branch-row { min-height: 42px; }
+.repo-settings .config-hook .icon-action { width: 34px; height: 34px; min-height: 34px; }
+.repo-settings .config-remote input, .repo-settings .config-custom input { min-width: 0; }
+.repo-settings .remote-list { margin-top: 8px; overflow-wrap: anywhere; }
+.repo-settings .remote-list summary { color: var(--muted); font-size: 12px; }
+.repo-settings .config-row code { overflow-wrap: anywhere; white-space: normal; }
+.repo-settings code, .branch-manager code { padding: 0; background: none; }
+.branch-manager .branch-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.branch-tools input[type=search] { flex: 1 1 150px; min-width: 0; }
+.branch-tools button { padding-inline: 12px; min-height: 36px; }
+.branch-manager .branch-row { display: flex; gap: 10px; border-radius: 6px; min-height: 42px; padding: 8px; }
+.branch-manager .branch-row .codicon { color: var(--muted); }
+.branch-manager .branch-row code { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.branch-manager .repo-dialog__footer { color: var(--muted); font-size: 12px; }
+@media (max-width: 470px) {
+  .repo-settings .stash-tabs { gap: 14px; }
+  .repo-settings .stash-tabs i, .branch-manager .branch-row__upstream { display: none; }
+}

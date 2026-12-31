@@ -110,8 +110,102 @@ export function RepoSettingsModal({ snapshot, filters, onChangeFilters, onClose 
         }
     };
 
+    const [page, setPage] = useState('General');
     return (
-        <RepoDialog title="Repository settings" context={repoName} onClose={onClose} dismissOnBackdrop={!hasUnsavedField}>
+        <RepoDialog className="repo-settings" title="Repository settings" context={repoName} onClose={onClose} dismissOnBackdrop={!hasUnsavedField}>
+            <nav className="stash-tabs" aria-label="Repository settings sections">
+                {['General', 'Branches', 'Git hooks'].map((name, index) => <button type="button" key={name}
+                    aria-pressed={page === name} onClick={event => {
+                        setPage(name);
+                        event.currentTarget.closest('.repo-dialog__body')?.scrollTo(0, 0);
+                    }}>
+                    <i className={'codicon codicon-' + ['settings-gear', 'git-branch', 'terminal'][index]} />{name}
+                </button>)}
+            </nav>
+            <div key={page} className="settings-page">
+            {page === 'General' && <>
+            <section className="config-section">
+                <h3>Commit author</h3>
+                <div className="config-stack">
+                    <input
+                        type="text" aria-label="User name" placeholder="Your name" value={userName}
+                        onChange={(e) => setUserName(e.target.value)} onBlur={saveUserName} onKeyDown={blurOnEnter}
+                    />
+                    <input
+                        type="email" aria-label="User email" placeholder="you@example.com" value={userEmail}
+                        onChange={(e) => setUserEmail(e.target.value)} onBlur={saveUserEmail} onKeyDown={blurOnEnter}
+                    />
+                </div>
+            </section>
+            {snapshot.repoConfig.remotes.length > 0 && (
+                <section className="config-section">
+                    <h3>Remotes</h3>
+                    <div>
+                        {snapshot.repoConfig.remotes.map((remote) => {
+                            const branches = remoteGroups.get(remote.name)?.map((b) => b.shortName.slice(remote.name.length + 1)).join(', ');
+                            return (
+                                <div key={remote.name}>
+                                    <label className="config-remote">
+                                        <code>{remote.name}</code>
+                                        <input
+                                            type="text" className="technical" aria-label={`${remote.name} URL`}
+                                            value={remoteUrls[remote.name] ?? remote.url}
+                                            onChange={(e) => setRemoteUrls((prev) => ({ ...prev, [remote.name]: e.target.value }))}
+                                            onBlur={() => saveRemoteUrl(remote.name)} onKeyDown={blurOnEnter}
+                                        />
+                                    </label>
+                                    {branches && <details className="remote-list"><summary>{remoteGroups.get(remote.name)?.length} remote {remoteGroups.get(remote.name)?.length === 1 ? 'branch' : 'branches'}</summary><small>{branches}</small></details>}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </section>
+            )}
+            <details className="config-options">
+                <summary>Repository options</summary>
+                <div className="config-row"><span>Name</span><strong>{repoName}</strong></div>
+                <div className="config-row"><span>Path</span><code>{snapshot.repoRoot}</code></div>
+                <div className="config-row">
+                    <span>Branches</span>
+                    <label className="dialog-choice">
+                        <input
+                            type="checkbox"
+                            checked={filters.includeRemotes}
+                            onChange={(e) => onChangeFilters({ ...filters, includeRemotes: e.target.checked })}
+                        />
+                        Show remote branches
+                    </label>
+                </div>
+                <label className="config-row">
+                    <span>Commit limit</span>
+                    <input
+                        type="number" min={50} max={5000} step={50}
+                        value={filters.limit}
+                        onChange={(e) => {
+                            const limit = e.target.valueAsNumber;
+                            if (limit >= 50) onChangeFilters({ ...filters, limit });
+                        }}
+                    />
+                </label>
+            </details>
+            </>}
+            {page === 'Branches' && <>
+                {!localBranches.length && <p className="dialog-empty">No local branches</p>}
+            {localBranches.length > 0 && (
+                <section className="config-section">
+                    <h3>Local branches</h3>
+                    <ul>
+                        {localBranches.map((branch) => (
+                            <li key={branch.name} className="branch-row" aria-current={branch.current}>
+                                <code>{branch.shortName}</code>
+                                {branch.upstream && <code className="branch-row__upstream" title={branch.upstream}>{branch.upstream}</code>}
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
+            </>}
+            {page === 'Git hooks' && <>
             <section className="config-section">
                 <h3>Git hooks</h3>
                 <div>
@@ -149,82 +243,6 @@ export function RepoSettingsModal({ snapshot, filters, onChangeFilters, onClose 
                     ))}
                 </div>
             </section>
-            <section className="config-section">
-                <h3>User</h3>
-                <div className="config-stack">
-                    <input
-                        type="text" aria-label="User name" placeholder="Your name" value={userName}
-                        onChange={(e) => setUserName(e.target.value)} onBlur={saveUserName} onKeyDown={blurOnEnter}
-                    />
-                    <input
-                        type="email" aria-label="User email" placeholder="you@example.com" value={userEmail}
-                        onChange={(e) => setUserEmail(e.target.value)} onBlur={saveUserEmail} onKeyDown={blurOnEnter}
-                    />
-                </div>
-            </section>
-            {snapshot.repoConfig.remotes.length > 0 && (
-                <section className="config-section">
-                    <h3>Remote</h3>
-                    <div>
-                        {snapshot.repoConfig.remotes.map((remote) => {
-                            const branches = remoteGroups.get(remote.name)?.map((b) => b.shortName.slice(remote.name.length + 1)).join(', ');
-                            return (
-                                <div key={remote.name}>
-                                    <label className="config-remote">
-                                        <code>{remote.name}</code>
-                                        <input
-                                            type="text" className="technical" aria-label={`${remote.name} URL`}
-                                            value={remoteUrls[remote.name] ?? remote.url}
-                                            onChange={(e) => setRemoteUrls((prev) => ({ ...prev, [remote.name]: e.target.value }))}
-                                            onBlur={() => saveRemoteUrl(remote.name)} onKeyDown={blurOnEnter}
-                                        />
-                                    </label>
-                                    {branches && <code className="config-branches" title={branches}>{branches}</code>}
-                                </div>
-                            );
-                        })}
-                    </div>
-                </section>
-            )}
-            {localBranches.length > 0 && (
-                <section className="config-section">
-                    <h3>Branches</h3>
-                    <ul>
-                        {localBranches.map((branch) => (
-                            <li key={branch.name} className="branch-row" aria-current={branch.current}>
-                                <code>{branch.shortName}</code>
-                                {branch.upstream && <code className="branch-row__upstream" title={branch.upstream}>{branch.upstream}</code>}
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-            )}
-            <details className="config-options">
-                <summary>Repository options</summary>
-                <div className="config-row"><span>Name</span><strong>{repoName}</strong></div>
-                <div className="config-row"><span>Path</span><code>{snapshot.repoRoot}</code></div>
-                <div className="config-row">
-                    <span>Branches</span>
-                    <label className="dialog-choice">
-                        <input
-                            type="checkbox"
-                            checked={filters.includeRemotes}
-                            onChange={(e) => onChangeFilters({ ...filters, includeRemotes: e.target.checked })}
-                        />
-                        Show remote branches
-                    </label>
-                </div>
-                <label className="config-row">
-                    <span>Commit limit</span>
-                    <input
-                        type="number" min={50} max={5000} step={50}
-                        value={filters.limit}
-                        onChange={(e) => {
-                            const limit = e.target.valueAsNumber;
-                            if (limit >= 50) onChangeFilters({ ...filters, limit });
-                        }}
-                    />
-                </label>
                 <label className="config-row">
                     <span>Hooks path</span>
                     <input
@@ -249,7 +267,8 @@ export function RepoSettingsModal({ snapshot, filters, onChangeFilters, onClose 
                         <small>Git Graph Explorer creates the folder if it doesn’t exist.</small>
                     </div>
                 </div>
-            </details>
+            </>}
+            </div>
         </RepoDialog>
     );
 }

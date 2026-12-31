@@ -1,23 +1,20 @@
+import { useState } from 'react';
+import { FileIcon } from './FileIcon';
 import type { WorkingTreeFile, WorkingTreeStatus } from '../../../src/core/models';
 
-function getStatusBadge(file: WorkingTreeFile): { label: string; cls: string } {
-    const code = (file.indexStatus.trim() || file.workTreeStatus.trim()).toUpperCase();
-    switch (code) {
-        case 'M': return { label: 'M', cls: 'status-badge--m' };
-        case 'A': return { label: 'A', cls: 'status-badge--a' };
-        case 'D': return { label: 'D', cls: 'status-badge--d' };
-        case 'R': return { label: 'R', cls: 'status-badge--r' };
-        case 'C': return { label: 'C', cls: 'status-badge--r' };
-        default: return { label: code || '?', cls: 'status-badge--u' };
-    }
-}
+const statuses: Record<string, string> = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', C: 'Copied', U: 'Conflict', '?': 'Untracked', T: 'Type changed' };
 
 function splitPath(path: string): { dir: string; name: string } {
     const i = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
     return i === -1 ? { dir: '', name: path } : { dir: path.slice(0, i + 1), name: path.slice(i + 1) };
 }
 
-interface LocalChangesPanelProps {
+interface FileLinks {
+    icons: Record<string, string>;
+    onOpen: (path: string) => void;
+}
+
+interface LocalChangesPanelProps extends FileLinks {
     status: WorkingTreeStatus;
     onStage: (file: WorkingTreeFile) => void;
     onUnstage: (file: WorkingTreeFile) => void;
@@ -28,7 +25,8 @@ interface LocalChangesPanelProps {
     onCommit: () => void;
 }
 
-interface FileSectionProps {
+interface FileSectionProps extends FileLinks {
+    query: string;
     title: string;
     sectionType: 'staged' | 'unstaged' | 'conflicts';
     files: WorkingTreeFile[];
@@ -37,48 +35,49 @@ interface FileSectionProps {
     onDiscard: (file: WorkingTreeFile) => void;
 }
 
-function FileSection({ title, sectionType, files, onPrimaryAction, primaryLabel, onDiscard }: FileSectionProps) {
-    if (files.length === 0) {
-        return null;
-    }
-
-    return (
-        <section className={`changes__section changes__section--${sectionType}`}>
-            <header className="changes__section-header">
-                <h3>{title}</h3>
-                <span className="changes__section-count">{files.length}</span>
-            </header>
-            <div className="changes__list">
-                {files.map((file) => {
-                    const badge = getStatusBadge(file);
-                    const { dir, name } = splitPath(file.path);
-                    return (
-                        <div key={`${title}-${file.path}-${file.indexStatus}${file.workTreeStatus}`} className="change-item">
-                            <div className="change-item__info">
-                                <span className={`status-badge ${badge.cls}`}>{badge.label}</span>
-                                <div className="change-item__path">
-                                    <strong>{name}</strong>
-                                    {dir && <span>{dir}</span>}
-                                </div>
-                            </div>
-                            <div className="change-item__actions">
-                                <button type="button" onClick={() => onPrimaryAction(file)}>
-                                    {primaryLabel}
-                                </button>
-                                <button type="button" className="button--ghost" onClick={() => onDiscard(file)}>
-                                    Discard
-                                </button>
-                            </div>
-                        </div>
-                    );
-                })}
-            </div>
-        </section>
-    );
+function FileSection({ title, sectionType, files, onPrimaryAction, primaryLabel, onDiscard, query, icons, onOpen }: FileSectionProps) {
+    const [collapsed, setCollapsed] = useState(false);
+    const visible = files.filter(file => file.path.toLowerCase().includes(query));
+    if (!visible.length) return null;
+    const staged = sectionType === 'staged';
+    return <section className={'changes__section changes__section--' + sectionType}>
+        <button className="changes__section-header" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+            <i className={'codicon codicon-chevron-' + (collapsed ? 'right' : 'down')} />
+            {title} <span className="changes__section-count">{visible.length}</span>
+        </button>
+        {!collapsed && <div className="changes__list">
+            {visible.map(file => {
+                const code = sectionType === 'conflicts' ? 'U' : (staged ? file.indexStatus : file.workTreeStatus).trim() || '?';
+                const { dir, name } = splitPath(file.path);
+                const deleted = file.workTreeStatus === 'D' || (staged && code === 'D');
+                return <div key={file.path} className="change-item">
+                    <button className="change-item__info" disabled={deleted} title={file.path} onClick={() => onOpen(file.path)}>
+                        <FileIcon path={file.path} icons={icons} />
+                        <strong>{name}</strong>
+                        {dir && <span>{dir.slice(0, -1)}</span>}
+                    </button>
+                    <div className="change-item__actions">
+                        <button title={primaryLabel} aria-label={primaryLabel + ' ' + file.path} onClick={() => onPrimaryAction(file)}>
+                            <i className={'codicon codicon-' + (staged ? 'remove' : 'add')} />
+                        </button>
+                        <button title="Discard changes" aria-label={'Discard changes to ' + file.path} onClick={() => onDiscard(file)}>
+                            <i className="codicon codicon-discard" />
+                        </button>
+                    </div>
+                    <strong className="change-code" data-code={code} title={statuses[code] ?? code}>{code}</strong>
+                </div>;
+            })}
+        </div>}
+    </section>;
 }
 
-export function LocalChangesPanel({ status, onStage, onUnstage, onDiscard, onStageAll, onUnstageAll, onDiscardAll, onCommit }: LocalChangesPanelProps) {
-    const totalChanges = status.staged.length + status.unstaged.length + status.conflicted.length;
+export function LocalChangesPanel({ status, icons, onOpen, onStage, onUnstage, onDiscard, onStageAll, onUnstageAll, onDiscardAll, onCommit }: LocalChangesPanelProps) {
+    const [filter, setFilter] = useState('');
+    const query = filter.trim().toLowerCase();
+    const paths = new Set([...status.staged, ...status.unstaged, ...status.conflicted].map(file => file.path));
+    const totalChanges = paths.size;
+    const matches = query ? [...paths].filter(path => path.toLowerCase().includes(query)).length : totalChanges;
+    const links = { icons, onOpen, query };
     const conflictedPaths = new Set(status.conflicted.map((file) => file.path));
     const stageableCount = status.unstaged.filter((file) => !conflictedPaths.has(file.path)).length;
 
@@ -90,7 +89,7 @@ export function LocalChangesPanel({ status, onStage, onUnstage, onDiscard, onSta
                     <div className="changes__title-row">
                         <h2>Local Changes</h2>
                         {status.currentBranch && (
-                            <span className="changes__branch-chip">{status.currentBranch}</span>
+                            <span className="changes__branch-chip" title={status.currentBranch}><i className="codicon codicon-git-branch" /> {status.currentBranch}</span>
                         )}
                     </div>
                 </div>
@@ -101,23 +100,12 @@ export function LocalChangesPanel({ status, onStage, onUnstage, onDiscard, onSta
             </header>
 
             <div className="changes__summary">
-                <span className="changes__stat">
-                    <span>Total</span>
-                    <strong>{totalChanges}</strong>
-                </span>
-                <span className="changes__stat-divider" />
-                <span className="changes__stat">
-                    <span>Ahead</span>
-                    <strong className={status.ahead > 0 ? 'changes__stat--ahead' : ''}>{status.ahead}</strong>
-                </span>
-                <span className="changes__stat-divider" />
-                <span className="changes__stat">
-                    <span>Behind</span>
-                    <strong className={status.behind > 0 ? 'changes__stat--behind' : ''}>{status.behind}</strong>
-                </span>
+                <label><i className="codicon codicon-search" /><input type="search" placeholder="Filter files…" aria-label="Filter files" value={filter} onChange={e => setFilter(e.target.value)} /></label>
+                <span>{query && matches + ' of '}{totalChanges} {totalChanges === 1 ? 'file' : 'files'}</span>
+                <span title="Ahead" aria-label={status.ahead + ' ahead'}>↑ {status.ahead}</span>
+                <span title="Behind" aria-label={status.behind + ' behind'}>↓ {status.behind}</span>
             </div>
-
-            {totalChanges > 0 ? (
+            {totalChanges > 0 && !query ? (
                 <div className="changes__bulk-actions" aria-label="Actions for all local changes">
                     <button type="button" onClick={onStageAll} disabled={stageableCount === 0}>
                         <i className="codicon codicon-add" aria-hidden="true" /> Stage all
@@ -131,9 +119,12 @@ export function LocalChangesPanel({ status, onStage, onUnstage, onDiscard, onSta
                 </div>
             ) : null}
 
-            <FileSection title="Conflicts" sectionType="conflicts" files={status.conflicted} onPrimaryAction={onStage} primaryLabel="Stage" onDiscard={onDiscard} />
-            <FileSection title="Staged" sectionType="staged" files={status.staged} onPrimaryAction={onUnstage} primaryLabel="Unstage" onDiscard={onDiscard} />
-            <FileSection title="Unstaged" sectionType="unstaged" files={status.unstaged} onPrimaryAction={onStage} primaryLabel="Stage" onDiscard={onDiscard} />
+            <div className="changes-scroll">
+            {query && totalChanges > 0 && !matches && <p className="changes__empty">No matching files</p>}
+            <FileSection {...links} title="Conflicts" sectionType="conflicts" files={status.conflicted} onPrimaryAction={onStage} primaryLabel="Stage" onDiscard={onDiscard} />
+            <FileSection {...links} title="Staged" sectionType="staged" files={status.staged} onPrimaryAction={onUnstage} primaryLabel="Unstage" onDiscard={onDiscard} />
+            <FileSection {...links} title="Unstaged" sectionType="unstaged" files={status.unstaged} onPrimaryAction={onStage} primaryLabel="Stage" onDiscard={onDiscard} />
+            </div>
             {totalChanges === 0 ? (
                 <div className="changes__empty">
                     <i className="codicon codicon-check" aria-hidden="true" />

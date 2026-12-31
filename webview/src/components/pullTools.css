@@ -16,8 +16,8 @@
 .github-screen :is(.pr-files,.pr-assign,.pr-changes) summary { display: list-item; padding: 10px 0; cursor: pointer; color: var(--text); }
 .pr-files pre { max-height: 360px; overflow: auto; background: var(--gh-hover); padding: 12px; font: 12px/1.6 var(--vscode-editor-font-family, monospace); }
 .pr-assign { margin-top: 16px; }
-.pr-assign summary::first-letter { text-transform: uppercase; }
-.pr-assign details div { max-height: 180px; overflow: auto; }
+
+
 .gh-compose .pr-assign label { display: flex; align-items: center; padding-block: 4px; }
 .gh-compose .pr-existing { margin-top: 10px; border-color: var(--gh-line); color: var(--vscode-textLink-foreground); }
 .gc-columns > section, .pr-files, .pr-changes, .pr-inspect { min-width: 0; }
@@ -26,13 +26,45 @@
 .pr-suggestion .pr-preview { margin-block: 10px; }
 .gh-compose .pr-suggestion .gh-primary { width: auto; }
 
-.pr-controls, .pr-editor { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 16px; }
+.pr-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 16px; }
 .pr-controls code { color: var(--gh-muted); }
 .pr-controls strong { margin-right: auto; font-weight: 500; }
 .pr-controls [data-conflict=true], .pr-inspect [role=alert] { color: var(--danger); }
 .pr-confirm { flex-basis: 100%; padding: 12px; background: var(--gh-hover); border-radius: 8px; }
 .pr-confirm button { display: inline-flex; margin-right: 8px; }
-.pr-editor textarea { width: 100%; min-height: 115px; resize: vertical; font: 13px var(--mono); background: var(--vscode-input-background); color: var(--text); padding: 10px; border: 1px solid var(--gh-line); border-radius: 6px; }
 .pr-inspect .pr-files pre { white-space: pre-wrap; }
 .github-screen article > .codicon-git-merge { color: var(--vscode-charts-purple, #b18be3); }
 .github-screen article > .codicon-git-pull-request-closed { color: var(--danger); }
+
+.gh-compose .pr-assign { border: 1px solid var(--gh-line); border-radius: 8px; }
+.pr-assign details:first-child { border-top: 0; }
+.github-screen .pr-assign summary { display: flex; gap: 9px; align-items: center; padding: 11px 12px; font-weight: 500; font-size: 13px; }
+.pr-assign summary small { margin-left: auto; font-weight: 400; }
+.pr-assign summary .codicon { color: var(--gh-muted); }
+.pr-assign details[open] .codicon-chevron-down { transform: rotate(180deg); }
+.pr-assign details > div { padding: 0 8px 8px; max-height: 190px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--vscode-scrollbarSlider-background, var(--gh-muted)) transparent; }
+.gh-compose .pr-assign input[type=search] { position: sticky; top: 0; width: 100%; height: 32px; margin-bottom: 6px; background: var(--vscode-input-background,var(--bg)); }
+.gh-compose .pr-assign label { padding: 6px; border-radius: 4px; overflow-wrap: anywhere; cursor: pointer; }
+.pr-assign label:hover, .pr-assign label:has(:checked) { background: var(--gh-hover); color: var(--text); }
+.gh-compose aside input[type=checkbox] { accent-color: var(--vscode-checkbox-selectBackground,var(--accent)); }
+.gh-compose aside > p { font-size: 12px; overflow-wrap: anywhere; }
+
+.review-card, .review-box { border: 1px solid var(--gh-line); border-radius: 9px; overflow: hidden; margin-bottom: 16px; }
+.review-bar, .review-feed-title, .review-feed-title label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.review-bar { padding: 6px 12px; background: var(--gh-hover); }
+.review-bar:first-child { border-bottom: 1px solid var(--gh-line); }
+.review-box .review-bar:last-child { border-top: 1px solid var(--gh-line); }
+.review-box .review-bar .gh-primary, .review-card .review-bar button { margin-left: auto; }
+.review-bar time, .review-feed-title label, .review-target { color: var(--gh-muted); font-size: 12px; }
+.review-target { padding: 10px 14px 0; font-family: var(--mono); overflow-wrap: anywhere; }
+.review-bar button[aria-pressed=true] { background: var(--vscode-editor-background, var(--bg)); color: var(--text); border-color: var(--gh-line); }
+.review-box textarea { display: block; width: 100%; resize: vertical; min-height: 126px; padding: 14px; color: var(--text); background: transparent; border: 0; outline-offset: -2px; font: 13px/1.6 var(--mono); }
+.review-feed-title { justify-content: space-between; margin: 24px 0 12px; }
+.pr-inspect :is(.review-box, .review-card) .pr-preview { margin: 0; padding: 14px 16px; background: transparent; border: 0; overflow-wrap: anywhere; }
+.pr-inspect .review-box .pr-preview { min-height: 126px; }
+.review-card .pr-preview > :first-child { margin-top: 0; }
+.review-card .pr-preview > :last-child { margin-bottom: 0; }
+.review-card .pr-preview :is(h1,h2,h3) { font-size: 15px; }
+.review-card .pr-preview pre { max-height: 300px; overflow: auto; }
+
+.review-bar .gh-primary { background: var(--vscode-button-background,var(--accent)); color: var(--vscode-button-foreground,#fff); }

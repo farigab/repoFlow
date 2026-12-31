@@ -138,7 +138,6 @@ export type WebviewToExtensionMessage =
   | { type: 'checkGitHubAuth' }
   | { type: 'signInToGitHub' }
   | { type: 'loadPullRequestTemplates'; payload: { repoRoot: string } }
-  | { type: 'openPullRequest'; payload: { repoRoot: string; sourceBranch: string; targetBranch: string; title: string; description: string } }
   | { type: 'listStashes'; payload: { repoRoot: string } }
   | { type: 'stashChanges'; payload: { repoRoot: string; message?: string; includeUntracked: boolean; paths?: string[] } }
   | { type: 'previewStash'; payload: { repoRoot: string; ref: string } }

@@ -26,7 +26,6 @@ interface GraphCanvasProps {
     githubAccount?: string;
     onOpenGithub: () => void;
     onOpenPR: () => void;
-    onBrowserPR: () => void;
     onOpenDeleteBranches: () => void;
     onOpenStashModal: () => void;
     onOpenWorktreeModal: () => void;
@@ -49,7 +48,7 @@ export function GraphCanvas({
     onLoadMore,
     onOpenSettings,
     syncing, graphError, onRetry, activityCount, reviewCount, githubAccount, onOpenGithub,
-    onOpenPR, onBrowserPR,
+    onOpenPR,
     onOpenDeleteBranches,
     onOpenStashModal,
     onOpenWorktreeModal,
@@ -206,12 +205,12 @@ export function GraphCanvas({
                     <h2>History</h2>
                     <span>{snapshot.rows.length}{snapshot.hasMore ? '+' : ''} commit{snapshot.rows.length === 1 ? '' : 's'}</span>
                 </div>
-                <GraphToolbar syncing={syncing} repoRoot={snapshot.repoRoot} hash={selectedCommitHash ?? snapshot.rows[0]?.commit.hash}
+                <GraphToolbar syncing={syncing} repoRoot={snapshot.repoRoot} hash={selectedCommitHash}
                     activityCount={activityCount} reviewCount={reviewCount}
                     githubAccount={githubAccount}
                     onOpenGithub={onOpenGithub}
                     onSearch={openSearch}
-                    onOpenPR={onOpenPR} onBrowserPR={onBrowserPR}
+                    onOpenPR={onOpenPR}
                     onOpenWorktreeModal={onOpenWorktreeModal}
                     onOpenStashModal={onOpenStashModal}
                     onOpenBranchCompareModal={onOpenBranchCompareModal}

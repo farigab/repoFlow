@@ -62,10 +62,10 @@ Git Graph Explorer runs repository operations through the local Git CLI. Fetch, 
 
 ## History tools
 
-Open **History → More Actions → Command Palette** or press **Alt+/**. Use **↑**, **↓**, **Home** and **End** to navigate focused commit rows, files and pull requests. Drag the divider to save separate side-by-side and stacked layouts.
+In **History**, press **Alt+/** to search commands. Use **↑**, **↓**, **Home** and **End** to navigate focused commit rows, files and pull requests. Drag the divider to save separate side-by-side and stacked layouts.
 
-- **Time Machine** opens a searchable list of files at the selected commit, or the first visible commit if none is selected. Open a text file read-only without changing branches.
-- **Branch Cleanup** identifies local branches merged into HEAD, inactive for at least 90 days, or missing an upstream. It excludes checked-out branches and common long-lived branch names. Only merged candidates can be deleted, after confirmation.
+- **Time Machine** opens a searchable list of files at a commit. Right-click a commit or use the history icon in its details. Open a text file read-only without changing branches.
+- **More Actions → Delete Local Branches → Branch Cleanup** identifies local branches merged into HEAD, inactive for at least 90 days, or missing an upstream. It excludes checked-out branches and common long-lived branch names. Only merged candidates can be deleted, after confirmation.
 - **Draft Commit Message with Copilot** uses up to 12 recent subjects and the first 18,000 characters of the staged diff. Edit the suggested subject and press Enter to copy it.
 - **Undo Center** searches the HEAD reflog and previews files before a confirmed hard reset. Reset can discard uncommitted work.
 
@@ -79,7 +79,7 @@ Choose **Workspace** to browse open PRs across GitHub remotes and filter your ow
 
 The GitHub composer and discussion editor save up to 40 recent drafts per account in workspace storage. Publishing removes the corresponding draft. Disconnecting clears that account's drafts in this workspace. New comments, approvals and CI failures on your own PRs in the active History repository trigger VS Code notifications after the initial sync.
 
-Choose **New pull request** in History to open the GitHub composer directly. If you are signed out, connect first. To use a prefilled web form, choose **Open Pull Request in Browser** from the History overflow menu. Select two published branches in the same repository, check the comparison, and edit the Markdown description. Choose **Create as draft** for a draft. The extension sends the title, description and branch names to GitHub when you click the creation button.
+Choose **New pull request** in History to open the GitHub composer directly. If you are signed out, connect first. Select two published branches in the same repository, check the comparison, and edit the Markdown description. Choose **Create as draft** for a draft. The extension sends the title, description and branch names to GitHub when you click the creation button.
 
 Select a PR title to read the description, discussion and file changes. List badges show CI status, conversation comments and approvals. The branch tree shows open PR numbers for matching branches. Filter changed files by path or switch between tree and list views. Select a file to open a read-only VS Code diff of its GitHub revisions (UTF-8 text up to 5 MB per side). Use the chevron for an inline patch. The comparison preview shows up to 300 files with up to 12,000 characters per patch.
 
