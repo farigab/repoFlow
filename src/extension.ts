@@ -1,5 +1,6 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { CommitAnalysisService } from './application/analysis/CommitAnalysisService';
 import { GitFetchCoordinator } from './application/fetch/GitFetchCoordinator';
 import { RefreshCoordinator } from './application/refresh/RefreshCoordinator';
 import type { DiffRequest } from './core/models';
@@ -9,13 +10,14 @@ import { registerGitWatchers } from './infrastructure/watchers/gitWatchers';
 import { GitBlameController } from './presentation/blame/GitBlameController';
 import { BranchTreeDataProvider } from './presentation/branches/BranchTreeDataProvider';
 import { registerBranchCommands } from './presentation/commands/registerBranchCommands';
+import { registerConflictCommands } from './presentation/commands/registerConflictCommands';
 import { registerRepoCommands } from './presentation/commands/registerRepoCommands';
 import { GitContentProvider } from './presentation/diff/GitContentProvider';
 import { GitGraphViewProvider } from './presentation/webview/GitGraphViewProvider';
 import { EMPTY_TREE } from './shared/constants';
 
 export function activate(context: vscode.ExtensionContext): void {
-  const output = vscode.window.createOutputChannel('RepoFlow');
+  const output = vscode.window.createOutputChannel('Git Graph Explorer');
 
   // Break the circular dependency cleanly: contentProvider is assigned before the
   // diff handler can ever be invoked (it requires a user action on a commit).
@@ -25,24 +27,27 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   contentProvider = new GitContentProvider(repository);
   const fetchCoordinator = new GitFetchCoordinator(repository, output);
+  const commitAnalysis = new CommitAnalysisService(repository, output);
 
   const repoStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   repoStatusBar.command = 'repoFlow.showRepoActions';
-  repoStatusBar.text = '$(git-branch) RepoFlow';
-  repoStatusBar.tooltip = 'RepoFlow: Click to see repo actions';
+  repoStatusBar.text = '$(git-branch) Git Graph Explorer';
+  repoStatusBar.tooltip = 'Git Graph Explorer: Click to see repo actions';
   repoStatusBar.show();
 
   let refreshCoordinator!: RefreshCoordinator;
   const graphViewProvider = new GitGraphViewProvider(
-    context.extensionUri,
+    context,
     repository,
     fetchCoordinator,
     output,
     repoStatusBar,
-    () => refreshCoordinator.requestRefresh('webview-action')
+    scope => refreshCoordinator.requestRefresh(scope ?? 'webview-action'),
+    commitAnalysis
   );
   const blameController = new GitBlameController(repository, output);
-  const branchTreeProvider = new BranchTreeDataProvider(repository);
+  const branchTreeProvider = new BranchTreeDataProvider(repository, root => graphViewProvider.github.branchBadges(root));
+  context.subscriptions.push(graphViewProvider.github.onBadgesChanged(() => branchTreeProvider.refresh()));
 
   const branchTreeView = vscode.window.createTreeView('repoFlow.branchesView', {
     treeDataProvider: branchTreeProvider,
@@ -54,13 +59,15 @@ export function activate(context: vscode.ExtensionContext): void {
     invalidateBlameCache: () => blameController.invalidateCache(),
     refreshBranchTree: () => branchTreeProvider.refresh(),
     refreshGraph: () => graphViewProvider.refresh(),
+    refreshLocal: () => graphViewProvider.refreshLocal(),
     output
   });
   const autoFetchService = new GitAutoFetchService(
     repository,
     fetchCoordinator,
     () => refreshCoordinator.requestRefresh('auto-fetch'),
-    output
+    output,
+    () => repository.activeRoot
   );
 
   context.subscriptions.push(
@@ -75,17 +82,23 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   autoFetchService.start();
-  registerGitWatchers(() => {
-    if (!fetchCoordinator.isFetchActiveOrRecentlyCompleted()) {
-      refreshCoordinator.requestRefresh('git-watcher');
+  registerGitWatchers(scope => {
+    if (scope === 'local' || !fetchCoordinator.isFetchActiveOrRecentlyCompleted()) {
+      refreshCoordinator.requestRefresh(scope ?? 'git-watcher');
     }
   }, context.subscriptions);
-  registerRepoCommands(repository, fetchCoordinator, graphViewProvider, () => refreshCoordinator.requestRefresh('repo-command'), context.subscriptions);
+  registerRepoCommands(repository, fetchCoordinator, graphViewProvider, scope => refreshCoordinator.requestRefresh(scope ?? 'repo-command'), context.subscriptions);
   registerBranchCommands(
     repository,
     fetchCoordinator,
     branchTreeProvider,
     () => refreshCoordinator.requestRefresh('branch-command'),
+    context.subscriptions
+  );
+  registerConflictCommands(
+    repository,
+    commitAnalysis,
+    () => refreshCoordinator.requestRefresh('conflict-assistance'),
     context.subscriptions
   );
 }

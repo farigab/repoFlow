@@ -12,16 +12,16 @@ export interface GitFetchOptions {
 
 export interface GitFetchResult {
   repoRoot: string;
-  status: 'fetched' | 'joined' | 'skipped';
+  status: 'fetched' | 'unchanged' | 'joined' | 'skipped';
 }
 
 export class GitFetchCoordinator implements vscode.Disposable {
-  private readonly inFlightByRepo = new Map<string, Promise<void>>();
+  private readonly inFlightByRepo = new Map<string, Promise<boolean>>();
   private readonly lastFetchByRepo = new Map<string, number>();
 
   public constructor(
     private readonly repository: GitRepository,
-    private readonly output: vscode.OutputChannel
+    private readonly output: Pick<vscode.OutputChannel, 'appendLine'>
   ) { }
 
   public async fetch(repoRoot: string, options: GitFetchOptions = {}): Promise<GitFetchResult> {
@@ -50,14 +50,22 @@ export class GitFetchCoordinator implements vscode.Disposable {
       return { repoRoot, status: 'skipped' };
     }
 
-    const operation = this.repository.fetch(repoRoot, { quiet: options.quiet }).then(() => {
+    // Another caller may have started a fetch while we checked FETCH_HEAD.
+    const running = this.inFlightByRepo.get(repoRoot);
+    if (running) {
+      await running;
+      return { repoRoot, status: 'joined' };
+    }
+    const started = Date.now();
+    const operation = this.repository.fetch(repoRoot, { quiet: options.quiet }).then(changed => {
       this.lastFetchByRepo.set(repoRoot, Date.now());
+      this.output.appendLine(`[performance] Git fetch (${reason}) ${Date.now() - started} ms, refs ${changed === false ? 'unchanged' : 'updated'}`);
+      return changed !== false;
     });
 
     this.inFlightByRepo.set(repoRoot, operation);
     try {
-      await operation;
-      return { repoRoot, status: 'fetched' };
+      return { repoRoot, status: await operation ? 'fetched' : 'unchanged' };
     } finally {
       if (this.inFlightByRepo.get(repoRoot) === operation) {
         this.inFlightByRepo.delete(repoRoot);

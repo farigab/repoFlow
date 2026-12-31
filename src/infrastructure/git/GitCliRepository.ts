@@ -1,13 +1,18 @@
 import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
 import * as path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
 import { buildGraphRows } from '../../application/graph/buildGraphRows';
+import { validateRebasePlan } from '../../core/RebasePlanValidation';
 import type {
   BlameEntry,
   BranchCompareResult,
   BranchSummary,
   CommitDetail,
+  CommitSummary,
   CommitStats,
+  ConflictFileContext,
   DiffRequest,
   GraphFilters,
   GraphSnapshot,
@@ -20,9 +25,11 @@ import type {
   WorktreeEntry
 } from '../../core/models';
 import type { GitRepository } from '../../core/ports/GitRepository';
+import type { RebasePlanProgress } from '../../core/ports/GitBranchPort';
 import { EMPTY_TREE } from '../../shared/constants';
 import { GitCache } from './GitCache';
-import { GitCommandRunner, type GitRunOptions } from './GitCommandRunner';
+import { fetchChanged, GitCommandRunner, type GitRunOptions } from './GitCommandRunner';
+import { createRebaseSequenceEditor, preflightRebasePlan as runRebasePreflight } from './RebaseSequenceEditor';
 import {
   escapePathSpec,
   parseCompareCommits,
@@ -57,10 +64,28 @@ interface GitExtensionExports {
   getAPI(version: 1): GitExtensionApi;
 }
 
+interface PlannedRebaseSession {
+  controlPath: string;
+  phase: RebasePlanProgress['phase'];
+  abortRequested: boolean;
+  skipRequested: boolean;
+  lastProgress?: Omit<RebasePlanProgress, 'phase'>;
+  onProgress: (progress: RebasePlanProgress) => void;
+  resolveAction?: (action: 'continue' | 'skip' | 'abort') => void;
+}
+
+class RebaseAbortedError extends Error {
+  public constructor() {
+    super('Rebase aborted.');
+    this.name = 'RebaseAbortedError';
+  }
+}
+
 export class GitCliRepository implements GitRepository {
   private readonly graphCache = new GitCache<GraphSnapshot>(3_000);
   private readonly graphInFlight = new Map<string, Promise<GraphSnapshot>>();
   private readonly gitRunner: GitCommandRunner;
+  private readonly plannedRebases = new Map<string, PlannedRebaseSession>();
   private graphCacheVersion = 0;
   private selectedRepoRoot?: string;
 
@@ -76,10 +101,13 @@ export class GitCliRepository implements GitRepository {
   }
 
   private clearGraphCaches(): void {
+    this.details.clear();
     this.graphCacheVersion += 1;
     this.graphCache.clear();
     this.graphInFlight.clear();
   }
+
+  public get activeRoot() { return this.selectedRepoRoot; }
 
   public async getRepositoryRoots(): Promise<string[]> {
     const candidates = new Set<string>();
@@ -121,10 +149,6 @@ export class GitCliRepository implements GitRepository {
       candidates.add(this.selectedRepoRoot);
     }
 
-    for (const root of await this.getRepositoryRoots()) {
-      candidates.add(root);
-    }
-
     for (const candidate of candidates) {
       try {
         const output = await this.runGit(candidate, ['rev-parse', '--show-toplevel']);
@@ -134,15 +158,18 @@ export class GitCliRepository implements GitRepository {
       }
     }
 
-    throw new Error('Nenhum repositório Git foi encontrado no workspace atual.');
+    const [fallback] = await this.getRepositoryRoots();
+    if (fallback) return fallback;
+    throw new Error('No Git repository found in the current workspace.');
   }
 
   public async setSelectedRepositoryRoot(repoRoot: string): Promise<void> {
     this.selectedRepoRoot = await this.resolveRepositoryRoot(repoRoot);
   }
 
-  public async getGraph(filters: GraphFilters): Promise<GraphSnapshot> {
+  public async getGraph(filters: GraphFilters, signal?: AbortSignal): Promise<GraphSnapshot> {
     const repoRoot = await this.resolveRepositoryRoot();
+    signal?.throwIfAborted();
     const cacheKey = JSON.stringify({ repoRoot, filters });
     const cached = this.graphCache.get(cacheKey);
 
@@ -150,6 +177,8 @@ export class GitCliRepository implements GitRepository {
       return cached;
     }
 
+    // A cancellable caller must not share another request’s abort signal.
+    if (signal) return this.loadGraphSnapshot(repoRoot, filters, cacheKey, this.graphCacheVersion, signal);
     const inFlight = this.graphInFlight.get(cacheKey);
     if (inFlight) {
       return inFlight;
@@ -164,7 +193,7 @@ export class GitCliRepository implements GitRepository {
     }
   }
 
-  private async loadGraphSnapshot(repoRoot: string, filters: GraphFilters, cacheKey: string, cacheVersion: number): Promise<GraphSnapshot> {
+  private async loadGraphSnapshot(repoRoot: string, filters: GraphFilters, cacheKey: string, cacheVersion: number, signal?: AbortSignal): Promise<GraphSnapshot> {
     const branchesPromise = this.getBranches(repoRoot);
     const localChangesPromise = this.getLocalChanges(repoRoot);
     const search = filters.search?.trim();
@@ -193,13 +222,14 @@ export class GitCliRepository implements GitRepository {
     }
 
     const [rawLog, branches, localChanges, repoConfig, rawWorktrees] = await Promise.all([
-      isHashSearch ? this.getHashSearchLog(repoRoot, search ?? '', logArgs) : this.runGit(repoRoot, logArgs),
+      isHashSearch ? this.getHashSearchLog(repoRoot, search ?? '', logArgs, signal) : this.runGit(repoRoot, logArgs, { signal }),
       branchesPromise,
       localChangesPromise,
       this.getRepoConfig(repoRoot),
-      this.runGit(repoRoot, ['worktree', 'list', '--porcelain']).catch(() => '')
+      this.runGit(repoRoot, ['worktree', 'list', '--porcelain'], { signal }).catch(() => '')
     ]);
 
+    signal?.throwIfAborted();
     const worktreeHeads = parseWorktreeList(rawWorktrees)
       .filter((w) => !w.isMain)
       .map((w) => w.head);
@@ -250,7 +280,19 @@ export class GitCliRepository implements GitRepository {
     return snapshot;
   }
 
-  public async getCommitDetail(repoRoot: string, commitHash: string): Promise<CommitDetail> {
+  private readonly details = new Map<string, { time: number; value: Promise<CommitDetail> }>();
+  public getCommitDetail(repoRoot: string, commitHash: string): Promise<CommitDetail> {
+    const key = JSON.stringify([repoRoot, commitHash]);
+    const cached = this.details.get(key);
+    if (cached && Date.now() - cached.time < 15000) return cached.value;
+    const value = this.readDetail(repoRoot, commitHash);
+    this.details.set(key, { time: Date.now(), value });
+    if (this.details.size > 8) this.details.delete(this.details.keys().next().value!);
+    void value.catch(() => { if (this.details.get(key)?.value === value) this.details.delete(key); });
+    return value;
+  }
+
+  private async readDetail(repoRoot: string, commitHash: string): Promise<CommitDetail> {
     const [headerRaw, numstatRaw, nameStatusRaw, localChanges] = await Promise.all([
       this.runGit(repoRoot, [
         'show',
@@ -306,12 +348,21 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async getLocalChanges(repoRoot: string): Promise<WorkingTreeStatus> {
-    const [raw, rawGitDir] = await Promise.all([
-      this.runGit(repoRoot, ['status', '--porcelain=2', '--branch', '--find-renames']),
-      this.runGit(repoRoot, ['rev-parse', '--git-dir'])
+    const [raw, rawGitDir, rebaseBackups] = await Promise.all([
+      this.runGit(repoRoot, ['--no-optional-locks', 'status', '--porcelain=2', '--branch', '--find-renames']),
+      this.runGit(repoRoot, ['rev-parse', '--git-dir']),
+      this.listRebaseBackups(repoRoot)
     ]);
 
     const status = parseWorkingTreeStatus(raw);
+    status.rebaseBackups = rebaseBackups;
+    if (status.specialState === 'rebasing') {
+      const operationHash = (await this.runGit(repoRoot, ['rev-parse', '-q', '--verify', 'REBASE_HEAD'], { logErrors: false }).catch(() => '')).trim();
+      if (/^[0-9a-f]{7,40}$/i.test(operationHash)) {
+        const subject = (await this.runGit(repoRoot, ['show', '-s', '--format=%s', operationHash], { logErrors: false }).catch(() => '')).trim();
+        status.operationCommit = { hash: operationHash, subject };
+      }
+    }
 
     const gitDir = rawGitDir.trim();
     const resolvedGitDir = path.isAbsolute(gitDir) ? gitDir : path.join(repoRoot, gitDir);
@@ -362,11 +413,106 @@ export class GitCliRepository implements GitRepository {
     }
 
     try {
-      return await this.runGit(repoRoot, ['show', `${ref}:${escapePathSpec(targetPath)}`]);
+      return await this.runGit(repoRoot, ['show', `${ref}:${escapePathSpec(targetPath)}`], { trimOutput: false });
     } catch (error) {
       this.output.appendLine(`[readBlob] ${ref}:${targetPath} — ${error instanceof Error ? error.message : String(error)}`);
       return '';
     }
+  }
+
+  public async getConflictFileContext(repoRoot: string, filePath: string): Promise<ConflictFileContext> {
+    const [context] = await this.getConflictFileContexts(repoRoot, [filePath]);
+    if (!context) throw new Error(`Git no longer has conflict stages for '${filePath}'. Refresh the repository and try again.`);
+    return context;
+  }
+
+  public async getConflictFileContexts(repoRoot: string, filePaths: string[]): Promise<ConflictFileContext[]> {
+    const requestedPaths = [...new Set(filePaths)];
+    if (requestedPaths.length === 0) return [];
+
+    const status = await this.getLocalChanges(repoRoot);
+    const currentConflictPaths = new Set(status.conflicted.map((file) => file.path));
+    for (const filePath of requestedPaths) {
+      if (!currentConflictPaths.has(filePath)) {
+        throw new Error(`'${filePath}' is no longer a conflicted file.`);
+      }
+    }
+
+    const rawStages = await this.runGit(
+      repoRoot,
+      ['ls-files', '-u', '-z'],
+      { logErrors: false, trimOutput: false }
+    );
+    const stageHashesByPath = new Map<string, Map<number, string>>();
+    for (const entry of rawStages.split('\0')) {
+      if (!entry) continue;
+      const tab = entry.indexOf('\t');
+      if (tab === -1) continue;
+      const path = entry.slice(tab + 1);
+      if (!currentConflictPaths.has(path)) continue;
+      const match = /^(?:\d{6}) ([0-9a-f]{40}|[0-9a-f]{64}) ([123])$/i.exec(entry.slice(0, tab));
+      if (match) {
+        let stages = stageHashesByPath.get(path);
+        if (!stages) {
+          stages = new Map<number, string>();
+          stageHashesByPath.set(path, stages);
+        }
+        stages.set(Number(match[2]), match[1]!);
+      }
+    }
+
+    for (const filePath of requestedPaths) {
+      if (!stageHashesByPath.get(filePath)?.size) {
+        throw new Error(`Git no longer has conflict stages for '${filePath}'. Refresh the repository and try again.`);
+      }
+    }
+
+    const operation = status.specialState === 'merging'
+      || status.specialState === 'rebasing'
+      || status.specialState === 'cherry-picking'
+      || status.specialState === 'reverting'
+      ? status.specialState
+      : 'unknown';
+    const operationRef = {
+      merging: 'MERGE_HEAD',
+      rebasing: 'REBASE_HEAD',
+      'cherry-picking': 'CHERRY_PICK_HEAD',
+      reverting: 'REVERT_HEAD',
+      unknown: ''
+    }[operation];
+
+    let operationCommit: ConflictFileContext['operationCommit'];
+    if (operationRef) {
+      const hash = (await this.runGit(
+        repoRoot,
+        ['rev-parse', '--verify', '--quiet', `${operationRef}^{commit}`],
+        { logErrors: false }
+      ).catch(() => '')).split(/\r?\n/, 1)[0]?.trim();
+      if (hash) {
+        const subject = (await this.runGit(repoRoot, ['show', '-s', '--format=%s', hash], { logErrors: false }).catch(() => '')).trim();
+        const reference = (await this.runGit(repoRoot, ['name-rev', '--name-only', hash], { logErrors: false }).catch(() => '')).trim();
+        operationCommit = { hash, subject, reference: reference && reference !== 'undefined' ? reference : undefined };
+      }
+    }
+
+    return Promise.all(requestedPaths.map(async (filePath): Promise<ConflictFileContext> => {
+      const stageHashes = stageHashesByPath.get(filePath)!;
+      const readStage = async (stage: number): Promise<string | undefined> => {
+        const hash = stageHashes.get(stage);
+        if (!hash) return undefined;
+        return this.runGit(repoRoot, ['cat-file', 'blob', hash], { logErrors: false, trimOutput: false });
+      };
+      const [base, ours, theirs] = await Promise.all([readStage(1), readStage(2), readStage(3)]);
+      return {
+        filePath,
+        operation,
+        currentBranch: status.currentBranch,
+        operationCommit,
+        base,
+        ours,
+        theirs
+      };
+    }));
   }
 
   public async stageFile(repoRoot: string, targetPath: string): Promise<void> {
@@ -479,13 +625,25 @@ export class GitCliRepository implements GitRepository {
     this.clearGraphCaches();
   }
 
-  public async fetch(repoRoot: string, options?: { quiet?: boolean }): Promise<void> {
-    const args = ['fetch', '--all', '--prune'];
-    if (options?.quiet) {
-      args.push('--quiet');
+  public async checkoutPullRequest(root: string, remote: string, number: number, sha: string): Promise<string> {
+    if (!Number.isSafeInteger(number) || number < 1 || !/^[a-f0-9]{40}$/.test(sha) || !/^[\w.-]+$/.test(remote) || remote.startsWith('-')) {
+      throw new Error('Invalid pull request reference.');
     }
-    await this.runGit(repoRoot, args, { logCommand: options?.quiet !== true });
+    if (await this.runGit(root, ['status', '--porcelain'])) throw new Error('Commit or stash local changes before checking out this PR.');
+    await this.runGit(root, ['fetch', '--no-tags', remote, 'refs/pull/' + number + '/head']);
+    if (await this.runGit(root, ['rev-parse', 'FETCH_HEAD']) !== sha) throw new Error('The PR changed. Refresh before checking out.');
+    const branch = 'pr/' + number + '-' + sha.slice(0, 8);
+    const existing = await this.runGit(root, ['rev-parse', '--verify', 'refs/heads/' + branch], { logErrors: false }).catch(() => '');
+    if (existing && existing !== sha) throw new Error('The local PR branch has diverged. Rename it before retrying.');
+    await this.runGit(root, existing ? ['switch', branch] : ['switch', '-c', branch, sha]);
     this.clearGraphCaches();
+    return branch;
+  }
+
+  public async fetch(repoRoot: string, options?: { quiet?: boolean }): Promise<boolean> {
+    const changed = await fetchChanged(this.gitRunner, repoRoot, options);
+    if (changed) this.clearGraphCaches();
+    return changed;
   }
 
   public async pull(repoRoot: string): Promise<void> {
@@ -496,6 +654,11 @@ export class GitCliRepository implements GitRepository {
   public async push(repoRoot: string): Promise<void> {
     await this.runGit(repoRoot, ['push']);
     this.clearGraphCaches();
+  }
+
+  public async pushWithLease(repoRoot: string): Promise<void> {
+    await this.runGit(repoRoot, ['push', '--force-with-lease']);
+    this.graphCache.clear();
   }
 
   public async cherryPick(repoRoot: string, commitHash: string): Promise<void> {
@@ -539,7 +702,6 @@ export class GitCliRepository implements GitRepository {
       'reflog',
       '-n',
       '25',
-      '--date=iso-strict',
       '--format=%H%x1f%gd%x1f%cd%x1f%gs%x1e'
     ]).catch(() => '');
 
@@ -553,8 +715,251 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async rebase(repoRoot: string, onto: string): Promise<void> {
-    await this.runGit(repoRoot, ['rebase', onto]);
+    try {
+      await this.runGit(repoRoot, ['rebase', onto]);
+    } finally {
+      this.clearGraphCaches();
+    }
+  }
+
+  public async getRebaseCommits(repoRoot: string, onto: string): Promise<{ commits: CommitSummary[]; mergeCommitCount: number; previewFiles: BranchCompareResult['files'] }> {
+    const baseRef = onto.trim();
+    if (!baseRef) throw new Error('Choose a base branch for the rebase.');
+    const [raw, comparison] = await Promise.all([
+      this.runGit(repoRoot, [
+        'log', '--reverse', '--date=iso-strict',
+        '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ad%x1f%s%x1f%D%x1e',
+        `${baseRef}..HEAD`
+      ]),
+      this.compareBranches(repoRoot, baseRef, 'HEAD')
+    ]);
+    const commits = parseCommitLog(raw);
+    return {
+      commits,
+      mergeCommitCount: commits.filter((commit) => commit.parentHashes.length > 1).length,
+      previewFiles: comparison.files
+    };
+  }
+
+  public async rebaseWithPlan(
+    repoRoot: string,
+    onto: string,
+    plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>,
+    onProgress?: (progress: RebasePlanProgress) => void,
+    options?: { createBackup?: boolean }
+  ): Promise<string> {
+    const baseRef = onto.trim();
+    if (!baseRef) throw new Error('Choose a base branch for the rebase.');
+    const currentPlan = await this.getRebaseCommits(repoRoot, baseRef);
+    const validationError = validateRebasePlan(plan, currentPlan.commits);
+    if (validationError) throw new Error(validationError);
+    const preserveMerges = plan.some((item) => item.action === 'merge');
+
+    const backupRef = options?.createBackup === false ? '' : await this.createRebaseBackup(repoRoot, 'HEAD');
+    const sessionId = randomUUID();
+    const progressPath = onProgress ? path.join(os.tmpdir(), `repoflow-rebase-progress-${sessionId}.json`) : undefined;
+    const controlPath = onProgress ? path.join(os.tmpdir(), `repoflow-rebase-control-${sessionId}.txt`) : undefined;
+    const editor = await createRebaseSequenceEditor(plan, progressPath, controlPath);
+    const session: PlannedRebaseSession | undefined = onProgress && controlPath
+      ? { controlPath, phase: 'applying', abortRequested: false, skipRequested: false, onProgress }
+      : undefined;
+    if (session) this.plannedRebases.set(repoRoot, session);
+    let lastProgress = '';
+    const pollProgress = async () => {
+      if (!progressPath || !onProgress || session?.phase === 'complete') return;
+      const value = await fs.readFile(progressPath, 'utf8').catch(() => '');
+      if (!value || value === lastProgress) return;
+      let progress: Omit<RebasePlanProgress, 'subject'> & { subject?: string };
+      try {
+        progress = JSON.parse(value) as Omit<RebasePlanProgress, 'subject'> & { subject?: string };
+      } catch {
+        return;
+      }
+      lastProgress = value;
+      const subject = progress.subject ?? await this.runGit(repoRoot, ['show', '-s', '--format=%s', progress.commitHash], { logErrors: false }).catch(() => '');
+      const normalized = { ...progress, subject: subject.trim() } as RebasePlanProgress;
+      if (session) {
+        session.phase = normalized.phase;
+        session.lastProgress = { completed: normalized.completed, total: normalized.total, commitHash: normalized.commitHash, subject: normalized.subject };
+      }
+      onProgress(normalized);
+    };
+    const progressTimer = progressPath ? setInterval(() => { void pollProgress(); }, 150) : undefined;
+    try {
+      if (session && plan.length > 0) {
+        const firstCommit = plan.find((item) => item.action !== 'drop') ?? plan[0];
+        const subject = await this.runGit(repoRoot, ['show', '-s', '--format=%s', firstCommit.hash], { logErrors: false }).catch(() => '');
+        const initialProgress = { completed: 0, total: plan.filter((item) => item.action !== 'drop').length, commitHash: firstCommit.hash, subject: subject.trim() };
+        session.lastProgress = initialProgress;
+        session.onProgress({ ...initialProgress, phase: 'applying' });
+      }
+      let args = ['-c', 'rebase.autoSquash=false', 'rebase', '-i', ...(preserveMerges ? ['--rebase-merges'] : []), baseRef];
+      while (true) {
+        let commandError: unknown;
+        try {
+          await this.runGit(repoRoot, args, { env: { GIT_SEQUENCE_EDITOR: editor.command, GIT_EDITOR: 'true' } });
+        } catch (error) {
+          commandError = error;
+        }
+        await pollProgress();
+        if (session?.abortRequested) {
+          await this.runGit(repoRoot, ['rebase', '--abort'], { logErrors: false }).catch(() => undefined);
+          throw new RebaseAbortedError();
+        }
+        if (session?.skipRequested) {
+          session.skipRequested = false;
+          session.phase = 'applying';
+          args = ['rebase', '--skip'];
+          continue;
+        }
+        const status = await this.getLocalChanges(repoRoot).catch(() => undefined);
+        if (session && status?.specialState === 'rebasing') {
+          const operationCommit = status.operationCommit;
+          const last = session.lastProgress ?? { completed: 0, total: plan.length, commitHash: plan[0].hash, subject: '' };
+          const completed = status.conflicted.length === 0 && operationCommit
+            ? Math.min(last.total, last.completed + 1)
+            : last.completed;
+          const pausedProgress: RebasePlanProgress = {
+            ...last,
+            completed,
+            commitHash: operationCommit?.hash ?? last.commitHash,
+            subject: operationCommit?.subject || last.subject,
+            phase: 'git-paused'
+          };
+          session.phase = 'git-paused';
+          session.lastProgress = { completed, total: pausedProgress.total, commitHash: pausedProgress.commitHash, subject: pausedProgress.subject };
+          session.onProgress(pausedProgress);
+          const action = await new Promise<'continue' | 'skip' | 'abort'>((resolve) => { session.resolveAction = resolve; });
+          session.resolveAction = undefined;
+          if (action === 'abort') {
+            session.abortRequested = true;
+            await this.runGit(repoRoot, ['rebase', '--abort'], { logErrors: false }).catch(() => undefined);
+            throw new RebaseAbortedError();
+          }
+          args = ['rebase', action === 'skip' ? '--skip' : '--continue'];
+          continue;
+        }
+        if (commandError) throw commandError;
+        break;
+      }
+      await pollProgress();
+      return backupRef;
+    } finally {
+      if (progressTimer) clearInterval(progressTimer);
+      if (session?.lastProgress) {
+        session.phase = 'complete';
+        session.onProgress({ ...session.lastProgress, phase: 'complete' });
+      }
+      if (this.plannedRebases.get(repoRoot) === session) this.plannedRebases.delete(repoRoot);
+      this.clearGraphCaches();
+      await fs.rm(editor.path, { force: true });
+      if (progressPath) await fs.rm(progressPath, { force: true });
+      if (controlPath) await fs.rm(controlPath, { force: true });
+    }
+  }
+
+  public async continuePlannedRebase(repoRoot: string): Promise<boolean> {
+    const session = this.plannedRebases.get(repoRoot);
+    if (!session) return false;
+    if (session.phase === 'review') {
+      session.phase = 'applying';
+      await fs.writeFile(session.controlPath, 'continue', 'utf8');
+      if (session.lastProgress) session.onProgress({ ...session.lastProgress, phase: 'applying' });
+      return true;
+    }
+    if (session.phase === 'git-paused' && session.resolveAction) {
+      session.phase = 'applying';
+      session.resolveAction('continue');
+      if (session.lastProgress) session.onProgress({ ...session.lastProgress, phase: 'applying' });
+      return true;
+    }
+    return false;
+  }
+
+  public async skipPlannedRebaseCommit(repoRoot: string): Promise<boolean> {
+    const session = this.plannedRebases.get(repoRoot);
+    if (!session) return false;
+    if (session.phase === 'review') {
+      session.skipRequested = true;
+      await fs.writeFile(session.controlPath, 'skip', 'utf8');
+      session.phase = 'applying';
+      if (session.lastProgress) session.onProgress({ ...session.lastProgress, phase: 'applying' });
+      return true;
+    }
+    if (session.phase !== 'git-paused' || !session.resolveAction) return false;
+    session.phase = 'applying';
+    session.resolveAction('skip');
+    if (session.lastProgress) session.onProgress({ ...session.lastProgress, phase: 'applying' });
+    return true;
+  }
+
+  public async abortPlannedRebase(repoRoot: string): Promise<boolean> {
+    const session = this.plannedRebases.get(repoRoot);
+    if (!session) return false;
+    session.abortRequested = true;
+    if (session.phase === 'git-paused' && session.resolveAction) {
+      session.phase = 'applying';
+      session.resolveAction('abort');
+      if (session.lastProgress) session.onProgress({ ...session.lastProgress, phase: 'applying' });
+      return true;
+    }
+    await fs.writeFile(session.controlPath, 'abort', 'utf8');
+    session.phase = 'applying';
+    if (session.lastProgress) session.onProgress({ ...session.lastProgress, phase: 'applying' });
+    return true;
+  }
+
+  public async restoreRebaseBackup(repoRoot: string, backupRef: string): Promise<void> {
+    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-(?:[a-z0-9._-]+-)?[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid Git Graph Explorer rebase backup reference.');
+    await this.runGit(repoRoot, ['show-ref', '--verify', '--quiet', backupRef]);
+    if ((await this.getLocalChanges(repoRoot)).specialState === 'rebasing') await this.runGit(repoRoot, ['rebase', '--abort']);
+    const currentHead = (await this.runGit(repoRoot, ['rev-parse', 'HEAD'])).trim();
+    const selectedHead = (await this.runGit(repoRoot, ['rev-parse', backupRef])).trim();
+    if (currentHead !== selectedHead) {
+      await this.createRebaseBackup(repoRoot, currentHead);
+      await this.runGit(repoRoot, ['reset', '--hard', backupRef]);
+    }
     this.clearGraphCaches();
+  }
+
+  public async listRebaseBackups(repoRoot: string): Promise<import('../../core/models').RebaseBackup[]> {
+    const raw = await this.runGit(repoRoot, ['for-each-ref', '--count=10', '--sort=-refname', '--format=%(refname)%1f%(subject)%1f%(committerdate:iso-strict)', 'refs/repoflow/rebase-backups']).catch(() => '');
+    return raw.split('\n').filter(Boolean).flatMap((line) => {
+      const [ref, subject, commitDate] = line.split('\x1f');
+      if (!ref?.startsWith('refs/repoflow/rebase-backups/')) return [];
+      const name = ref.slice('refs/repoflow/rebase-backups/'.length);
+      const match = name.match(/^([0-9]+)-(.*)-[0-9a-f]{8}$/i);
+      const branch = match?.[2] || 'Older snapshot';
+      const timestamp = Number(match?.[1]);
+      const date = new Date(timestamp);
+      const createdAt = Number.isFinite(timestamp) && timestamp > 0 && Number.isFinite(date.getTime()) ? date.toISOString() : commitDate ?? '';
+      return [{ ref, subject: subject || 'Saved history', branch, createdAt }];
+    });
+  }
+
+  public async deleteRebaseBackup(repoRoot: string, backupRef: string): Promise<void> {
+    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-(?:[a-z0-9._-]+-)?[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid Git Graph Explorer rebase backup reference.');
+    await this.runGit(repoRoot, ['show-ref', '--verify', '--quiet', backupRef]);
+    await this.runGit(repoRoot, ['update-ref', '-d', backupRef]);
+  }
+
+  private async createRebaseBackup(repoRoot: string, commitRef: string): Promise<string> {
+    const commitHash = (await this.runGit(repoRoot, ['rev-parse', '--short=8', commitRef])).trim();
+    const branchName = (await this.runGit(repoRoot, ['branch', '--show-current'], { logErrors: false }).catch(() => '')).trim() || 'detached';
+    const branchSlug = branchName.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'detached';
+    const backupRef = `refs/repoflow/rebase-backups/${Date.now()}-${branchSlug}-${commitHash}`;
+    await this.runGit(repoRoot, ['update-ref', backupRef, commitRef]);
+    const refs = (await this.runGit(repoRoot, ['for-each-ref', '--sort=-refname', '--format=%(refname)', 'refs/repoflow/rebase-backups'])).split('\n').filter(Boolean);
+    for (const staleRef of refs.slice(10)) await this.runGit(repoRoot, ['update-ref', '-d', staleRef]);
+    return backupRef;
+  }
+
+  public async preflightRebasePlan(
+    repoRoot: string,
+    onto: string,
+    plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>
+  ): Promise<{ conflicts: string[] }> {
+    return runRebasePreflight(repoRoot, onto, plan, (root, args, options) => this.runGit(root, args, options), (root, base, items) => this.rebaseWithPlan(root, base, items, undefined, { createBackup: false }));
   }
 
   public async resetTo(repoRoot: string, commitHash: string, mode: 'soft' | 'mixed' | 'hard'): Promise<void> {
@@ -846,16 +1251,16 @@ export class GitCliRepository implements GitRepository {
   public async continueOperation(repoRoot: string, state: RepoSpecialState): Promise<void> {
     switch (state) {
       case 'merging':
-        await this.runGit(repoRoot, ['merge', '--continue', '--no-edit']);
+        await this.runGit(repoRoot, ['merge', '--continue'], { env: { GIT_EDITOR: 'true' } });
         break;
       case 'rebasing':
-        await this.runGit(repoRoot, ['rebase', '--continue']);
+        await this.runGit(repoRoot, ['rebase', '--continue'], { env: { GIT_EDITOR: 'true' } });
         break;
       case 'cherry-picking':
-        await this.runGit(repoRoot, ['cherry-pick', '--continue', '--no-edit']);
+        await this.runGit(repoRoot, ['cherry-pick', '--continue'], { env: { GIT_EDITOR: 'true' } });
         break;
       case 'reverting':
-        await this.runGit(repoRoot, ['revert', '--continue', '--no-edit']);
+        await this.runGit(repoRoot, ['revert', '--continue'], { env: { GIT_EDITOR: 'true' } });
         break;
       default:
         break;
@@ -977,7 +1382,7 @@ export class GitCliRepository implements GitRepository {
     return localChanges.staged.length + localChanges.unstaged.length + localChanges.conflicted.length > 0;
   }
 
-  private async getHashSearchLog(repoRoot: string, query: string, fallbackLogArgs: string[]): Promise<string> {
+  private async getHashSearchLog(repoRoot: string, query: string, fallbackLogArgs: string[], signal?: AbortSignal): Promise<string> {
     const rawCommit = await this.runGit(repoRoot, [
       'show',
       '--no-patch',
@@ -985,9 +1390,10 @@ export class GitCliRepository implements GitRepository {
       '--decorate=full',
       '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ad%x1f%s%x1f%D%x1e',
       `${query}^{commit}`
-    ], { logErrors: false }).catch(() => '');
+    ], { logErrors: false, signal }).catch(() => '');
 
-    return rawCommit || this.runGit(repoRoot, fallbackLogArgs);
+    signal?.throwIfAborted();
+    return rawCommit || this.runGit(repoRoot, fallbackLogArgs, { signal });
   }
 
   private parseRemoteBranchRef(ref: string): { remoteRef: string; localName: string } | undefined {

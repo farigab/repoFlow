@@ -1,0 +1,38 @@
+.github-screen .pr-open {
+  display: inline; text-align: left; padding: 0; min-height: 0; border: none; color: var(--text);
+  font: inherit; overflow-wrap: anywhere;
+}
+.github-screen .pr-open:enabled:hover { color: var(--vscode-textLink-foreground); background: transparent; text-decoration: underline; }
+.pr-stats, .pr-stats span { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pr-stats { color: var(--gh-muted); gap: 14px; font-size: 12px; }
+.pr-stats [data-check=SUCCESS], .pr-files span { color: var(--success); }
+.pr-stats :is([data-check=PENDING], [data-check=EXPECTED]) { color: var(--warning); }
+.pr-stats :is([data-check=FAILURE], [data-check=ERROR]), .pr-files em { color: var(--danger); font-style: normal; }
+.pr-inspect { max-width: 1040px; margin: auto; padding: 18px var(--gh-gap) 40px; --line-input: var(--gh-line); --line-soft: var(--gh-line); --line: var(--gh-line); --mono: var(--vscode-editor-font-family, monospace); }
+.pr-inspect :is(h2, h3, section) { margin-block: 16px; }
+.pr-inspect .gh-filters { padding: 0; margin-bottom: 16px; }
+.pr-inspect .pr-preview { min-height: 0; max-height: none; margin-top: 8px; }
+.pr-files details, .pr-assign details, .pr-changes { border-top: 1px solid var(--gh-line); }
+.github-screen :is(.pr-files,.pr-assign,.pr-changes) summary { display: list-item; padding: 10px 0; cursor: pointer; color: var(--text); }
+.pr-files pre { max-height: 360px; overflow: auto; background: var(--gh-hover); padding: 12px; font: 12px/1.6 var(--vscode-editor-font-family, monospace); }
+.pr-assign { margin-top: 16px; }
+.pr-assign summary::first-letter { text-transform: uppercase; }
+.pr-assign details div { max-height: 180px; overflow: auto; }
+.gh-compose .pr-assign label { display: flex; align-items: center; padding-block: 4px; }
+.gh-compose .pr-existing { margin-top: 10px; border-color: var(--gh-line); color: var(--vscode-textLink-foreground); }
+.gc-columns > section, .pr-files, .pr-changes, .pr-inspect { min-width: 0; }
+.gc-columns > section { grid-template-columns: minmax(0, 1fr); }
+.pr-suggestion { padding: 12px; border: 1px solid var(--accent); border-radius: 8px; }
+.pr-suggestion .pr-preview { margin-block: 10px; }
+.gh-compose .pr-suggestion .gh-primary { width: auto; }
+
+.pr-controls, .pr-editor { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 16px; }
+.pr-controls code { color: var(--gh-muted); }
+.pr-controls strong { margin-right: auto; font-weight: 500; }
+.pr-controls [data-conflict=true], .pr-inspect [role=alert] { color: var(--danger); }
+.pr-confirm { flex-basis: 100%; padding: 12px; background: var(--gh-hover); border-radius: 8px; }
+.pr-confirm button { display: inline-flex; margin-right: 8px; }
+.pr-editor textarea { width: 100%; min-height: 115px; resize: vertical; font: 13px var(--mono); background: var(--vscode-input-background); color: var(--text); padding: 10px; border: 1px solid var(--gh-line); border-radius: 6px; }
+.pr-inspect .pr-files pre { white-space: pre-wrap; }
+.github-screen article > .codicon-git-merge { color: var(--vscode-charts-purple, #b18be3); }
+.github-screen article > .codicon-git-pull-request-closed { color: var(--danger); }

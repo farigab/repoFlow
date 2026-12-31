@@ -22,7 +22,7 @@ async function pickRepoAction(
   repository: GitRepository,
   fetchCoordinator: GitFetchCoordinator,
   graphViewProvider: GitGraphViewProvider,
-  onRepositoryChanged: () => void
+  onRepositoryChanged: (scope?: 'local' | 'refs') => void
 ): Promise<void> {
   const repoRoot = await repository.resolveRepositoryRoot();
   const status = await repository.getLocalChanges(repoRoot);
@@ -59,7 +59,7 @@ async function pickRepoAction(
   );
 
   const choice = await vscode.window.showQuickPick(items, {
-    title: `RepoFlow — ${branch}`,
+    title: `Git Graph Explorer — ${branch}`,
     placeHolder: 'Select an action'
   });
 
@@ -79,10 +79,12 @@ async function pickRepoAction(
     abort: specialState ? () => runAndRefresh((r) => repository.abortOperation(r, specialState)) : async () => { /* noop */ },
     pull: () => runAndRefresh((r) => repository.pull(r)),
     push: () => runAndRefresh((r) => repository.push(r)),
-    fetch: () => runAndRefresh((r) => fetchCoordinator.fetch(r, {
-      reason: 'repo-actions-fetch',
-      minimumIntervalMs: DUPLICATE_FETCH_WINDOW_MS
-    }).then(() => undefined)),
+    fetch: async () => {
+      const result = await fetchCoordinator.fetch(repoRoot, {
+        reason: 'repo-actions-fetch', minimumIntervalMs: DUPLICATE_FETCH_WINDOW_MS
+      });
+      onRepositoryChanged(result.status === 'fetched' ? 'refs' : 'local');
+    },
     compareBranches: async () => pickCompareBranches(repository),
     undoLastOperation: async () => pickUndoOperation(repository, onRepositoryChanged),
     openGraph: async () => { await graphViewProvider.openOrReveal(); },
@@ -94,7 +96,7 @@ async function pickRepoAction(
 
 async function pickCreateBranch(
   repository: GitRepository,
-  onRepositoryChanged: () => void
+  onRepositoryChanged: (scope?: 'local' | 'refs') => void
 ): Promise<void> {
   const repoRoot = await repository.resolveRepositoryRoot();
 
@@ -126,11 +128,11 @@ async function pickCreateBranch(
   if (!fromBranch) return;
 
   const branchType = await vscode.window.showQuickPick([
-    { label: 'Feature', description: 'feat/' },
+    { label: 'Feature', description: 'feature/' },
     { label: 'Hotfix', description: 'hotfix/' },
     { label: 'Bugfix', description: 'bugfix/' },
     { label: 'Release', description: 'release/' },
-    { label: 'Other', description: '' }
+    { label: 'Custom', description: '' }
   ], {
     title: 'Select Branch Type',
     placeHolder: 'Choose a branch type',
@@ -170,14 +172,14 @@ async function pickCompareBranches(repository: GitRepository): Promise<void> {
 
   const result = await repository.compareBranches(repoRoot, base.label, target.label);
   const summary = `${target.label} is ${result.ahead} ahead / ${result.behind} behind ${base.label}. Changed files: ${result.files.length}.`;
-  void vscode.window.showInformationMessage(`RepoFlow: ${summary}`);
+  void vscode.window.showInformationMessage(`Git Graph Explorer: ${summary}`);
 }
 
-async function pickUndoOperation(repository: GitRepository, onRepositoryChanged: () => void): Promise<void> {
+async function pickUndoOperation(repository: GitRepository, onRepositoryChanged: (scope?: 'local' | 'refs') => void): Promise<void> {
   const repoRoot = await repository.resolveRepositoryRoot();
   const entries = await repository.listUndoEntries(repoRoot);
   if (entries.length === 0) {
-    void vscode.window.showInformationMessage('RepoFlow: No undo entries available in reflog.');
+    void vscode.window.showInformationMessage('Git Graph Explorer: No undo entries available in reflog.');
     return;
   }
 
@@ -186,7 +188,7 @@ async function pickUndoOperation(repository: GitRepository, onRepositoryChanged:
       label: `${entry.ref} · ${entry.shortHash}`,
       description: entry.message,
       detail: new Date(entry.date).toLocaleString(),
-      ref: entry.ref
+      hash: entry.hash, ref: entry.ref
     })),
     { title: 'Undo Last Operation', placeHolder: 'Select a reflog entry to reset to' }
   );
@@ -199,7 +201,11 @@ async function pickUndoOperation(repository: GitRepository, onRepositoryChanged:
   );
   if (confirmed !== 'Undo') return;
 
-  await repository.undoTo(repoRoot, selection.ref);
+  if (!(await repository.listUndoEntries(repoRoot)).some(entry => entry.ref === selection.ref && entry.hash === selection.hash)) {
+    void vscode.window.showWarningMessage('History changed. Select the operation again.');
+    return;
+  }
+  await repository.undoTo(repoRoot, selection.hash);
   onRepositoryChanged();
 }
 
@@ -211,14 +217,14 @@ export function registerRepoCommands(
   repository: GitRepository,
   fetchCoordinator: GitFetchCoordinator,
   graphViewProvider: GitGraphViewProvider,
-  onRepositoryChanged: () => void,
+  onRepositoryChanged: (scope?: 'local' | 'refs') => void,
   subscriptions: vscode.ExtensionContext['subscriptions']
 ): void {
   subscriptions.push(
     vscode.commands.registerCommand('repoFlow.openView', () => {
       void graphViewProvider.openOrReveal().catch((error: unknown) => {
         const msg = error instanceof Error ? error.message : String(error);
-        void vscode.window.showErrorMessage(`RepoFlow: ${msg}`);
+        void vscode.window.showErrorMessage(`Git Graph Explorer: ${msg}`);
       });
     }),
     vscode.commands.registerCommand('repoFlow.showRepoActions', async () => {
@@ -226,7 +232,7 @@ export function registerRepoCommands(
         await pickRepoAction(repository, fetchCoordinator, graphViewProvider, onRepositoryChanged);
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
-        void vscode.window.showErrorMessage(`RepoFlow: ${msg}`);
+        void vscode.window.showErrorMessage(`Git Graph Explorer: ${msg}`);
       }
     }),
     vscode.commands.registerCommand('repoFlow.refresh', async () => {
@@ -234,11 +240,11 @@ export function registerRepoCommands(
     }),
     vscode.commands.registerCommand('repoFlow.fetch', async () => {
       const repoRoot = await repository.resolveRepositoryRoot();
-      await fetchCoordinator.fetch(repoRoot, {
+      const result = await fetchCoordinator.fetch(repoRoot, {
         reason: 'command-palette-fetch',
         minimumIntervalMs: DUPLICATE_FETCH_WINDOW_MS
       });
-      onRepositoryChanged();
+      onRepositoryChanged(result.status === 'fetched' ? 'refs' : 'local');
     }),
     vscode.commands.registerCommand('repoFlow.pull', async () => {
       const repoRoot = await repository.resolveRepositoryRoot();
@@ -248,14 +254,14 @@ export function registerRepoCommands(
     vscode.commands.registerCommand('repoFlow.push', async () => {
       const repoRoot = await repository.resolveRepositoryRoot();
       await repository.push(repoRoot);
-      onRepositoryChanged();
+      onRepositoryChanged('refs');
     }),
     vscode.commands.registerCommand('repoFlow.createBranch', async () => {
       try {
         await pickCreateBranch(repository, onRepositoryChanged);
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
-        void vscode.window.showErrorMessage(`RepoFlow: ${msg}`);
+        void vscode.window.showErrorMessage(`Git Graph Explorer: ${msg}`);
       }
     }),
     vscode.commands.registerCommand('repoFlow.compareBranches', async () => {
@@ -263,7 +269,7 @@ export function registerRepoCommands(
         await pickCompareBranches(repository);
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
-        void vscode.window.showErrorMessage(`RepoFlow: ${msg}`);
+        void vscode.window.showErrorMessage(`Git Graph Explorer: ${msg}`);
       }
     }),
     vscode.commands.registerCommand('repoFlow.undoLastOperation', async () => {
@@ -271,7 +277,7 @@ export function registerRepoCommands(
         await pickUndoOperation(repository, onRepositoryChanged);
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
-        void vscode.window.showErrorMessage(`RepoFlow: ${msg}`);
+        void vscode.window.showErrorMessage(`Git Graph Explorer: ${msg}`);
       }
     }),
     vscode.commands.registerCommand('repoFlow.commitChanges', async () => {
@@ -299,14 +305,14 @@ export function registerRepoCommands(
         onRepositoryChanged();
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
-        void vscode.window.showErrorMessage(`RepoFlow: ${msg}`);
+        void vscode.window.showErrorMessage(`Git Graph Explorer: ${msg}`);
       }
     }),
     // Internal command — invoked from blame hover command URI
     vscode.commands.registerCommand('repoFlow.revealCommit', (commitHash: string) => {
       void graphViewProvider.openAndRevealCommit(commitHash).catch((error: unknown) => {
         const msg = error instanceof Error ? error.message : String(error);
-        void vscode.window.showErrorMessage(`RepoFlow: ${msg}`);
+        void vscode.window.showErrorMessage(`Git Graph Explorer: ${msg}`);
       });
     })
   );

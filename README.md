@@ -1,87 +1,112 @@
-# RepoFlow
+# Git Graph Explorer
 
-**RepoFlow** is a Visual Studio Code extension that brings an interactive Git history graph directly into your editor — with native diff integration, worktree manager and Git actions built in, so you never have to leave VS Code.
+Explore Git history, review changes, and handle everyday repository work from an interactive graph inside VS Code.
 
-![RepoFlow in action](https://raw.githubusercontent.com/farigab/repoFlow/main/media/repoFlow.gif)
+![Git Graph Explorer showing the commit graph and repository tools](media/repoFlow.gif)
 
-## Features
+## Highlights
 
-### Interactive Git Graph
+- **Browse history:** Follow local and remote branches, tags, commit subjects, authors, dates, and file changes in one graph. Search by message, hash, author, branch, or date range.
+- **Review commits:** Open commit details and changed files, then compare revisions in VS Code's native diff editor.
+- **Work with branches:** Create, check out, merge, delete, and compare branches from the graph and Branches view.
+- **Manage the working tree:** Stage, unstage, or discard files; review staged, unstaged, and conflicted changes; commit or amend without leaving the panel.
+- **Use Git worktrees:** Add worktrees from a branch or commit, open them in another VS Code window, and lock, move, or remove them.
+- **Edit history with a recovery path:** Reorder, squash, fix up, reword, edit, or drop commits. Preview the result, check conflicts in a disposable worktree, then review each applied commit as the rebase runs. Save or restore local history snapshots.
+- **Inspect line history:** View Git Blame annotations and commit details alongside the code.
+- **Get commit summaries:** Ask a GitHub Copilot model to explain a selected commit or its changes.
+- **Review conflict suggestions:** Ask Copilot to resolve multiple text conflicts together, including delete/modify and rename cases Git reports as conflicted paths. Inspect each diff, apply only the suggestions you accept, then mark files resolved and continue a merge or rebase.
+- **Run remote actions:** Fetch, pull, and push through Git. Automatic fetch is enabled by default while the VS Code window is focused.
 
-Visualize your entire commit history as a branching graph. Each node shows the commit hash, author, date and refs (local branches, remote branches and tags).
+## Open the graph
 
-If the opened workspace contains multiple Git repositories, RepoFlow asks which repository to show when you open the graph.
-
-### Native Diff Integration
-
-Click any file in a commit to open a native VS Code diff tab, labeled as `file (commitA ↔ commitB)`. No external tools required.
-
-### Commit Details
-
-Select any commit to see a full breakdown: changed files, additions/deletions per file, total stats and the full commit message.
-
-### Branch Management
-
-Create, delete, checkout and merge branches directly from the graph — no terminal needed.
-
-### Remote Actions
-
-Fetch, pull and push directly from the RepoFlow panel or using the Command Palette.
-
-### Working Tree Panel
-
-Stage, unstage and discard individual files. View staged, unstaged and conflicted files side by side. Commit with a message without leaving the panel.
-
-### Worktree Manager
-
-Manage multiple simultaneous checkouts of the same repository without switching branches. Open the **Worktree Manager** from the graph toolbar to:
-
-- **List** all linked worktrees with their branch, HEAD hash and path.
-- **Add** a worktree by checking out an existing branch or creating a new one — the target directory path is pre-filled with a sensible default and is fully editable.
-- **Open in new window** — opens any linked worktree as a separate VS Code workspace in a new window instantly.
-- **Remove** a worktree with inline confirmation. If the worktree has uncommitted changes, a force-remove prompt is shown inline before proceeding.
-
-### Search & Filters
-
-Filter the graph by commit message, hash, author, branch or date range.
-
-### Commit Context Menu
-
-Right-click any commit to: checkout, cherry-pick, create a branch from it, copy the hash or open it in the terminal.
-
----
-
-## Requirements
-
-- Git must be installed and available in `PATH`.
-- A folder with a valid Git repository must be open in VS Code.
-
----
+1. Open a folder that contains a Git repository in VS Code.
+2. Select the Git Graph Explorer branch icon in the Source Control title bar, or run **Git Graph Explorer: Open Graph** from the Command Palette (`Ctrl+Shift+P`).
+3. If the workspace has multiple repositories, choose the repository to display.
+4. Select a commit to inspect it, or use the toolbar and context menu for repository actions.
 
 ## Commands
 
-| Command | Description |
+| Command | Action |
 | --- | --- |
-| `RepoFlow: Open Graph` | Opens the RepoFlow panel |
-| `RepoFlow: Refresh` | Reloads the graph |
-| `RepoFlow: Fetch` | Fetches from remote |
-| `RepoFlow: Pull` | Pulls from remote |
-| `RepoFlow: Push` | Pushes to remote |
-| `RepoFlow: Create Branch` | Creates a new branch |
-| `RepoFlow: Commit Changes` | Commits staged changes |
+| **Git Graph Explorer: Open Graph** | Open the interactive graph. |
+| **Git Graph Explorer: Refresh** | Reload repository history and status. |
+| **Git Graph Explorer: Fetch** | Fetch refs from the configured remote. |
+| **Git Graph Explorer: Pull** | Pull from the configured upstream. |
+| **Git Graph Explorer: Push** | Push the current branch. |
+| **Git Graph Explorer: Create Branch** | Create a branch from a selected source. |
+| **Git Graph Explorer: Commit Changes** | Commit or amend staged changes. |
+| **Git Graph Explorer: Compare Branches** | Compare two branches. |
+| **Git Graph Explorer: Undo Last Operation** | Choose a recent operation from the reflog. |
+| **Git Graph Explorer: Analyze Conflict with AI** | Ask Copilot for reviewed suggestions for selected conflicted files. |
 
-All commands are also accessible from the Command Palette (`Ctrl+Shift+P`).
+The graph also includes context actions for checkout, cherry-pick, branch creation, rebase planning, and copying a commit hash.
 
----
+## Settings
 
-## Getting Started
+| Setting | Default | Description |
+| --- | --- | --- |
+| `repoFlow.autoFetch.enabled` | `true` | Check remote refs while the VS Code window is focused. |
+| `repoFlow.autoFetch.intervalSeconds` | `120` | Seconds between automatic fetch checks; the minimum is 30. |
+| `repoFlow.commitAnalysis.modelSelection` | `auto` | Choose a GitHub Copilot model for commit analysis and conflict assistance, or let the extension select one. |
 
-1. Open a Git repository in VS Code.
-2. Click the **RepoFlow** icon in the Source Control title bar, or run `RepoFlow: Open Graph` from the Command Palette.
-3. Browse commits, click to see details, and use the toolbar for branch and remote actions.
+## Requirements
 
----
+- Visual Studio Code 1.110 or later.
+- Git installed and available in `PATH`.
+- A Git repository open in the workspace.
+- GitHub Copilot access to use commit analysis and AI conflict assistance.
 
 ## Privacy
 
-RepoFlow uses the local Git CLI only. No data is sent to any remote service and no credentials are stored or read by the extension.
+Git Graph Explorer runs repository operations through the local Git CLI. Fetch, pull, push, and automatic fetch contact the remotes configured in Git and use Git's own credential handling. The extension does not send repository data to a RepoFlow service.
+
+## History tools
+
+Open **History → More Actions → Command Palette** or press **Alt+/**. Use **↑**, **↓**, **Home** and **End** to navigate focused commit rows, files and pull requests. Drag the divider to save separate side-by-side and stacked layouts.
+
+- **Time Machine** opens a searchable list of files at the selected commit, or the first visible commit if none is selected. Open a text file read-only without changing branches.
+- **Branch Cleanup** identifies local branches merged into HEAD, inactive for at least 90 days, or missing an upstream. It excludes checked-out branches and common long-lived branch names. Only merged candidates can be deleted, after confirmation.
+- **Draft Commit Message with Copilot** uses up to 12 recent subjects and the first 18,000 characters of the staged diff. Edit the suggested subject and press Enter to copy it.
+- **Undo Center** searches the HEAD reflog and previews files before a confirmed hard reset. Reset can discard uncommitted work.
+
+History keeps a bounded preview of the last repository's initial graph in VS Code workspace storage for reuse within 24 hours. It omits remote URLs, Git configuration values, author emails and working files. Hovering over a commit or PR title briefly preloads its details.
+
+## GitHub and pull requests
+
+Open **GitHub** beside the search button in **History** to connect through VS Code and browse open pull requests. Choose a repository and remote, search by title or number, or filter by author and direct review requests. The extension reads GitHub.com remotes from the built-in Git extension. Lists are shown in groups of 30. Pin a PR to keep it above the most recently updated results for that account and repository. The list shows viewed files alongside CI and review status. Returning from a PR restores your filters, search, page, focus and scroll position.
+
+Choose **Workspace** to browse open PRs across GitHub remotes and filter your own PRs or review requests. **Review PR with Copilot** reviews available text patches in batches. GitHub can truncate patches or omit binary content. The extension sends the available text patches to the configured model and displays results locally without posting comments.
+
+The GitHub composer and discussion editor save up to 40 recent drafts per account in workspace storage. Publishing removes the corresponding draft. Disconnecting clears that account's drafts in this workspace. New comments, approvals and CI failures on your own PRs in the active History repository trigger VS Code notifications after the initial sync.
+
+Choose **New pull request** in History to open the GitHub composer directly. If you are signed out, connect first. To use a prefilled web form, choose **Open Pull Request in Browser** from the History overflow menu. Select two published branches in the same repository, check the comparison, and edit the Markdown description. Choose **Create as draft** for a draft. The extension sends the title, description and branch names to GitHub when you click the creation button.
+
+Select a PR title to read the description, discussion and file changes. List badges show CI status, conversation comments and approvals. The branch tree shows open PR numbers for matching branches. Filter changed files by path or switch between tree and list views. Select a file to open a read-only VS Code diff of its GitHub revisions (UTF-8 text up to 5 MB per side). Use the chevron for an inline patch. The comparison preview shows up to 300 files with up to 12,000 characters per patch.
+
+In **Files**, check a file to sync its viewed status with GitHub. **Show unreviewed only** and **Unresolved** narrow the list without changing the overall progress. Filter by change type, expand or collapse folders, and use the copy action for repository-relative paths. Use Up/Down or Home/End on file rows and Enter to open. In a PR diff, use **Previous PR File** and **Next PR File** (Alt+Shift+Up/Down) to follow the filtered list. Use the gutter on a GitHub diff hunk to post a line comment. The sparkle action sends only the selected path and patch preview to Copilot.
+
+Raster images open in a side-by-side comparison (10 MB per side). For SVG, select the filename for the XML diff or the image icon for the visual comparison.
+
+The composer checks for duplicate pull requests and autosaves edits in workspace storage per account and repository. Choose reviewers, labels and assignees before publishing. These are applied after creation, subject to repository permissions. **Draft with Copilot** sends the current title and description, commit subjects and a limited diff to the configured Copilot model. Review the suggestion before applying it.
+
+The GitHub badge counts direct review requests on the current History repository (origin, or the first GitHub remote). While the graph is visible and VS Code has focus, checks start at two-minute intervals and slow to four and then eight minutes when activity stays unchanged. Notifications start after the initial sync. A dot marks new activity on open PRs, including comments and approvals. Open a PR to clear its indicator or use **Mark read** to clear all indicators. Use the status buttons to search open, merged or closed pull requests.
+
+Search filters loaded PRs immediately. After a 350 ms pause, the extension can load one more page automatically. Choose **Search more** to continue. Discussion, files and checks load when you open their tabs. If GitHub rejects a **Viewed** change, the previous state returns.
+
+Git auto-fetch follows its own settings. To inspect GitHub request counts, cache hits and shared requests, open **Output** and select **Git Graph Explorer**. Look for entries marked `[performance]`.
+
+The webview reuses recent PR lists and statistics for 30 seconds. It keeps first pages in memory for up to five minutes while refreshing them in the background. Use **Refresh** to request fresh data immediately. Disconnecting or switching accounts clears cached pages and unread indicators. Pin preferences are stored separately by account and repository in the webview state.
+
+In PR details, **Review & discussion** supports approvals, change requests, comments, mentions and replies to review threads. **Checks** shows check output and links to logs when available. **Check out PR** fetches the reviewed commit into a separate local branch and requires a clean working tree. Merge actions require confirmation and use the reviewed commit SHA. GitHub applies repository rules and permissions.
+
+**Review with Copilot** sends a limited text diff from the selected GitHub comparison to your configured model for an optional review before publishing. Suggestions stay in the composer.
+
+GitHub authentication uses the repo scope, which includes write access to private repositories. The extension host requests pull requests from GitHub and the view loads the account avatar from GitHub. The token stays in the extension host. Disconnecting clears the list and disables automatic reconnection until you connect again. To sign out of VS Code, use Accounts.
+
+Commit analysis and conflict assistance are optional. When requested, selected commit details and a limited portion of its diff, or the selected conflicted files with their Git stages and applicable `AGENTS.md` / `.github/copilot-instructions.md` guidance, are sent to the selected GitHub Copilot model through VS Code's language model API, subject to your Copilot settings and terms. Conflict suggestions are shown as diffs and are only written to files you select. You can then explicitly mark those files resolved and continue the merge or rebase.
+
+Binary conflicts are not sent to the model and must be resolved manually.
+
+## Feedback
+
+Report issues or suggest improvements on the [GitHub repository](https://github.com/farigab/repoFlow/issues).

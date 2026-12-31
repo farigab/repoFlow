@@ -1,51 +1,49 @@
+import { useState } from 'react';
+import { ViewState } from './ViewState';
+import { RepositoryListSkeleton } from './DialogSkeletons';
+import { TriangleAlert } from 'lucide-react';
 import type { GraphSnapshot, UndoEntry } from '../../../src/core/models';
 import { vscode } from '../vscode';
+import { RepoDialog } from './RepoDialog';
 
 interface UndoModalProps {
-  snapshot: GraphSnapshot;
-  entries: UndoEntry[];
-  onClose: () => void;
+    snapshot: GraphSnapshot;
+    entries: UndoEntry[] | undefined;
+    listError?: string;
+    onRetry: () => void;
+    onClose: () => void;
 }
 
-export function UndoModal({ snapshot, entries, onClose }: UndoModalProps) {
-  const handleBackdropClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.target === event.currentTarget) {
-      onClose();
-    }
-  };
-
-  return (
-    <div className="modal-backdrop" onClick={handleBackdropClick}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Undo Last Operation">
-        <header className="modal__header modal__header--hero">
-          <div className="modal__title-group">
-            <span className="modal__eyebrow">Safety</span>
-            <h2>Undo Last Operation</h2>
-          </div>
-          <button type="button" className="modal__close" onClick={onClose} aria-label="Close">
-            <i className="codicon codicon-close" aria-hidden="true" />
-          </button>
-        </header>
-        <div className="modal__body">
-          <p className="compare-summary">Choose a reflog point to reset to (hard reset).</p>
-          <div className="compare-list">
-            {entries.map((entry) => (
-              <div key={entry.ref} className="undo-entry">
-                <div>
-                  <strong>{entry.ref}</strong> · {entry.shortHash}
-                  <div>{entry.message}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => vscode.postMessage({ type: 'undoTo', payload: { repoRoot: snapshot.repoRoot, ref: entry.ref } })}
-                >
-                  Undo to here
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+export function UndoModal({ snapshot, entries: items, listError, onRetry, onClose }: UndoModalProps) {
+    const [filter, setFilter] = useState('');
+    const entries = (items ?? []).filter(entry => [entry.message, entry.ref, entry.hash].join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
+    return (
+        <RepoDialog title="Undo Center" context="Safety" onClose={onClose}>
+            <section className="dialog-section">
+                <p className="dialog-warning dialog-warning--boxed" role="note">
+                    <TriangleAlert aria-hidden="true" />
+                    A hard reset can discard uncommitted changes. Choose the reflog point you want to restore.
+                </p>
+                <input type="search" aria-label="Filter operations" placeholder="Filter by operation, ref or hash…" value={filter} onChange={e => setFilter(e.target.value)} />
+                {!items ? (listError ? <ViewState error message={listError} action={onRetry} /> : <RepositoryListSkeleton list="operations" />) : !entries.length && <ViewState message="No recent Git operations found." />}
+                <ul>
+                    {entries.map((entry) => (
+                        <li key={entry.ref} className="undo-entry">
+                            <div>
+                                <strong>{entry.message}</strong> <small>{new Date(entry.date).toLocaleString('en-US')}</small>
+                                <div className="undo-entry__refs"><code>{entry.ref}</code><span className="dialog-tag">{entry.shortHash}</span></div>
+                            </div>
+                            <button onClick={() => vscode.postMessage({ type: 'historyTool', payload: { tool: 'browse', repoRoot: snapshot.repoRoot, hash: entry.hash } })}>Browse</button>
+                            <button
+                                type="button"
+                                onClick={() => vscode.postMessage({ type: 'undoTo', payload: { repoRoot: snapshot.repoRoot, hash: entry.hash, ref: entry.ref } })}
+                            >
+                                Undo to here
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            </section>
+        </RepoDialog>
+    );
 }

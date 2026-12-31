@@ -1,5 +1,147 @@
 # Changelog
 
+## 1.4.7 - 2026-12-30
+
+### GitHub and pull requests
+
+- **Added:** Browse open PRs across repositories in the **Workspace** dashboard. VS Code notifies you about comments, approvals and failed checks on your PRs in the active repository.
+- **Added:** Composer and discussion drafts survive restarts. Disconnecting clears the current account's drafts in this workspace.
+
+- **Added:** Pin PRs to the top of a repository, track viewed files from the list, and see new comments, approvals, and review requests after the initial sync. Open a PR to mark its activity as read.
+- **Changed:** Returning from a PR restores filters, search, page, focus, and scroll position. Recent lists stay available while refreshing or retrying a temporary network failure.
+- **Added:** Connect through VS Code from the GitHub button beside Search in History. The button turns green when connected. RepoFlow restores the session silently and remembers when you disconnect.
+- **Added:** The GitHub badge counts direct review requests for the current repository. History checks for new requests every two to eight minutes while visible and focused. The branch tree shows matching open PR numbers.
+- **Added:** Choose a repository and remote, switch between **Open**, **Merged**, and **Closed**, and search by title or number. Filter by author or review request, copy links, or open PRs in the browser. Results show the most recently updated PRs first in pages of 30.
+- **Fixed:** Switching repositories or remotes refreshes the PR list without reopening GitHub. Refreshing the same repository keeps the current list visible.
+
+### Creating pull requests
+
+- **Changed:** The **New pull request** shortcut in History opens the GitHub composer directly. **Open Pull Request in Browser** remains available in the History overflow menu.
+- **Added:** Both forms load repository templates, support Markdown editing and preview, and warn when the source and target branches match. RepoFlow remembers the selected template.
+- **Added:** The GitHub composer compares published branches, flags duplicate PRs, and lets you select reviewers, assignees, and labels.
+- **Added:** Ask Copilot to draft a title and description or review the proposed changes before publishing. You can inspect suggestions before applying them.
+
+### Reviewing and merging
+
+- **Added:** Review all available text patches with Copilot. Large reviews ask for confirmation before sending multiple batches.
+- **Changed:** Large file lists render rows on demand. Use the arrow keys, Home and End to navigate PR titles and commit files.
+
+- **Added:** See CI status, comment counts, and approvals in the PR list. Open a PR to read its description, inspect check output and logs, join discussions, mention users, reply to threads, approve, or request changes.
+- **Added:** Browse changed files as a tree or list with file icons, change counts, and inline patches. Filter by path or change type, expand or collapse folders, copy paths, and ask Copilot to review a single patch.
+- **Added:** Sync viewed files with GitHub, track review progress, and filter for unreviewed files or unresolved conversations.
+- **Added:** Open read-only VS Code diffs and comment on changed lines. Navigate file rows with the arrow keys, Home, and End. Use Alt+Shift+Up or Alt+Shift+Down in a diff to follow the filtered file list.
+- **Fixed:** SVG files open as XML diffs by default. Use the image action to compare them visually. Raster images open side by side.
+- **Added:** Check out a PR on a separate local branch or confirm a merge using a repository-supported method. Merge requests verify the reviewed commit before proceeding.
+
+### History tools
+
+- **Added:** Press Alt+/ to search the **Command Palette**. Browse files at a commit with **Time Machine** without checking it out.
+- **Added:** Draft a commit subject with Copilot using staged changes and recent commit messages.
+- **Added:** **Branch Cleanup** finds merged or inactive local branches and branches without an upstream. Only branches merged into HEAD and not checked out in a worktree are eligible for deletion after confirmation.
+- **Changed:** **Undo Center** filters recent operations and previews files. Reset verifies that the reflog entry still points to the confirmed commit.
+
+### Branches, conflicts, and rebase
+
+- **Changed:** Branch creation now offers **Feature** (`feature/`) and **Custom** in place of **Feat** and **Other**.
+- **Added:** Delete nested local branches from a folder after confirmation. The current branch and remote branches are preserved.
+- **Added:** Ask Copilot to suggest resolutions for multiple text conflicts during a merge or rebase. Review each diff, apply selected changes, mark files resolved, and continue the operation. Binary conflicts remain manual.
+- **Fixed:** Restored progress reporting for standalone rebases.
+
+### Interface and maintenance
+
+- **Changed:** History restores a cached preview, remembers panel sizes and indicates background sync. Hovering over a commit or PR title preloads its details.
+
+- **Changed:** History refreshes in the background. Staging and unstaging refresh only local changes. Fetching unchanged references keeps the current graph in place. Automatic fetch prioritizes the active repository.
+- **Changed:** GitHub limits concurrent requests to four, shares duplicate reads, and revalidates cached responses with ETags. Check **Output > Git Graph Explorer** for request counts and cache hits.
+- **Changed:** PR search filters loaded results immediately and limits automatic pagination. Use **Search more** to continue. Discussion, files and checks load on demand. Marking a file as viewed updates immediately and rolls back if synchronization fails.
+- **Changed:** History renders the visible commit range and surrounding rows, preserves the scroll position across updates, and cancels superseded log requests. GitHub also cancels obsolete reads.
+- **Changed:** Skeletons wait 150 ms before appearing. Empty states use consistent icons and actions, and failed reads offer inline retries.
+- **Changed:** Loading placeholders follow the layout of History, commit details, AI analysis, pull request forms and reviews, branch comparisons, and rebase plans and previews. They adapt to panel width and respect reduced-motion preferences.
+- **Fixed:** Stash, Worktrees, and Undo show their list layouts while Git responds and only display an empty state after a successful lookup.
+- **Changed:** Updated dependencies and CI workflows, added a security policy and Dependabot merge automation, and addressed CodeQL findings.
+
+## 1.4.5 - 2026-12-20
+
+- **Changed:** Planned rebases now use a visual per-commit review with changed-file summaries and direct diff access, plus Continue, Skip, and Abort actions; conflicts and edit stops resume in the same guided session.
+- **Changed:** The rebase review file list is more compact and easier to scan, with file names, paths, statuses, and change counts aligned consistently.
+
+## 1.4.1 - 2026-12-20
+
+- **Changed:** Refreshed the extension icon and hero artwork with a paper-and-watercolor treatment in sage, muted blue, lavender, and terracotta.
+- **Fixed:** Rebase plans now accept merge commits preserved with the **Merge** action.
+
+## 1.4.0 - 2026-12-20
+
+- **Changed:** The commit graph now keeps lanes aligned, presents commit metadata in clearer columns, and adapts its layout to narrow panels.
+- **Changed:** Commit details use file-type icons and follow the active VS Code file icon theme for supported image-based icons.
+- **Changed:** Git Blame inline annotations and hovers present commit, author, date, and change statistics more clearly.
+- **Fixed:** Automatic fetch now checks every Git repository in a multi-repository workspace and continues when one repository's fetch fails.
+- **Added:** Local changes can be staged, unstaged, or discarded in bulk, with typed confirmation before discarding all changes.
+- **Changed:** File details now include path filtering and controls to expand or collapse folders in bulk.
+- **Changed:** The webview and dialogs follow VS Code theme colors and typography, including hover and disabled button states.
+- **Changed:** Product labels, command titles, icons, and the loading screen now use the Git Graph Explorer name and branding.
+- **Changed:** The graph command, sidebar, webview tab, and status bar now consistently use VS Code's native Git branch icon.
+- **Changed:** The Marketplace listing uses the Git Graph Explorer brand image configured in `media/icon.png`; the listing updates when this version is published.
+- **Changed:** Operation notices use VS Code notification colors and show a themed progress icon. The minimum supported VS Code version is now 1.110.
+- **Changed:** The graph sidebar now prioritizes commit subjects, keeps search and secondary actions usable in narrow panels, and moves remaining actions into its menu.
+
+## Included commits - 1.4.0
+
+- [07d72a1](https://github.com/farigab/repoFlow/commit/07d72a1) - fix: use consistent git branch icon
+- [7f73023](https://github.com/farigab/repoFlow/commit/7f73023a5a7b23b92094d57eea9f63cc8fe7d947) - feat: align graph, blame, and file theme icons
+- [aa35ac5](https://github.com/farigab/repoFlow/commit/aa35ac531d6d8034f7c7fbb052588099f07743ec) - fix: improve auto-fetch and rebase selection
+- [38bd03a](https://github.com/farigab/repoFlow/commit/38bd03ad9191cd35fb5b91a0dcca825d1e8ad239) - feat: add bulk actions and theme branding
+- [3cb9ce8](https://github.com/farigab/repoFlow/commit/3cb9ce8708682bc8668b51a0b79c53b308895418) - fix: use native VS Code product icons
+- [d87f2ed](https://github.com/farigab/repoFlow/commit/d87f2edd1092be71de1b1a9288cc3a9ab0f1b5c7) - fix: improve graph sidebar in narrow panels
+
+## 1.3.7 - 2026-12-20
+
+- **Changed:** Extension modals now share a consistent fixed-header, scrollable-body, and fixed-footer layout, with responsive layouts for narrow VS Code panels and improved keyboard focus handling.
+- **Changed:** Stash, branch comparison, undo, branch deletion, repository settings, and rebase dialogs now use clearer list sizing, inline guidance, and action placement.
+- **Fixed:** The rebase preview now scrolls inside its panel instead of being clipped by the footer, and changed files stay aligned in readable rows.
+- **Fixed:** The rebase preview content now keeps its height and remains visible while the preview body scrolls.
+- **Changed:** The conflict check stays available beside the commit timeline, even when the preview includes many commits.
+- **Changed:** The rebase planner now gives commit actions a consistent column, clearer spacing, and a more balanced preview pane across wide and narrow panels.
+
+## Included commits - 1.3.7
+
+- [4c52804](https://github.com/farigab/repoFlow/commit/4c528049123feafe31f3de9000bf3b97b899e66d) - feat: redesign repository dialogs with responsive layouts
+- [a9afb9b](https://github.com/farigab/repoFlow/commit/a9afb9b55cd9fb6733d42121d6f7a58203311317) - chore: release extension 1.3.7
+- [dfc6af2](https://github.com/farigab/repoFlow/commit/dfc6af2d451e71fae4e1e002734a243470ac2b3c) - style: align extension modal layouts
+- [a59a9d7](https://github.com/farigab/repoFlow/commit/a59a9d70ce413f671d1fd1245f8da64e1fcc397a) - fix: prevent rebase preview clipping
+- [31f51fd](https://github.com/farigab/repoFlow/commit/31f51fde068e52cc0dbc91986062d2b461100256) - style: refine rebase planner layout
+- [d85f76c](https://github.com/farigab/repoFlow/commit/d85f76c2592cfb6977083584e21ad1aeeb5fa62f) - style: simplify extension interface
+- [b79cb00](https://github.com/farigab/repoFlow/commit/b79cb00c079fadc841cf57caaf84adc33ce1e146) - fix: restore visible rebase preview
+- [601bb1d](https://github.com/farigab/repoFlow/commit/601bb1d9b3f3a031c9dad7354648084081b23078) - fix: keep rebase conflict check visible
+
+## 1.3.6 - 2026-12-20
+
+- **Added:** Rebase changed files open in VS Code's native side-by-side diff view against the selected base.
+- **Added:** Rebase plans can be checked for conflicts in a disposable worktree before rewriting the current branch. The check reports conflicting paths and leaves the original branch untouched.
+- **Changed:** Edit pauses now include an **Amend commit** terminal action alongside Continue, and preflight checks continue through Edit pauses to inspect later commits.
+- **Added:** Saved histories can be selected from the repository status banner. Restoring one also saves the current history, so users can switch back.
+- **Changed:** Rebase progress includes the commit subject, and preflight results explain that the check stops at the first conflicting commit.
+- **Added:** Conflict files can be opened and marked resolved from the status banner; the banner identifies the commit being replayed and reveals Continue after all conflicts are staged.
+- **Added:** Rebase backups show their source branch and creation time, can be deleted with confirmation, and are automatically limited to the 10 most recent snapshots.
+- **Changed:** Rebase plans are checked for stale or incomplete commit lists, empty results, invalid squash/fixup sequences, and accidental merge flattening. The planner layout now adapts to narrow and short windows.
+- **Added:** Git integration tests now cover multiline reword, squash, fixup, drop, edit/continue, merge preservation, and conflict preflight cleanup.
+- **Commits:** [Extension `e120b1e`](https://github.com/farigab/repoFlow/commit/e120b1e0c9addc6a7157a38d1937cbce69cbc4fe) · [Desktop app `54d09a1`](https://github.com/farigab/repoflow-app/commit/54d09a1299f9202bb84ec291819009b874a1a9d1) — `feat: improve rebase recovery guidance`.
+
+## 1.3.5 - 2026-12-20
+
+- **Added:** Interactive rebase planning with commit reordering, squash, fixup, drop, reword (including multiline messages), and edit/pause workflows.
+- **Added:** Rebase previews now show changed files that open directly in the native VS Code editor when clicked.
+- **Added:** Rebase plans can be preflighted for conflicts in a disposable worktree, with the first conflicting commit and files identified before changing the current branch.
+- **Added:** Every rebase saves a local history backup that can be restored from the repository status banner; active replays report their current commit and progress.
+- **Added:** Merge commits are preserved during rebases, with incompatible reordering and combine actions disabled while preserving merge topology.
+- **Added:** Repository status now offers a confirmed `--force-with-lease` push for safely publishing rewritten history.
+- **Changed:** Repository status and branch comparison surfaces explain divergence and make conflict resolution actions easier to reach.
+
+## 1.3.4 - 2026-12-15
+
+- **Changed:** Commit graph lanes are more compact when many branches and merges are visible.
+- **Fixed:** Commit Details now remains scrollable in short webviews, and receives more space by default in the stacked layout.
+
 ## 1.3.3 - 2026-11-03
 
 - **Changed:** The extension's display name is now Git Graph Explorer.

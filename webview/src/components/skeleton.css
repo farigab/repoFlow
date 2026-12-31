@@ -1,0 +1,49 @@
+.sk {
+  pointer-events: none;
+  min-width: 0;
+  animation: sk-reveal 120ms ease-out 150ms backwards, sk-pulse 1.5s ease-in-out 270ms infinite alternate;
+}
+.sk-bar {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+}
+.sk-lines { display: grid; gap: 10px; padding-block: 12px; }
+.sk-lines + .sk-lines { margin-top: 10px; }
+.sk-graph { flex: 1; }
+.sk-graph .panel__header-actions > span { padding: 8px; }
+.sk-history .graph-row { position: relative; }
+.sk-history .graph-row::before, .sk-history .graph-row::after {
+  content: "";
+  position: absolute;
+  left: 24px;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--text) 20%, transparent);
+}
+.sk-history .graph-row::before { top: 0; bottom: -1px; width: 2px; }
+.sk-history .graph-row::after { top: calc(50% - 5px); width: 10px; height: 10px; border-radius: 50%; }
+.sk-history .graph-row__title-line { min-height: 18px; }
+.sk-revision { flex: 1; }
+.sk-plan { display: grid; gap: 8px; }
+.sk .rebase-commit__content > * { min-width: 0; }
+.sk .rebase-preview__commit > span { flex: 1; }
+@keyframes sk-reveal { from { opacity: 0; } to { opacity: 1; } }
+.fade-in, .details:not([role=status]), .pr-inspect > .pr-preview, .graph__canvas, .compare-result:not(.sk),
+.rebase-review__file-list:not(.sk), .repo-dialog li:not(.sk li) { animation: sk-reveal 140ms ease-out; }
+@keyframes sk-pulse { from { opacity: .62; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .sk { animation: sk-reveal 0s 150ms backwards; }
+  .fade-in, .details:not([role=status]), .pr-inspect > .pr-preview, .graph__canvas, .compare-result:not(.sk), .rebase-review__file-list:not(.sk), .repo-dialog li:not(.sk li) { animation: none; }
+}
+@media (forced-colors: active) {
+  .sk { animation: none; }
+  .sk-bar, .github-screen .gh-placeholder { background: GrayText; }
+}
+
+.sk .compare-file { display: flex; align-items: center; gap: 10px; }
+.sk .rebase-commit__controls { gap: 8px; }
+.sk .rebase-preview__commit { min-height: 30px; }
+.sk .file-card__path { flex: 1; }
+.sk .worktree-actions { gap: 8px; }

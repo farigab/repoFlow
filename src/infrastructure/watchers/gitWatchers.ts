@@ -29,14 +29,19 @@ const GIT_WATCH_PATTERNS = [
 ] as const;
 
 export function registerGitWatchers(
-  onChanged: () => void,
+  onChanged: (scope?: 'local' | 'refs') => void,
   subscriptions: vscode.ExtensionContext['subscriptions']
 ): void {
   for (const pattern of GIT_WATCH_PATTERNS) {
     const watcher = vscode.workspace.createFileSystemWatcher(pattern);
-    watcher.onDidChange(onChanged, undefined, subscriptions);
-    watcher.onDidCreate(onChanged, undefined, subscriptions);
-    watcher.onDidDelete(onChanged, undefined, subscriptions);
+    const notify = (uri: vscode.Uri) => {
+      if (uri.path.endsWith('.lock')) return;
+      onChanged(pattern.endsWith('/index') ? 'local' :
+        pattern.endsWith('/FETCH_HEAD') || uri.path.includes('/refs/remotes/') ? 'refs' : undefined);
+    };
+    watcher.onDidChange(notify, undefined, subscriptions);
+    watcher.onDidCreate(notify, undefined, subscriptions);
+    watcher.onDidDelete(notify, undefined, subscriptions);
     subscriptions.push(watcher);
   }
 
@@ -49,8 +54,8 @@ export function registerGitWatchers(
   void Promise.resolve(gitExports).then((exportsValue) => {
     const api = (exportsValue as { getAPI?: (version: number) => unknown } | undefined)?.getAPI?.(1) as
       | {
-        repositories?: Array<{ state?: { onDidChange?: vscode.Event<unknown> } }>;
-        onDidOpenRepository?: vscode.Event<{ state?: { onDidChange?: vscode.Event<unknown> } }>;
+        repositories?: Array<{ state?: { onDidChange?: vscode.Event<unknown>; HEAD?: unknown; refs?: unknown; remotes?: unknown } }>;
+        onDidOpenRepository?: vscode.Event<{ state?: { onDidChange?: vscode.Event<unknown>; HEAD?: unknown; refs?: unknown; remotes?: unknown } }>;
       }
       | undefined;
 
@@ -58,12 +63,18 @@ export function registerGitWatchers(
       return;
     }
 
-    const attachRepositoryListener = (repository: { state?: { onDidChange?: vscode.Event<unknown> } }): void => {
+    const attachRepositoryListener = (repository: { state?: { onDidChange?: vscode.Event<unknown>; HEAD?: unknown; refs?: unknown; remotes?: unknown } }): void => {
       const stateChanged = repository.state?.onDidChange;
       if (!stateChanged) {
         return;
       }
-      subscriptions.push(stateChanged(() => onChanged()));
+      const signature = () => JSON.stringify([repository.state?.HEAD, repository.state?.refs, repository.state?.remotes]);
+      let previous = signature();
+      subscriptions.push(stateChanged(() => {
+        const current = signature();
+        onChanged(current === previous ? 'local' : undefined);
+        previous = current;
+      }));
     };
 
     for (const repository of api.repositories ?? []) {

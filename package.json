@@ -2,7 +2,7 @@
   "name": "repoflow",
   "displayName": "Git Graph Explorer",
   "description": "Interactive Git Graph for VS Code. Explore commit history, visualize branches, inspect commits and diffs, manage stashes and worktrees, Git blame and pull requests.",
-  "version": "1.3.3",
+  "version": "1.4.7",
   "publisher": "farigab",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -12,7 +12,7 @@
   },
   "type": "commonjs",
   "engines": {
-    "vscode": ">=1.105.1"
+    "vscode": ">=1.110.0"
   },
   "categories": [
     "SCM Providers",
@@ -52,24 +52,24 @@
   ],
   "contributes": {
     "configuration": {
-      "title": "RepoFlow",
+      "title": "Git Graph Explorer",
       "properties": {
         "repoFlow.autoFetch.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Automatically fetch remote refs while the VS Code window is focused so RepoFlow can detect incoming commits."
+          "description": "Automatically fetch remote refs while the VS Code window is focused so Git Graph Explorer can detect incoming commits."
         },
         "repoFlow.autoFetch.intervalSeconds": {
           "type": "number",
           "default": 120,
           "minimum": 30,
-          "description": "Seconds between automatic fetch checks while RepoFlow is active. Values below 30 are clamped to 30."
+          "description": "Seconds between automatic fetch checks while Git Graph Explorer is active. Values below 30 are clamped to 30."
         },
         "repoFlow.commitAnalysis.modelSelection": {
           "type": "string",
           "default": "auto",
           "scope": "application",
-          "description": "Preferred GitHub Copilot model for RepoFlow commit analysis. Use 'auto' to let RepoFlow choose the best available option."
+          "description": "Preferred GitHub Copilot model for Git Graph Explorer commit analysis. Use 'auto' to let Git Graph Explorer choose the best available option."
         }
       }
     },
@@ -83,45 +83,52 @@
         }
       ]
     },
+    "keybindings": [
+      { "command": "repoFlow.previousPRFile", "key": "alt+shift+up", "when": "resourceScheme == repoflow-pr && isInDiffEditor || activeWebviewPanelId == repoFlow.imageDiff" },
+      { "command": "repoFlow.nextPRFile", "key": "alt+shift+down", "when": "resourceScheme == repoflow-pr && isInDiffEditor || activeWebviewPanelId == repoFlow.imageDiff" }
+    ],
     "commands": [
+      { "command": "repoFlow.previousPRFile", "title": "Previous PR File", "icon": "$(arrow-up)" },
+      { "command": "repoFlow.nextPRFile", "title": "Next PR File", "icon": "$(arrow-down)" },
+      { "command": "repoFlow.postPRComment", "title": "Post comment" },
       {
         "command": "repoFlow.openView",
-        "title": "RepoFlow: Open Graph",
+        "title": "Git Graph Explorer: Open Graph",
         "icon": "$(git-branch)"
       },
       {
         "command": "repoFlow.refresh",
-        "title": "RepoFlow: Refresh"
+        "title": "Git Graph Explorer: Refresh"
       },
       {
         "command": "repoFlow.fetch",
-        "title": "RepoFlow: Fetch"
+        "title": "Git Graph Explorer: Fetch"
       },
       {
         "command": "repoFlow.pull",
-        "title": "RepoFlow: Pull"
+        "title": "Git Graph Explorer: Pull"
       },
       {
         "command": "repoFlow.push",
-        "title": "RepoFlow: Push"
+        "title": "Git Graph Explorer: Push"
       },
       {
         "command": "repoFlow.createBranch",
-        "title": "RepoFlow: Create Branch",
+        "title": "Git Graph Explorer: Create Branch",
         "icon": "$(add)"
       },
       {
         "command": "repoFlow.commitChanges",
-        "title": "RepoFlow: Commit Changes",
+        "title": "Git Graph Explorer: Commit Changes",
         "icon": "$(check)"
       },
       {
         "command": "repoFlow.compareBranches",
-        "title": "RepoFlow: Compare Branches"
+        "title": "Git Graph Explorer: Compare Branches"
       },
       {
         "command": "repoFlow.undoLastOperation",
-        "title": "RepoFlow: Undo Last Operation"
+        "title": "Git Graph Explorer: Undo Last Operation"
       },
       {
         "command": "repoFlow.branches.refresh",
@@ -139,12 +146,29 @@
         "icon": "$(trash)"
       },
       {
+        "command": "repoFlow.branches.deleteFolder",
+        "title": "Delete Branches in Folder",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "repoFlow.resolveConflictWithAI",
+        "title": "Git Graph Explorer: Analyze Conflict with AI",
+        "icon": "$(sparkle)"
+      },
+      {
         "command": "repoFlow.branches.merge",
         "title": "Merge Branch into Current",
         "icon": "$(git-merge)"
       }
     ],
     "menus": {
+      "editor/title": [
+        { "command": "repoFlow.previousPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff", "group": "navigation@1" },
+        { "command": "repoFlow.nextPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff", "group": "navigation@2" }
+      ],
+      "comments/commentThread/context": [
+        { "command": "repoFlow.postPRComment", "when": "commentController == repoFlowPR && !commentIsEmpty", "group": "inline@1" }
+      ],
       "scm/title": [
         {
           "command": "repoFlow.openView",
@@ -191,6 +215,11 @@
           "group": "inline@2"
         },
         {
+          "command": "repoFlow.branches.deleteFolder",
+          "when": "view == repoFlow.branchesView && viewItem == localBranchFolder",
+          "group": "inline@1"
+        },
+        {
           "command": "repoFlow.branches.checkout",
           "when": "view == repoFlow.branchesView && viewItem == branch",
           "group": "1_actions@1"
@@ -204,9 +233,17 @@
           "command": "repoFlow.branches.delete",
           "when": "view == repoFlow.branchesView && viewItem == branch",
           "group": "2_destructive@1"
+        },
+        {
+          "command": "repoFlow.branches.deleteFolder",
+          "when": "view == repoFlow.branchesView && viewItem == localBranchFolder",
+          "group": "2_destructive@1"
         }
       ],
       "commandPalette": [
+        { "command": "repoFlow.previousPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff" },
+        { "command": "repoFlow.nextPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff" },
+        { "command": "repoFlow.postPRComment", "when": "false" },
         {
           "command": "repoFlow.openView"
         },
@@ -247,6 +284,13 @@
           "when": "false"
         },
         {
+          "command": "repoFlow.branches.deleteFolder",
+          "when": "false"
+        },
+        {
+          "command": "repoFlow.resolveConflictWithAI"
+        },
+        {
           "command": "repoFlow.branches.merge",
           "when": "false"
         }
@@ -260,7 +304,7 @@
     "typecheck": "tsc -p ./tsconfig.json --noEmit",
     "lint": "eslint . --ext .ts,.tsx",
     "pretest": "tsc -p ./tsconfig.json --outDir out-test",
-    "test": "node --test out-test/src/test/buildGraphRows.test.js out-test/src/test/gitParsers.test.js out-test/src/test/gitOperationParsers.test.js"
+    "test": "node --test out-test/src/test/buildGraphRows.test.js out-test/src/test/gitParsers.test.js out-test/src/test/gitOperationParsers.test.js out-test/src/test/rebaseIntegration.test.js out-test/src/test/pullStats.test.js out-test/src/test/performance.test.js"
   },
   "repository": {
     "type": "git",
@@ -270,7 +314,11 @@
     "url": "https://github.com/farigab/repoFlow/issues"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "@vscode/codicons": "^0.0.45",
+    "lucide-react": "^1.94.0",
+    "marked": "^18.0.11",
     "react": "^19.2.5",
     "react-dom": "^19.2.6"
   },
@@ -278,18 +326,18 @@
     "@types/node": "^25.6.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
-    "@types/vscode": "1.105.0",
+    "@types/vscode": "^1.110.0",
     "@typescript-eslint/eslint-plugin": "^8.59.1",
     "@typescript-eslint/parser": "^8.59.2",
-    "@vscode/test-cli": "^0.0.12",
     "@vscode/test-electron": "^2.5.2",
-    "@vscode/vsce": "^3.9.2",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.1",
     "eslint": "^10.3.0",
     "typescript": "^6.0.3"
   },
   "overrides": {
     "diff": "^8.0.3",
+    "minimatch": "^11.0.31",
     "serialize-javascript": "^7.0.5"
   }
 }

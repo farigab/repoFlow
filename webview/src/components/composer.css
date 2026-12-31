@@ -1,0 +1,53 @@
+.gh-compose {
+  --line: var(--gh-line);
+  --line-input: var(--vscode-input-border, var(--gh-line));
+  --mono: var(--vscode-editor-font-family, monospace);
+  max-width: 1160px;
+  margin: auto;
+  padding: 18px var(--gh-gap) 40px;
+}
+.gh-compose fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.gc-heading, .gc-heading span, .gc-commit, .gh-compose .gc-draft, .gc-counts, .gh-compose h3 {
+  display: flex; align-items: center; gap: 8px;
+}
+.gc-heading { flex-wrap: wrap; justify-content: space-between; color: var(--gh-muted); }
+.gc-heading button { margin-left: -10px; }
+.github-screen .gh-compose h2 { font-size: 21px; margin: 14px 0 18px; }
+.gc-branches, .gc-columns { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr) minmax(260px, 30%); }
+.gc-branches {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end; gap: 8px; padding: 14px; margin-bottom: 22px;
+  border-radius: 9px; background: var(--gh-hover);
+}
+.gh-compose label, .gh-compose .pr-description { display: grid; gap: 6px; color: var(--gh-muted); font-size: 12px; }
+.gh-compose :is(input:not([type=checkbox]), select, textarea) {
+  width: 100%; min-width: 0; min-height: 36px; font-size: 13px;
+  color: var(--vscode-input-foreground, var(--text)); background: var(--vscode-input-background, var(--panel));
+  padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line-input); text-overflow: ellipsis;
+}
+.gh-compose .gc-branches select { font-family: var(--mono); }
+.gc-columns > section { display: grid; align-content: start; gap: 16px; min-width: 0; }
+.gh-compose .pr-template-picker { color: var(--muted); font-size: 12px; }
+.gc-branches .dialog-warning { grid-column: 1 / -1; margin: 4px 0 0; color: var(--vscode-editorWarning-foreground, var(--warning)); }
+.gh-compose .pr-template-picker button, .gh-compose button[aria-selected=true] { border-color: var(--gh-line); color: var(--text); }
+.gh-compose .pr-description textarea, .gh-compose .pr-preview { height: clamp(240px, 36vh, 480px); max-height: none; margin: 0; resize: vertical; }
+.gh-compose textarea { font: 13px/1.6 var(--mono); }
+.gh-compose aside { border-left: 1px solid var(--gh-line); padding-left: 22px; color: var(--gh-muted); font-size: 12px; }
+.gh-compose h3, .gc-counts b, .gh-compose .gc-draft { color: var(--text); font-size: 14px; }
+.gc-counts { gap: 20px; margin: 14px 0; }
+.gc-counts b { font-weight: 500; }
+.gc-commit { padding-block: 7px; align-items: baseline; color: var(--text); }
+.gc-commit i { color: var(--gh-muted); }
+.gh-compose .gc-draft { margin: 20px 0 14px; padding-top: 16px; border-top: 1px solid var(--gh-line); font-size: 13px; }
+.gh-compose [role=alert] { color: var(--vscode-errorForeground, var(--danger)); }
+.gh-compose .gh-primary { width: 100%; min-height: 38px; font-size: 13px; }
+.gh-empty > .codicon-pass-filled { font-size: 36px; color: var(--success); }
+.github-screen .gh-empty h2 { display: block; margin-top: 12px; }
+@media (max-width: 760px) {
+  .gc-columns { grid-template-columns: minmax(0, 1fr); }
+  .gh-compose aside { border: 0; padding: 0; }
+}
+@media (max-width: 460px) {
+  .gc-branches { grid-template-columns: minmax(0, 1fr); }
+  .gc-branches button { justify-self: center; transform: rotate(90deg); }
+}

@@ -11,6 +11,7 @@ type ItemKind = 'root-group' | 'prefix-folder' | 'branch';
 export class BranchTreeItem extends vscode.TreeItem {
   public readonly kind: ItemKind;
   public readonly branch?: BranchSummary;
+  public readonly containedBranches?: BranchSummary[];
 
   constructor(opts: {
     kind: 'root-group';
@@ -22,6 +23,8 @@ export class BranchTreeItem extends vscode.TreeItem {
     kind: 'prefix-folder';
     label: string;
     children: BranchTreeItem[];
+    containedBranches: BranchSummary[];
+    local: boolean;
   });
   constructor(opts: {
     kind: 'branch';
@@ -35,6 +38,8 @@ export class BranchTreeItem extends vscode.TreeItem {
     children?: BranchTreeItem[];
     branch?: BranchSummary;
     displayLabel?: string;
+    containedBranches?: BranchSummary[];
+    local?: boolean;
   }) {
     if (opts.kind === 'branch') {
       const b = opts.branch!;
@@ -53,8 +58,9 @@ export class BranchTreeItem extends vscode.TreeItem {
     } else if (opts.kind === 'prefix-folder') {
       super(opts.label!, vscode.TreeItemCollapsibleState.Expanded);
       this.kind = 'prefix-folder';
+      this.containedBranches = opts.containedBranches;
       this.iconPath = new vscode.ThemeIcon('folder');
-      this.contextValue = 'branchFolder';
+      this.contextValue = opts.local ? 'localBranchFolder' : 'branchFolder';
     } else {
       super(opts.label!, vscode.TreeItemCollapsibleState.Expanded);
       this.kind = 'root-group';
@@ -91,7 +97,8 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
 
   private roots: BranchTreeItem[] = [];
 
-  public constructor(private readonly repository: GitQueryPort) { }
+  private badges?: Map<string, string>;
+  public constructor(private readonly repository: GitQueryPort, private readonly getBadges?: (root: string) => Map<string, string>) { }
 
   public refresh(): void {
     this._onDidChangeTreeData.fire();
@@ -138,11 +145,12 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
       return;
     }
 
+    this.badges = this.getBadges?.(repoRoot);
     const local = branches.filter((b) => !b.remote);
     const remote = branches.filter((b) => b.remote);
 
-    const localRoot = this.buildGroupNode('Local', 'git-branch', local);
-    const remoteRoot = this.buildGroupNode('Remote', 'cloud', remote);
+    const localRoot = this.buildGroupNode('Local', 'git-branch', local, true);
+    const remoteRoot = this.buildGroupNode('Remote', 'cloud', remote, false);
 
     this.roots = [];
     if (localRoot) this.roots.push(localRoot);
@@ -152,11 +160,12 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
   private buildGroupNode(
     label: string,
     icon: string,
-    branches: BranchSummary[]
+    branches: BranchSummary[],
+    local: boolean
   ): BranchTreeItem | undefined {
     if (branches.length === 0) return undefined;
 
-    const children = this.buildChildItems(branches, 0);
+    const children = this.buildChildItems(branches, 0, local);
     const group = new BranchTreeItem({ kind: 'root-group', label, icon, children });
     this.childrenMap.set(group, children);
     return group;
@@ -167,7 +176,7 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
    * within each branch's shortName. Branches whose remaining name (after `offset`) still
    * contain a '/' are placed under a prefix-folder for the next segment.
    */
-  private buildChildItems(branches: BranchSummary[], offset: number): BranchTreeItem[] {
+  private buildChildItems(branches: BranchSummary[], offset: number, local: boolean): BranchTreeItem[] {
     const byNextSegment = new Map<string, BranchSummary[]>();
     const ungrouped: BranchSummary[] = [];
 
@@ -190,8 +199,14 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
     for (const segment of sortedSegments) {
       const subBranches = byNextSegment.get(segment)!;
       // +1 for the '/' separator
-      const subChildren = this.buildChildItems(subBranches, offset + segment.length + 1);
-      const folder = new BranchTreeItem({ kind: 'prefix-folder', label: segment, children: subChildren });
+      const subChildren = this.buildChildItems(subBranches, offset + segment.length + 1, local);
+      const folder = new BranchTreeItem({
+        kind: 'prefix-folder',
+        label: segment,
+        children: subChildren,
+        containedBranches: subBranches,
+        local
+      });
       this.childrenMap.set(folder, subChildren);
       children.push(folder);
     }
@@ -205,7 +220,13 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
 
     for (const b of sortedUngrouped) {
       const displayLabel = b.shortName.slice(offset);
-      children.push(new BranchTreeItem({ kind: 'branch', branch: b, displayLabel }));
+      const item = new BranchTreeItem({ kind: 'branch', branch: b, displayLabel });
+      const badge = this.badges?.get(b.remote ? b.shortName : b.upstream || 'local:' + b.shortName);
+      if (badge) {
+        item.description = [item.description, 'PR ' + badge].filter(Boolean).join('  ');
+        item.tooltip = b.shortName + ' · Open pull requests: ' + badge;
+      }
+      children.push(item);
     }
 
     return children;

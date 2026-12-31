@@ -1,4 +1,8 @@
-import { useMemo, useState } from 'react';
+import { ViewState } from './ViewState';
+import { CommitSkeleton } from './HistorySkeleton';
+import { Lines } from './Skeleton';
+import { FileIcon } from './FileIcon';
+import { useEffect, useMemo, useState } from 'react';
 import type { CommitAnalysisMode, CommitAnalysisModelOption, CommitAnalysisResult, CommitDetail, CommitFileChange } from '../../../src/core/models';
 
 type CommitAnalysisViewState =
@@ -8,6 +12,7 @@ type CommitAnalysisViewState =
     | { status: 'error'; message: string };
 
 interface CommitDetailsProps {
+    fileThemeIcons: Record<string, string>;
     detail: CommitDetail | null;
     repoRoot?: string;
     analysisMode: CommitAnalysisMode;
@@ -70,6 +75,10 @@ interface FolderGroupProps {
     depth: number;
     detail: CommitDetail;
     onOpenDiff: (file: CommitFileChange, detail: CommitDetail) => void;
+    fileThemeIcons: Record<string, string>;
+    expansionRevision: number;
+    expandFolders: boolean;
+    forceExpanded: boolean;
 }
 
 function compressFolder(labelParts: string[], node: DirNode): { labelParts: string[]; node: DirNode } {
@@ -88,11 +97,11 @@ function compressFolder(labelParts: string[], node: DirNode): { labelParts: stri
 function renderCommitFile(
     file: CommitFileChange,
     detail: CommitDetail,
-    onOpenDiff: (file: CommitFileChange, detail: CommitDetail) => void
+    onOpenDiff: (file: CommitFileChange, detail: CommitDetail) => void,
+    fileThemeIcons: Record<string, string>
 ) {
     const filename = file.path.split('/').at(-1) ?? file.path;
     const origFilename = file.originalPath ? (file.originalPath.split('/').at(-1) ?? file.originalPath) : null;
-
     return (
         <button
             key={`${detail.hash}-${file.path}`}
@@ -100,8 +109,8 @@ function renderCommitFile(
             className="file-card"
             onClick={() => onOpenDiff(file, detail)}
         >
-            <i className="codicon codicon-file" aria-hidden="true" />
-            <span className={`status-badge status-badge--${file.status.toLowerCase()}`}>{file.status}</span>
+            <FileIcon path={file.path} icons={fileThemeIcons} />
+            <span className={`status-badge status-badge--${file.status.toLowerCase()}`} title={`${file.status} file`} aria-label={`${file.status} file`}>{file.status}</span>
             <span className="file-card__path">
                 {origFilename ? <span className="file-card__rename">{origFilename} {'->'} </span> : null}
                 <strong>{filename}</strong>
@@ -224,11 +233,15 @@ function highlightAnalysisText(text: string) {
     return parts;
 }
 
-function FolderGroup({ labelParts, node, depth, detail, onOpenDiff }: Readonly<FolderGroupProps>) {
+function FolderGroup({ labelParts, node, depth, detail, onOpenDiff, fileThemeIcons, expansionRevision, expandFolders, forceExpanded }: Readonly<FolderGroupProps>) {
     const compressed = compressFolder(labelParts, node);
     const label = compressed.labelParts.join(' / ');
     const groupClass = depth === 0 ? 'tree-group' : 'tree-subgroup';
     const [expanded, setExpanded] = useState(true);
+
+    useEffect(() => {
+        setExpanded(expandFolders || forceExpanded);
+    }, [expansionRevision, expandFolders, forceExpanded]);
 
     return (
         <div className={groupClass}>
@@ -246,7 +259,7 @@ function FolderGroup({ labelParts, node, depth, detail, onOpenDiff }: Readonly<F
             )}
             {expanded ? (
                 <div className="tree-folder__children">
-                    {compressed.node.files.map((file) => renderCommitFile(file, detail, onOpenDiff))}
+                    {compressed.node.files.map((file) => renderCommitFile(file, detail, onOpenDiff, fileThemeIcons))}
                     {[...compressed.node.children.entries()].map(([name, child]) => (
                         <FolderGroup
                             key={`${detail.hash}-${label}-${name}`}
@@ -255,6 +268,10 @@ function FolderGroup({ labelParts, node, depth, detail, onOpenDiff }: Readonly<F
                             depth={depth + 1}
                             detail={detail}
                             onOpenDiff={onOpenDiff}
+                            fileThemeIcons={fileThemeIcons}
+                            expansionRevision={expansionRevision}
+                            expandFolders={expandFolders}
+                            forceExpanded={forceExpanded}
                         />
                     ))}
                 </div>
@@ -266,7 +283,7 @@ function FolderGroup({ labelParts, node, depth, detail, onOpenDiff }: Readonly<F
 function renderAnalysisContent(state: CommitAnalysisViewState) {
     switch (state.status) {
         case 'loading':
-            return <p className="details__analysis-placeholder">Generating analysis from the commit message and diff...</p>;
+            return <div className="sk details__analysis-sections" role="status" aria-label="Generating commit analysis"><Lines /><Lines /></div>;
         case 'error':
             return <p className="details__analysis-error">{state.message}</p>;
         case 'success':
@@ -294,12 +311,22 @@ function getSelectedModelLabel(selection: string, options: CommitAnalysisModelOp
     return options.find((option) => option.id === selection)?.label ?? selection;
 }
 
-export function CommitDetails({ detail, repoRoot, analysisMode, analysisModelSelection, analysisModelOptions, analysisState, onChangeAnalysisMode, onChooseAnalysisModel, onAnalyze, onCopyAnalysis, onInsertAnalysisNote, onOpenDiff, onClose }: Readonly<CommitDetailsProps>) {
-    const tree = useMemo(() => detail ? buildTree(detail.files) : null, [detail]);
+export function CommitDetails({ detail, repoRoot, fileThemeIcons, analysisMode, analysisModelSelection, analysisModelOptions, analysisState, onChangeAnalysisMode, onChooseAnalysisModel, onAnalyze, onCopyAnalysis, onInsertAnalysisNote, onOpenDiff, onClose }: Readonly<CommitDetailsProps>) {
+    const [fileQuery, setFileQuery] = useState('');
+    const [expandFolders, setExpandFolders] = useState(true);
+    const [expansionRevision, setExpansionRevision] = useState(0);
+    const filteredFiles = useMemo(() => {
+        if (!detail) return [];
+        const query = fileQuery.trim().toLowerCase();
+        return query
+            ? detail.files.filter((file) => file.path.toLowerCase().includes(query) || file.originalPath?.toLowerCase().includes(query))
+            : detail.files;
+    }, [detail, fileQuery]);
+    const tree = useMemo(() => detail ? buildTree(filteredFiles) : null, [detail, filteredFiles]);
     const [activeTab, setActiveTab] = useState<'analysis' | 'files'>('files');
 
     if (!detail || !tree) {
-        return null;
+        return <CommitSkeleton analysis={activeTab === 'analysis'} onClose={onClose} />;
     }
 
     const analysisButtonLabel = analysisState.status === 'loading'
@@ -310,14 +337,26 @@ export function CommitDetails({ detail, repoRoot, analysisMode, analysisModelSel
                 ? 'Try Again'
                 : 'Analyze with AI';
     const selectedModelLabel = getSelectedModelLabel(analysisModelSelection, analysisModelOptions);
+    const setAllFoldersExpanded = (expanded: boolean) => {
+        setExpandFolders(expanded);
+        setExpansionRevision((value) => value + 1);
+    };
 
     return (
         <section className="details panel">
             <header className="panel__header panel__header--stacked">
                 <div className="details__header-main">
                     <div>
-                        <span className="panel__eyebrow">Commit Details</span>
-                        <h2>{detail.subject}</h2>
+                        <div className="details__revision">
+                            <code title={detail.hash}>{detail.shortHash}</code>
+                            {detail.isHead && <span>HEAD</span>}
+                            <time dateTime={detail.authoredAt}>{formatFullDate(detail.authoredAt)}</time>
+                        </div>
+                        <h2 title={detail.subject}>{detail.subject}</h2>
+                        <div className="details__author">
+                            <span>{detail.authorName}</span>
+                            <span>{detail.authorEmail}</span>
+                        </div>
                     </div>
                     <div className="panel__header-actions">
                         <button
@@ -331,33 +370,6 @@ export function CommitDetails({ detail, repoRoot, analysisMode, analysisModelSel
                         </button>
                     </div>
                 </div>
-                <div className="details__meta-grid">
-                    <div>
-                        <span>Hash</span>
-                        <strong title={detail.hash}>{detail.hash.slice(0, 8)}</strong>
-                    </div>
-                    <div>
-                        <span>Author</span>
-                        <strong>
-                            {detail.authorName}
-                            <span className="details__author-email">
-                                {detail.authorEmail}
-                            </span>
-                        </strong>
-                    </div>
-                    <div>
-                        <span>Date</span>
-                        <strong>{formatFullDate(detail.authoredAt)}</strong>
-                    </div>
-                    <div>
-                        <span>Stats</span>
-                        <strong>
-                            <span className="file-card__stats--add">+{detail.stats.additions}</span>
-                            {' '}<span className="file-card__stats--del">-{detail.stats.deletions}</span>
-                            {' | '}{detail.stats.filesChanged} files
-                        </strong>
-                    </div>
-                </div>
             </header>
 
             <div className="details__scroll-body">
@@ -366,15 +378,15 @@ export function CommitDetails({ detail, repoRoot, analysisMode, analysisModelSel
                 <div className="details__file-summary" aria-label="Commit file summary">
                     <span className="details__file-summary-item details__file-summary-item--add">
                         <i className="codicon codicon-add" aria-hidden="true" />
-                        {detail.stats.additions} additions
+                        {detail.stats.additions} {detail.stats.additions === 1 ? 'addition' : 'additions'}
                     </span>
                     <span className="details__file-summary-item details__file-summary-item--del">
                         <i className="codicon codicon-remove" aria-hidden="true" />
-                        {detail.stats.deletions} deletions
+                        {detail.stats.deletions} {detail.stats.deletions === 1 ? 'deletion' : 'deletions'}
                     </span>
                     <span className="details__file-summary-item">
                         <i className="codicon codicon-files" aria-hidden="true" />
-                        {detail.stats.filesChanged} files
+                        {detail.stats.filesChanged} {detail.stats.filesChanged === 1 ? 'file' : 'files'}
                     </span>
                 </div>
 
@@ -388,8 +400,7 @@ export function CommitDetails({ detail, repoRoot, analysisMode, analysisModelSel
                         onClick={() => setActiveTab('files')}
                     >
                         <i className="codicon codicon-files" aria-hidden="true" />
-                        <span>Changed Files</span>
-                        <span className="details__tab-count">{detail.stats.filesChanged}</span>
+                        <span>Changed files</span>
                     </button>
                     <button
                         type="button"
@@ -400,7 +411,7 @@ export function CommitDetails({ detail, repoRoot, analysisMode, analysisModelSel
                         onClick={() => setActiveTab('analysis')}
                     >
                         <i className="codicon codicon-sparkle" aria-hidden="true" />
-                        <span>AI Analysis</span>
+                        <span>AI analysis</span>
                     </button>
                 </div>
 
@@ -457,7 +468,19 @@ export function CommitDetails({ detail, repoRoot, analysisMode, analysisModelSel
                     </div>
                 ) : (
                     <div id="commit-files-panel" role="tabpanel" className="details__tab-panel details__tab-panel--files">
-                        {tree.files.map((file) => renderCommitFile(file, detail, onOpenDiff))}
+                        <div className="details__files-toolbar">
+                            <label className="details__file-filter">
+                                <i className="codicon codicon-search" aria-hidden="true" />
+                                <input type="search" value={fileQuery} onChange={(event) => setFileQuery(event.target.value)} placeholder="Filter changed files" aria-label="Filter changed files" />
+                            </label>
+                            <span className="details__file-filter-count">{filteredFiles.length} / {detail.files.length}</span>
+                            <div className="details__folder-actions">
+                                <button type="button" onClick={() => setAllFoldersExpanded(true)}>Expand all</button>
+                                <button type="button" onClick={() => setAllFoldersExpanded(false)}>Collapse all</button>
+                            </div>
+                        </div>
+                        {filteredFiles.length === 0 ? <ViewState icon="files" message={fileQuery ? 'No changed files match this filter.' : 'No changed files.'} action={fileQuery ? () => setFileQuery('') : undefined} label="Clear filter" /> : null}
+                        {tree.files.map((file) => renderCommitFile(file, detail, onOpenDiff, fileThemeIcons))}
                         {[...tree.children.entries()].map(([name, child]) => (
                             <FolderGroup
                                 key={`${detail.hash}-${name}`}
@@ -466,6 +489,10 @@ export function CommitDetails({ detail, repoRoot, analysisMode, analysisModelSel
                                 depth={0}
                                 detail={detail}
                                 onOpenDiff={onOpenDiff}
+                                fileThemeIcons={fileThemeIcons}
+                                expansionRevision={expansionRevision}
+                                expandFolders={expandFolders}
+                                forceExpanded={Boolean(fileQuery.trim())}
                             />
                         ))}
                     </div>

@@ -5,13 +5,15 @@ interface RefreshCoordinatorDeps {
   invalidateBlameCache: () => void;
   refreshBranchTree: () => void;
   refreshGraph: () => Promise<void>;
-  output: vscode.OutputChannel;
+  refreshLocal: () => Promise<void>;
+  output: Pick<vscode.OutputChannel, 'appendLine'>;
 }
 
 export class RefreshCoordinator implements vscode.Disposable {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private inFlight = false;
   private pending = false;
+  private scope = 0;
   private disposed = false;
 
   public constructor(
@@ -19,11 +21,13 @@ export class RefreshCoordinator implements vscode.Disposable {
     private readonly debounceMs = 250
   ) { }
 
-  public requestRefresh(_reason = 'unknown'): void {
+  public requestRefresh(reason = 'unknown'): void {
     if (this.disposed) {
       return;
     }
 
+    if (reason !== 'pending') this.scope = Math.max(this.scope,
+      reason === 'local' ? 1 : reason === 'auto-fetch' || reason === 'refs' ? 2 : 3);
     if (this.timer) {
       clearTimeout(this.timer);
     }
@@ -53,15 +57,23 @@ export class RefreshCoordinator implements vscode.Disposable {
     }
 
     this.inFlight = true;
+    const scope = this.scope;
+    this.scope = 0;
+    const started = Date.now();
     try {
       this.deps.clearTransientCaches();
-      this.deps.invalidateBlameCache();
+      if (scope === 1) {
+        await this.deps.refreshLocal();
+        return;
+      }
+      if (scope === 3) this.deps.invalidateBlameCache();
       this.deps.refreshBranchTree();
       await this.deps.refreshGraph();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.deps.output.appendLine(`[refresh-coordinator] ${message}`);
     } finally {
+      this.deps.output.appendLine(`[performance] Refresh ${['', 'working tree', 'refs', 'full'][scope]}: ${Date.now() - started} ms`);
       this.inFlight = false;
       if (this.pending) {
         this.pending = false;

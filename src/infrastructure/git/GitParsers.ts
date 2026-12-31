@@ -158,7 +158,8 @@ export function parseWorkingTreeStatus(raw: string): WorkingTreeStatus {
     behind: 0,
     staged: [],
     unstaged: [],
-    conflicted: []
+    conflicted: [],
+    rebaseBackups: []
   };
 
   raw.split(/\r?\n/)

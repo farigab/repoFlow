@@ -1,0 +1,161 @@
+.github-screen {
+  --gh-muted: color-mix(in srgb, var(--text) 30%, var(--muted));
+  --gh-line: var(--vscode-contrastBorder, var(--panel-border));
+  --gh-hover: color-mix(in srgb, var(--text) 7%, transparent);
+  --gh-gap: clamp(12px, 2vw, 24px);
+  height: 100vh;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 max(13px, 1rem)/1.45 Inter, var(--font);
+  overflow-wrap: anywhere;
+}
+.github-screen :is(header, h1, h2, button, summary, nav, time),
+.gh-top, .gh-repo, .gh-filters, .gh-filters > div, .gh-meta, .gh-branches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.github-screen :is(h1, h2, h3) { margin: 0; font-weight: 500; }
+.github-screen :is(h1, h2) { font-size: max(16px, 1.1rem); letter-spacing: -.015em; }
+.github-screen button, .gh-account summary {
+  min-height: 34px;
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--gh-muted);
+  border-radius: 6px;
+  cursor: pointer;
+  justify-content: center;
+}
+.github-screen button:enabled:hover, .gh-account summary:hover, .gh-account[open] summary {
+  background: var(--gh-hover);
+  border-color: var(--vscode-contrastActiveBorder, transparent);
+  color: var(--text);
+}
+.github-screen :focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.github-screen header.panel__header { padding: 8px var(--gh-gap); justify-content: flex-start; gap: 14px; }
+.github-screen .gh-back { margin-left: -9px; }
+.github-screen h1 { border-left: 1px solid var(--gh-line); padding-left: 16px; }
+.gh-account { position: relative; margin-left: auto; min-width: 0; }
+.gh-account summary { color: var(--text); list-style: none; }
+.gh-account img { border-radius: 50%; }
+.gh-account summary span, .gh-branches code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-account > div {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  top: calc(100% + 6px);
+  width: min(300px, 90vw);
+  border: 1px solid var(--gh-line);
+  background: var(--vscode-editorWidget-background, var(--panel));
+  box-shadow: var(--shadow);
+  border-radius: 9px;
+  padding: 8px;
+}
+.gh-account p { margin: 6px 9px 10px; color: var(--gh-muted); font-size: 12px; }
+.gh-account button { width: 100%; justify-content: flex-start; color: var(--text); }
+.gh-top { margin: 20px var(--gh-gap) 12px; flex-wrap: wrap; }
+.gh-top h2 { margin-right: auto; }
+.gh-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--gh-line);
+  border-radius: 8px;
+}
+.gh-states button { min-height: 28px; padding: 3px 8px; gap: 5px; }
+.gh-states button[aria-pressed=true] {
+  background: var(--gh-hover);
+  border-color: var(--vscode-contrastActiveBorder, var(--gh-line));
+  color: var(--text);
+  font-weight: 600;
+}
+.gh-states .codicon-git-pull-request { color: var(--vscode-charts-green); }
+.gh-states .codicon-git-merge { color: var(--vscode-charts-purple); }
+.gh-states .codicon-git-pull-request-closed { color: var(--vscode-charts-red); }
+.github-screen small { padding: 2px 8px; font-size: 12px; color: var(--gh-muted); background: var(--gh-hover); border-radius: 12px; border: 1px solid var(--gh-line); }
+.gh-repo { max-width: min(48%, 460px); color: var(--gh-muted); }
+.gh-repo select { min-width: 0; text-overflow: ellipsis; background: var(--bg); color: var(--text); border-color: transparent; cursor: pointer; }
+.gh-repo select:hover { border-color: var(--gh-line); }
+.gh-top .panel__settings-btn { width: 36px; height: 36px; }
+.gh-filters { flex-wrap: wrap; justify-content: space-between; padding: 0 var(--gh-gap); border-bottom: 1px solid var(--gh-line); }
+.gh-filters > div { flex-wrap: wrap; gap: 0 20px; }
+.gh-filters button { padding: 10px 0; min-height: 46px; border-radius: 0; border: 0; border-bottom: 2px solid transparent; }
+.gh-filters button[aria-pressed=true], .gh-filters button:enabled:hover { color: var(--text); background: transparent; border-bottom-color: var(--vscode-focusBorder, var(--text)); }
+.gh-search { position: relative; width: clamp(245px, 30vw, 380px); margin-block: 6px; }
+.gh-search i { position: absolute; left: 10px; top: 9px; color: var(--gh-muted); pointer-events: none; }
+.gh-search input { width: 100%; padding-left: 34px; height: 34px; border-radius: 6px; }
+.github-screen article { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px; padding: 16px var(--gh-gap); border-bottom: 1px solid var(--gh-line); }
+.github-screen article:is(:hover, :focus-within) { background: var(--vscode-list-hoverBackground, var(--gh-hover)); }
+.github-screen article > i { align-self: start; margin-top: 2px; color: var(--gh-muted); }
+.github-screen article > .codicon-git-pull-request { color: var(--success); }
+.github-screen article > div { padding-inline: 6px; }
+.github-screen h3 { font-size: max(14px, 1rem); }
+.github-screen h3 span { font-weight: 400; color: var(--gh-muted); margin-right: 5px; }
+.gh-meta { flex-wrap: wrap; margin-top: 6px; gap: 6px 16px; color: var(--gh-muted); font-size: max(12px, .85rem); }
+.gh-branches { max-width: 100%; gap: 5px; }
+.gh-branches code { padding: 2px 6px; background: var(--gh-hover); color: var(--text); font: 12px/1.45 var(--vscode-editor-font-family, monospace); border-radius: 4px; }
+.gh-branches code:last-child { flex-shrink: 0; max-width: 45%; }
+.gh-meta .codicon { font-size: 13px; }
+.github-screen time { gap: 5px; }
+.github-screen nav { justify-content: center; padding: 16px; }
+.github-screen > :is(p[role=status], [role=alert], .gh-empty) { max-width: 480px; margin: 10vh auto; padding: 16px; text-align: center; color: var(--gh-muted); }
+.github-screen .gh-empty h2, .github-screen > [role=alert] button { justify-content: center; color: var(--text); }
+.github-screen :is(.gh-empty, [role=alert]) button { margin: 12px auto; border-color: var(--gh-line); }
+.github-screen .gh-primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+.github-screen .gh-primary:enabled:hover { background: var(--vscode-button-hoverBackground); color: var(--vscode-button-foreground); }
+@media (max-width: 740px) {
+  .gh-filters { flex-direction: column-reverse; align-items: stretch; gap: 0; }
+  .gh-search { width: 100%; }
+  .gh-filters > div { gap: 0 12px; }
+  .gh-filters button { min-height: 36px; padding: 6px 0; font-size: 12px; }
+}
+@media (max-width: 520px) {
+  .gh-top h2 { width: 100%; }
+  .gh-repo { max-width: calc(100% - 48px); margin-right: auto; }
+  .github-screen header.panel__header { gap: 4px; }
+  .github-screen h1 { padding-left: 8px; }
+  .github-screen article { grid-template-columns: 18px 1fr auto auto auto; gap: 2px; }
+  .github-screen article > div { grid-column: 2 / -1; min-width: 0; }
+  .github-screen article button:first-of-type { grid-column: 3; }
+}
+
+/* Placeholder articles share the live list's grid, gutters and breakpoints. */
+.github-screen .gh-placeholder {
+  display: inline-block;
+  background: color-mix(in srgb, var(--text) 15%, transparent);
+  border-radius: 4px;
+  width: 16px;
+  height: 16px;
+}
+.github-screen .gh-placeholder--repo, .github-screen .gh-placeholder--new { animation: sk-reveal 0s 150ms backwards; }
+.github-screen .gh-placeholder--repo { width: min(42%, 200px); height: 20px; }
+.github-screen .gh-placeholder--new { width: 150px; height: 34px; border-radius: 6px; }
+.github-screen .sk--pulls { padding: 0; pointer-events: none; }
+.sk--pulls article > i { border-radius: 50%; }
+.sk--pulls h3 { display: flex; align-items: center; min-height: 1.45em; }
+.sk--pulls h3 span:first-child { width: 32px; height: 12px; }
+.sk--pulls h3 span:last-child { width: min(68%, 46rem); height: 13px; }
+.sk--pulls article:nth-child(3n + 2) h3 span:last-child { width: min(42%, 28rem); }
+.sk--pulls article:nth-child(3n) h3 span:last-child { width: min(55%, 36rem); }
+.sk--pulls .gh-meta > span.gh-placeholder { width: 72px; height: 10px; }
+.sk--pulls .gh-meta > span:last-child { width: 110px; }
+.sk--pulls .gh-branches span { width: 86px; height: 21px; }
+.sk--pulls .gh-branches span:last-child { width: 46px; }
+.sk--pulls article > span { margin: 9px 10px; }
+@media (max-width: 520px) {
+  .sk--pulls article > span:first-of-type { grid-column: 3; }
+}
+
+.github-screen .gh-pin[aria-pressed=true], .github-screen .gh-activity { color: var(--vscode-textLink-foreground, var(--accent)); }
+.gh-meta .gh-activity, .pr-viewed { display: inline-flex; align-items: center; gap: 5px; }
+.pr-viewed progress { width: 50px; height: 5px; accent-color: var(--success); }
+.github-screen .gh-activity { font-size: 12px; }
+.github-screen header.panel__header { flex-wrap: wrap; }
+.github-screen .gh-pull .gh-meta { row-gap: 8px; }
+@media (max-width: 520px) {
+  .github-screen .gh-pull > button:first-of-type, .sk--pulls article > span:first-of-type { grid-column: 2; justify-self: end; }
+  .github-screen .gh-pull > button, .sk--pulls article > span { grid-row: 2; }
+}

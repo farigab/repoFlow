@@ -40,7 +40,7 @@ test('GitCommandRunner executes git commands and logs redacted commit messages',
 
   try {
     await runner.run(repoRoot, ['init']);
-    await runner.run(repoRoot, ['config', 'user.name', 'RepoFlow Test']);
+    await runner.run(repoRoot, ['config', 'user.name', 'Git Graph Explorer Test']);
     await runner.run(repoRoot, ['config', 'user.email', 'repoflow@example.com']);
     await fs.writeFile(path.join(repoRoot, 'README.md'), '# test\n', 'utf8');
     await runner.run(repoRoot, ['add', 'README.md']);

@@ -72,10 +72,10 @@ export function FindBar({
                     : '\u00a0'}
             </span>
             <div className="find-bar__nav-group">
-                <button type="button" className="find-bar__nav" onClick={onPreviousMatch} title="Previous Match" disabled={matchCount === 0}>
+                <button type="button" className="find-bar__nav" onClick={onPreviousMatch} aria-label="Previous match" title="Previous Match" disabled={matchCount === 0}>
                     <i className="codicon codicon-arrow-up" aria-hidden="true" />
                 </button>
-                <button type="button" className="find-bar__nav" onClick={onNextMatch} title="Next Match" disabled={matchCount === 0}>
+                <button type="button" className="find-bar__nav" onClick={onNextMatch} aria-label="Next match" title="Next Match" disabled={matchCount === 0}>
                     <i className="codicon codicon-arrow-down" aria-hidden="true" />
                 </button>
             </div>

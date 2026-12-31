@@ -2,6 +2,7 @@ export * from './Blame';
 export * from './Branch';
 export * from './BranchCompare';
 export * from './Commit';
+export * from './Conflict';
 export * from './Diff';
 export * from './GitRef';
 export * from './Graph';

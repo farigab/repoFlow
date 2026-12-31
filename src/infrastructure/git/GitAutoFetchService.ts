@@ -15,6 +15,8 @@ interface AutoFetchConfig {
 
 export class GitAutoFetchService implements vscode.Disposable {
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private runningCycle = false;
+  private pendingDelayMs: number | undefined;
   private disposed = false;
   private readonly disposables: vscode.Disposable[] = [];
 
@@ -22,7 +24,8 @@ export class GitAutoFetchService implements vscode.Disposable {
     private readonly repository: GitRepository,
     private readonly fetchCoordinator: GitFetchCoordinator,
     private readonly onRepositoryChanged: () => void,
-    private readonly output: vscode.OutputChannel
+    private readonly output: vscode.OutputChannel,
+    private readonly activeRoot: () => string | undefined
   ) { }
 
   public start(): void {
@@ -67,38 +70,67 @@ export class GitAutoFetchService implements vscode.Disposable {
       return;
     }
 
+    if (this.runningCycle) {
+      this.pendingDelayMs = this.pendingDelayMs === undefined
+        ? delayMs
+        : Math.min(this.pendingDelayMs, delayMs);
+      return;
+    }
+
     this.timer = setTimeout(() => {
+      this.timer = undefined;
       void this.runCycle();
     }, delayMs);
   }
 
   private async runCycle(): Promise<void> {
     const config = this.getConfig();
-    if (this.disposed || !config.enabled || !vscode.window.state.focused) {
+    if (this.runningCycle || this.disposed || !config.enabled || !vscode.window.state.focused) {
       return;
     }
+    this.runningCycle = true;
 
     let nextDelay = config.intervalMs;
 
     try {
-      const repoRoot = await this.repository.resolveRepositoryRoot();
-      const repoConfig = await this.repository.getRepoConfig(repoRoot);
-      if (repoConfig.remotes.length > 0) {
-        const result = await this.fetchCoordinator.fetch(repoRoot, {
-          quiet: true,
-          reason: 'auto-fetch',
-          minimumIntervalMs: config.intervalMs
-        });
-        if (result.status === 'fetched') {
-          this.onRepositoryChanged();
+      const repoRoots = await this.repository.getRepositoryRoots();
+      const active = this.activeRoot();
+      repoRoots.sort((a, b) => Number(b === active) - Number(a === active));
+      let fetchedAnyRepository = false;
+      let hadFailure = false;
+
+      for (const repoRoot of repoRoots) {
+        if (this.disposed || !vscode.window.state.focused) break;
+
+        try {
+          const repoConfig = await this.repository.getRepoConfig(repoRoot);
+          if (this.disposed || !vscode.window.state.focused) break;
+          if (repoConfig.remotes.length === 0) continue;
+
+          const result = await this.fetchCoordinator.fetch(repoRoot, {
+            quiet: true,
+            reason: 'auto-fetch',
+            minimumIntervalMs: config.intervalMs
+          });
+          fetchedAnyRepository ||= result.status === 'fetched' && (!active || repoRoot === active);
+        } catch (error) {
+          hadFailure = true;
+          const message = error instanceof Error ? error.message : String(error);
+          this.output.appendLine(`[auto-fetch] ${repoRoot}: ${message}`);
         }
       }
+
+      if (fetchedAnyRepository) this.onRepositoryChanged();
+      if (hadFailure) nextDelay = Math.max(config.intervalMs, RETRY_AFTER_FAILURE_MS);
     } catch (error) {
       nextDelay = Math.max(config.intervalMs, RETRY_AFTER_FAILURE_MS);
       const message = error instanceof Error ? error.message : String(error);
       this.output.appendLine(`[auto-fetch] ${message}`);
     } finally {
-      this.schedule(nextDelay);
+      this.runningCycle = false;
+      const delay = this.pendingDelayMs ?? nextDelay;
+      this.pendingDelayMs = undefined;
+      this.schedule(delay);
     }
   }
 
@@ -107,6 +139,7 @@ export class GitAutoFetchService implements vscode.Disposable {
       clearTimeout(this.timer);
       this.timer = undefined;
     }
+    this.pendingDelayMs = undefined;
   }
 
   private getConfig(): AutoFetchConfig {

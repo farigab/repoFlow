@@ -19,8 +19,8 @@ export function resolvePreferredRemoteForPullRequest(sourceBranch: string, branc
 }
 
 export function buildPrUrl(remoteUrl: string, source: string, target: string, title: string, description: string): string | null {
-  const normalized = remoteUrl
-    .replace(/^git@github\.com:/, 'https://github.com/')
+  const github = /^(?:https?:\/\/(?:[^/]+@)?github\.com\/|git@github\.com:|ssh:\/\/(?:git@)?github\.com(?::22)?\/)([\w-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(remoteUrl);
+  const normalized = github ? 'https://github.com/' + github[1] : remoteUrl
     .replace(/^git@gitlab\.com:/, 'https://gitlab.com/')
     .replace(/^git@bitbucket\.org:/, 'https://bitbucket.org/')
     .replace(/\.git$/, '');
@@ -29,7 +29,7 @@ export function buildPrUrl(remoteUrl: string, source: string, target: string, ti
   const encodedTitle = title ? `&title=${enc(title)}` : '';
   const encodedDescription = description ? `&body=${enc(description)}` : '';
 
-  if (/github\.com/.test(normalized)) {
+  if (github) {
     const base = `${normalized}/compare/${enc(target)}...${enc(source)}`;
     const params = `?quick_pull=1${encodedTitle}${encodedDescription}`;
     return base + params;
