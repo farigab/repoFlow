@@ -1,3 +1,4 @@
+import type { MergePreview } from '../models/MergePreview';
 import type { BranchCompareResult, CommitSummary, RebaseBackup } from '../models';
 
 export interface RebasePlanProgress {
@@ -13,7 +14,8 @@ export interface GitBranchPort {
   deleteBranch(repoRoot: string, name: string, force?: boolean): Promise<void>;
   deleteRemoteBranch(repoRoot: string, remote: string, name: string): Promise<void>;
   checkout(repoRoot: string, ref: string): Promise<void>;
-  merge(repoRoot: string, sourceBranch: string): Promise<void>;
+  previewMerge(repoRoot: string, source: string): Promise<MergePreview>;
+  merge(repoRoot: string, preview: MergePreview): Promise<void>;
   rebase(repoRoot: string, onto: string): Promise<void>;
   getRebaseCommits(repoRoot: string, onto: string): Promise<{ commits: CommitSummary[]; mergeCommitCount: number; previewFiles: BranchCompareResult['files'] }>;
   rebaseWithPlan(repoRoot: string, onto: string, plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>, onProgress?: (progress: RebasePlanProgress) => void, options?: { createBackup?: boolean }): Promise<string>;

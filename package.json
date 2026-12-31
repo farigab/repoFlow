@@ -94,6 +94,7 @@
       { "command": "repoFlow.nextPRFile", "key": "alt+shift+down", "when": "resourceScheme == repoflow-pr && isInDiffEditor || activeWebviewPanelId == repoFlow.imageDiff" }
     ],
     "commands": [
+      {"command":"repoFlow.ignore","title":"Git Graph Explorer: Git Ignore Manager…","icon":"$(exclude)"},
       {"command":"repoFlow.quickSwitch","title":"Git Graph Explorer: Quick Switch"},
       {"command":"repoFlow.health","title":"Git Graph Explorer: Branch Health"},
       {"command":"repoFlow.checkpoint","title":"Git Graph Explorer: Save Commit Checkpoint"},
@@ -180,12 +181,13 @@
       },
       {
         "command": "repoFlow.branches.merge",
-        "title": "Merge Branch into Current",
+        "title": "Preview Merge into Current Branch…",
         "icon": "$(git-merge)"
       }
     ],
     "submenus": [{"id":"repoFlow.fileTools","label":"Git Graph Explorer"}],
     "menus": {
+      "explorer/context": [{"command":"repoFlow.ignore","when":"resourceScheme == file && !explorerResourceIsRoot","group":"git@10"}],
       "editor/context": [{"submenu":"repoFlow.fileTools","when":"resourceScheme == file","group":"navigation@8"}],
       "repoFlow.fileTools": [{"command":"repoFlow.timeline"},{"command":"repoFlow.clipboardDiff"},{"command":"repoFlow.fileHistory"},{"command":"repoFlow.lineHistory"},{"command":"repoFlow.fileBlame"},{"command":"repoFlow.previousRevision"},{"command":"repoFlow.permalink"}],
       "editor/title": [

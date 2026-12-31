@@ -1,3 +1,5 @@
+import { previewMerge, verifyMerge } from './MergePreview';
+import type { MergePreview } from '../../core/models/MergePreview';
 import { assertSafeRelativeGitPath } from '../../shared/gitInputValidation';
 import { exclusiveWrite } from './GitWrites';
 import { protectedBranch, sensitiveFiles } from './WorkflowSafety';
@@ -669,23 +671,18 @@ export class GitCliRepository implements GitRepository {
     this.clearGraphCaches();
   }
 
+  public previewMerge(root: string, source: string) {
+    return previewMerge(this.gitRunner, root, source);
+  }
+
   @exclusiveWrite
-  public async merge(repoRoot: string, sourceBranch: string): Promise<void> {
-    const source = sourceBranch?.trim();
-    if (!source) {
-      throw new Error('Invalid branch specified for merge.');
+  public async merge(repoRoot: string, preview: MergePreview): Promise<void> {
+    await verifyMerge(this.gitRunner, repoRoot, preview);
+    try {
+      await this.runGit(repoRoot, ['merge', '--no-edit', preview.incoming]);
+    } finally {
+      this.clearGraphCaches();
     }
-
-    // Remove a stray trailing dot separated by whitespace (e.g. "teste .")
-    // but keep legitimate dots inside branch names (e.g. "v1.0").
-    const sanitized = source.replace(/\s+\.$/, '');
-
-    if (sanitized === '' || sanitized === '.') {
-      throw new Error('Invalid branch specified for merge.');
-    }
-
-    await this.runGit(repoRoot, ['merge', sanitized]);
-    this.clearGraphCaches();
   }
 
   @exclusiveWrite

@@ -1,3 +1,4 @@
+import { manageIgnore } from './IgnoreManager';
 import { historyWorkflow } from './HistoryWorkflows';
 import * as vscode from 'vscode';
 import * as path from 'node:path';
@@ -31,6 +32,7 @@ export function registerWorkspaceTools(context: vscode.ExtensionContext, repo: G
     await state.update(key, rest.slice(0, 200));
     vscode.window.setStatusBarMessage(remove ? 'Removed from favorites' : 'Added to favorites', 2000);
   };
+  command('ignore', async (uri?: vscode.Uri) => manageIgnore(repo, runner, refresh, uri));
   command('favoriteBranch', async (item?: BranchTreeItem) => {
     const b = item?.branch;
     if (!b || b.remote) return;

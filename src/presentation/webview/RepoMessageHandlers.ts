@@ -1,3 +1,4 @@
+import { chooseMerge } from '../commands/MergePreview';
 import { withGitWrite } from '../../infrastructure/git/GitWrites';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -308,14 +309,11 @@ export class RepoMessageHandlers {
   private async handleMergeCommit(payload: PayloadFor<'mergeCommit'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const commitHash = assertCommitHash(payload.commitHash);
-    const confirmed = await vscode.window.showWarningMessage(
-      `Merge commit ${commitHash.slice(0, 8)} into the current branch?`,
-      { modal: true },
-      'Merge'
-    );
-    if (confirmed !== 'Merge') return;
+    const preview = await chooseMerge(this.options.repository, repoRoot, commitHash);
+    if (!preview) return;
     await this.options.host.executeRepositoryAction('Merging...', async () => {
-      await this.options.repository.merge(repoRoot, commitHash);
+      try { await this.options.repository.merge(repoRoot, preview); }
+      catch (error) { await this.options.refresh(); throw error; }
     });
   }
 

@@ -53,8 +53,8 @@ async function open(t, mode = 'offline') {
           send('graphSnapshot', {
             repoRoot: repo.root, generatedAt: new Date().toISOString(), rows: [], branches: [], maxLane: 0, worktreeHeads: [],
             filters: { limit: 200, includeRemotes: true }, hasMore: false,
-            localChanges: { currentBranch: 'main', ahead: 0, behind: 0, conflicted: [], rebaseBackups: [], unstaged: [],
-              staged: Array.from({ length: 5000 }, (_, i) => ({ path: 'dir/f' + i + '.ts', indexStatus: 'M', workTreeStatus: ' ' })) }
+            localChanges: { currentBranch: 'main', ahead: 0, behind: 0, conflicted: [], rebaseBackups: [], unstaged: mode === 'ignore' ? [{ path: 'debug.log', indexStatus: '?', workTreeStatus: '?' }] : [],
+              staged: Array.from({ length: mode === 'ignore' ? 0 : 5000 }, (_, i) => ({ path: 'dir/f' + i + '.ts', indexStatus: 'M', workTreeStatus: ' ' })) }
           });
         }
         if (type === 'githubPulls') {
@@ -106,4 +106,12 @@ test('an online event does not override GitHub rate limits', async t => {
   await page.locator('.gh-back').click();
   await page.locator('#github-history').waitFor();
   assert.equal(await page.evaluate(() => window.messages.filter(m => m.type === 'githubPulls').length), 1);
+});
+
+test('untracked files open Git Ignore Manager for the current repository', async t => {
+  const page = await open(t, 'ignore');
+  await page.locator('.graph-row--working').click();
+  await page.getByRole('button', { name: 'Ignore debug.log' }).click();
+  const action = await page.evaluate(() => window.messages.find(message => message.type === 'workspaceTool'));
+  assert.deepEqual(action.payload, { root: '/demo', tool: 'ignore', path: 'debug.log' });
 });

@@ -43,6 +43,9 @@ The graph also includes context actions for checkout, cherry-pick, branch creati
 
 ## Working with changes
 
+- **Git Ignore Manager** is available in the Explorer context menu and History's More Actions menu. In Local Changes, use the ignore icon on an untracked file. Preview a file, directory, extension or custom pattern before adding it to the repository's root `.gitignore`. Use **Open .gitignore** to edit or remove rules. Tracked files stay in the index.
+- **Merge Preview** runs before a merge from Branches or the History commit menu. It requires Git with `merge-tree --write-tree --stdin` support. Review the incoming commit count, affected files and predicted conflicts. Select a file to compare the committed HEAD with the simulated result, or choose **Continue to merge** and confirm. Uncommitted changes are excluded and may still prevent a merge. Canceling leaves the index, working files and branch untouched.
+
 - Use checkboxes or Ctrl/Cmd-click to select files and Shift-click for a range. Drag between **Staged** and **Unstaged**, or use the selection buttons. Choose **By folder** to stage a directory and its descendants, or **By file type** for a suffix. **Diff stats** counts tracked changes on demand.
 - **Quick Switch** uses the previous local branch. A dirty checkout offers to stash tracked and untracked files. The stash stays saved until you apply it. **Branch Health** uses local refs and flags branches whose latest commit is at least 90 days old.
 - **Cherry-pick Multiple** lists up to 500 non-merge commits outside the current branch. Review their application order before confirming. **Save Checkpoint** stores HEAD in the existing history backups, not your working files. **Commit Activity** shows the last year of local and remote branch activity.

@@ -141,6 +141,11 @@ function FileSection({ grouping, drag, root, title, sectionType, files, onPrimar
                         {dir && <span>{dir.slice(0, -1)}</span>}
                     </button>
                     <div className="change-item__actions">
+                        {sectionType === 'unstaged' && code === '?' && file.path !== '.gitignore' &&
+                            <button title="Add to .gitignore…" aria-label={'Ignore ' + file.path}
+                                onClick={() => vscode.postMessage({ type: 'workspaceTool', payload: { root, tool: 'ignore', path: file.path.replace(/\/$/, '') } })}>
+                                <i className="codicon codicon-exclude" />
+                            </button>}
                         {sectionType !== 'conflicts' && <button title={staged ? 'Open staged diff · Unstage selected ranges' : 'Open diff · Stage selected ranges'} aria-label={'Open changes for ' + file.path}
                             onClick={() => vscode.postMessage({ type: 'workspaceTool', payload: { root, tool: 'stage', path: file.path, staged } })}><i className="codicon codicon-diff" /></button>}
                         <button title={primaryLabel} aria-label={primaryLabel + ' ' + file.path} onClick={() => onPrimaryAction(file)}>

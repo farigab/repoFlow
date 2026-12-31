@@ -44,6 +44,7 @@
 
 ### Local changes
 
+- **Added:** Open **Git Ignore Manager** from Explorer, History or an untracked file in Local Changes. Preview file, folder, extension or custom rules before adding them to the root `.gitignore`. Tracked files stay in the index.
 - **Added:** Select files with checkboxes, Ctrl/Cmd-click or Shift-click. Drag selections between Staged and Unstaged, stage or unstage folders, group by file type and inspect tracked line changes on demand.
 - **Added:** Smart Commit warns about potentially sensitive filenames and blocks Copilot drafts when these paths are staged. Discard All summarizes staged, unstaged and conflicted files.
 
@@ -60,6 +61,7 @@
 
 ### Branches, conflicts, and rebase
 
+- **Added:** **Merge Preview** shows incoming commits, fast-forward availability, changed files and potential conflicts before merging a branch or commit. Inspect the simulated result in the native diff editor. The extension rechecks both revisions before merging.
 - **Added:** Branch Health highlights inactive, merged, diverged and untracked branches. Quick Switch returns to the previous local branch. Checkout can stash changes, including untracked files, for manual recovery.
 - **Added:** Cherry-pick multiple commits in parent-first order and save manual checkpoints. Automatic checkpoints preserve committed history before resets, amends, drops and multi-commit cherry-picks.
 - **Added:** Configure protected branch names or prefixes to block direct commits, deletions and force pushes from the extension.

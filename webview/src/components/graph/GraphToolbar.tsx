@@ -51,13 +51,14 @@ export function GraphToolbar({
         ...(hash ? [{ name: 'Time Machine · ' + hash.slice(0, 8), icon: 'history', run: () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'browse', hash } }), disabled: false }] : []),
     ];
     const [calendar, setCalendar] = useState(false);
-    const launch = (tool: 'quickSwitch' | 'health' | 'checkpoint' | 'multiPick' | 'heatmap' | 'tags' | 'bookmarks' | 'settings') => vscode.postMessage({ type: 'workspaceTool', payload: { root: repoRoot, tool } });
+    const launch = (tool: 'ignore' | 'quickSwitch' | 'health' | 'checkpoint' | 'multiPick' | 'heatmap' | 'tags' | 'bookmarks' | 'settings') => vscode.postMessage({ type: 'workspaceTool', payload: { root: repoRoot, tool } });
     const shortcuts: [string, () => void][] = [
         ['Quick Switch', () => launch('quickSwitch')],
         ['Branch Health', () => launch('health')],
         ['Save Commit Checkpoint', () => launch('checkpoint')],
         ['Cherry-pick Multiple Commits', () => launch('multiPick')],
         ['Commit Activity', () => setCalendar(true)],
+        ['Git Ignore Manager', () => launch('ignore')],
         ['Tags', () => launch('tags')], ['Favorites and Recent', () => launch('bookmarks')], ['Extension Settings', () => launch('settings')],
         ['GitHub', onOpenGithub], ['Find in History', onSearch], ['New Pull Request', onOpenPR],
         ['Worktree Manager', onOpenWorktreeModal],
@@ -186,6 +187,7 @@ export function GraphToolbar({
                     <button onClick={() => runMenuAction(() => launch('tags'))}><i className="codicon codicon-tag" /> Tags</button>
                     <button onClick={() => runMenuAction(() => launch('bookmarks'))}><i className="codicon codicon-star-empty" /> Favorites and Recent</button>
                     <div className="context-menu__separator" />
+                    <button onClick={() => runMenuAction(() => launch('ignore'))}><i className="codicon codicon-exclude" /> Git Ignore Manager</button>
                     <button onClick={() => runMenuAction(() => launch('settings'))}><i className="codicon codicon-settings" /> Extension Settings</button>
                     <button type="button" onClick={() => runMenuAction(onOpenSettings)}>
                         <i className="codicon codicon-settings-gear" aria-hidden="true" /> Repository Settings

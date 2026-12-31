@@ -1,3 +1,4 @@
+import { chooseMerge } from './MergePreview';
 import * as vscode from 'vscode';
 import type { GitFetchCoordinator } from '../../application/fetch/GitFetchCoordinator';
 import type { GitRepository } from '../../core/ports/GitRepository';
@@ -197,14 +198,15 @@ export function registerBranchCommands(
       const sourceRef = item.branch.remote ? `refs/remotes/${short}` : `refs/heads/${short}`;
 
       try {
-        await repository.merge(repoRoot, sourceRef);
+        const preview = await chooseMerge(repository, repoRoot, sourceRef);
+        if (!preview) return;
+        try { await repository.merge(repoRoot, preview); }
+        finally { onRepositoryChanged(); }
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         void vscode.window.showErrorMessage(`Git Graph Explorer: ${msg}`);
         return;
       }
-
-      onRepositoryChanged();
     })
   );
 }

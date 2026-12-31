@@ -95,6 +95,10 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       },
       workspaceTool: async ({ tool, root, hash, path: file, staged, day }) => {
         if (root !== await repository.resolveRepositoryRoot()) throw new Error('Repository changed. Refresh History.');
+        if (tool === 'ignore') {
+          const uri = file ? vscode.Uri.file(path.join(root, assertSafeRelativeGitPath(file))) : undefined;
+          await vscode.commands.executeCommand('repoFlow.ignore', uri);
+        }
         if (tool === 'settings') await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:farigab.repoflow');
         if (['tags', 'bookmarks', 'quickSwitch', 'health', 'checkpoint', 'multiPick', 'heatmap'].includes(tool)) await vscode.commands.executeCommand('repoFlow.' + tool, day);
         if (tool === 'favoriteCommit' && hash) await vscode.commands.executeCommand('repoFlow.favoriteCommit', assertCommitHash(hash));
