@@ -1,3 +1,4 @@
+import { useScrollMemory } from '../hooks/useScrollMemory';
 import { vscode } from '../vscode';
 import { ViewState } from './ViewState';
 import { CommitSkeleton } from './HistorySkeleton';
@@ -326,6 +327,7 @@ export function CommitDetails({ detail, repoRoot, fileThemeIcons, analysisMode, 
     const tree = useMemo(() => detail ? buildTree(filteredFiles) : null, [detail, filteredFiles]);
     const [activeTab, setActiveTab] = useState<'analysis' | 'files'>('files');
 
+    const scroll = useScrollMemory(detail && tree ? JSON.stringify(['commit', repoRoot, detail.hash, activeTab, fileQuery]) : undefined);
     if (!detail || !tree) {
         return <CommitSkeleton analysis={activeTab === 'analysis'} onClose={onClose} />;
     }
@@ -377,7 +379,7 @@ export function CommitDetails({ detail, repoRoot, fileThemeIcons, analysisMode, 
                 </div>
             </header>
 
-            <div className="details__scroll-body">
+            <div className="details__scroll-body" ref={scroll}>
                 {detail.body ? <pre className="details__body">{detail.body}</pre> : null}
 
                 <div className="details__file-summary" aria-label="Commit file summary">

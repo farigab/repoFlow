@@ -99,7 +99,7 @@ export type WebviewToExtensionMessage =
   | { type: 'activityDays'; payload: { root: string; request: string } }
   | { type: 'changeStats'; payload: { root: string; request: string } }
   | { type: 'smartCommit'; payload: { root: string; request: string; action: 'history' | 'draft' | 'commit'; message?: string; amend?: boolean } }
-  | { type: 'workspaceTool'; payload: { tool: 'bisect' | 'submodules' | 'ignore' | 'quickSwitch' | 'health' | 'checkpoint' | 'multiPick' | 'heatmap' | 'tags' | 'bookmarks' | 'settings' | 'favoriteCommit' | 'stage'; hash?: string; path?: string; staged?: boolean; day?: string; root: string } }
+  | { type: 'workspaceTool'; payload: { tool: 'focus' | 'exitFocus' | 'bisect' | 'submodules' | 'ignore' | 'quickSwitch' | 'health' | 'checkpoint' | 'multiPick' | 'heatmap' | 'tags' | 'bookmarks' | 'settings' | 'favoriteCommit' | 'stage'; hash?: string; path?: string; staged?: boolean; day?: string; root: string } }
   | { type: 'historyTool'; payload: { repoRoot: string; tool: 'browse' | 'cleanup'; hash?: string } }
   | { type: 'warmCommit'; payload: { repoRoot: string; commitHash: string } }
   | { type: 'saveDraft'; payload: { account: string; key: string; value?: unknown } }
@@ -208,7 +208,7 @@ export type ExtensionToWebviewMessage =
   | { type: 'githubComposeResult'; payload: { request: string; result: PullResult } }
   | { type: 'githubPage'; payload: GitHubPage }
   | { type: 'revealCommit'; payload: { commitHash: string } }
-  | { type: 'busy'; payload: { value: boolean; label?: string } }
+  | { type: 'busy'; payload: { value: boolean; jobs: { id: number; label: string }[] } }
   | { type: 'notification'; payload: { kind: 'info' | 'error'; message: string } }
   | { type: 'listFailed'; payload: { request: 'listStashes' | 'listWorktrees' | 'listUndoEntries'; message: string } }
   | { type: 'stashList'; payload: { entries: StashEntry[] } }

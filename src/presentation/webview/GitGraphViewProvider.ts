@@ -34,6 +34,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
     includeRemotes: true,
     limit: 200
   };
+  private historyLimit = 200;
   private selectedCommitHash?: string;
   private pendingRevealHash?: string;
   private graphRequest?: AbortController;
@@ -95,6 +96,23 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       },
       workspaceTool: async ({ tool, root, hash, path: file, staged, day }) => {
         if (root !== await repository.resolveRepositoryRoot()) throw new Error('Repository changed. Refresh History.');
+        if (tool === 'focus' || tool === 'exitFocus') {
+          let focusRef: string | undefined;
+          if (tool === 'focus') {
+            const branches = await repository.getBranches(root);
+            const choice = await vscode.window.showQuickPick(branches.map(branch => ({
+              label: (branch.remote ? '$(cloud) ' : '$(git-branch) ') + branch.shortName,
+              description: branch.current ? 'Current branch' : branch.remote ? 'Remote' : 'Local',
+              ref: branch.name
+            })), { title: 'Focus Mode', placeHolder: 'Follow the first-parent history of a branch without checking it out' });
+            if (!choice || root !== await repository.resolveRepositoryRoot()) return;
+            focusRef = choice.ref;
+          }
+          if (!this.filters.focusRef) this.historyLimit = this.filters.limit;
+          this.filters = { ...this.filters, focusRef, limit: focusRef ? 200 : this.historyLimit };
+          await this.refresh();
+          return;
+        }
         if (tool === 'bisect' || tool === 'submodules') await vscode.commands.executeCommand('repoFlow.' + tool, root);
         if (tool === 'ignore') {
           const uri = file ? vscode.Uri.file(path.join(root, assertSafeRelativeGitPath(file))) : undefined;
@@ -122,7 +140,8 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       },
       localBatch: async ({ root, paths, staged }) => {
         if (root !== await repository.resolveRepositoryRoot() || !Array.isArray(paths) || !paths.length || typeof staged !== 'boolean') throw new Error('Invalid selection.');
-        await repository.updateIndex(root, staged, paths);
+        await this.host.withBusy((staged ? 'Unstaging ' : 'Staging ') + paths.length + ' files',
+          () => repository.updateIndex(root, staged, paths));
         this.onRepositoryChanged?.('local');
       },
       changeStats: async ({ root, request }) => {
@@ -331,6 +350,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       return;
     }
     this.selectedCommitHash = trustedCommitHash;
+    this.filters = { ...this.filters, focusRef: undefined };
     this.pendingRevealHash = trustedCommitHash;
     void this.refresh();
   }
@@ -373,10 +393,11 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
         if (!isCurrentRefresh()) return;
       }
 
+      this.filters = snapshot.filters;
       received = true;
       this.rememberRepository?.(snapshot.repoRoot, snapshot.localChanges.currentBranch);
       await this.postMessage({ type: 'graphSnapshot', payload: snapshot });
-      if (snapshot.filters.limit === 200 && !snapshot.filters.author && !snapshot.filters.search && snapshot.filters.includeRemotes) {
+      if (!snapshot.filters.focusRef && snapshot.filters.limit === 200 && !snapshot.filters.author && !snapshot.filters.search && snapshot.filters.includeRemotes) {
         // Keep the initial history only. Never persist remote URLs, hooks or working files.
         const preview: GraphSnapshot = { ...snapshot, cachedPreview: true,
           rows: snapshot.rows.map(row => ({ ...row, commit: { ...row.commit, authorEmail: '', isDirtyHead: false } })),
@@ -406,7 +427,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
         this.pendingRevealHash = undefined;
       }
 
-      if (this.selectedCommitHash) {
+      if (canRevealCommit && this.selectedCommitHash) {
         const selected = this.selectedCommitHash;
         const detail = await this.repository.getCommitDetail(snapshot.repoRoot, selected, controller.signal);
         if (!isCurrentRefresh() || selected !== this.selectedCommitHash) return;
@@ -447,7 +468,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
         void this.sendPreferences();
         await this.updateFileThemeIcons();
         const preview = this.context.workspaceState.get<GraphSnapshot>('history.preview.v1');
-        if (preview && this.filters.limit === 200 && !this.filters.author && !this.filters.search && this.filters.includeRemotes
+        if (preview && !this.filters.focusRef && this.filters.limit === 200 && !this.filters.author && !this.filters.search && this.filters.includeRemotes
             && Date.now() - Date.parse(preview.generatedAt) < 86400000
             && preview.repoRoot === await this.repository.resolveRepositoryRoot().catch(() => '')) {
           await this.postMessage({ type: 'syncing', payload: true });

@@ -16,6 +16,7 @@ export interface GraphRow {
 }
 
 export interface GraphFilters {
+  focusRef?: string;
   author?: string;
   search?: string;
   includeRemotes: boolean;

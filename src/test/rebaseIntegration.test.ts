@@ -1,3 +1,4 @@
+import { focusedLogArgs } from '../infrastructure/git/FocusedHistory';
 import { bisectState, bisectStep, submoduleList, updateModule } from '../infrastructure/git/RepositoryTools';
 import { appendIgnore, ignoreChoices, readIgnore } from '../infrastructure/git/IgnoreRules';
 import { previewMerge, verifyMerge } from '../infrastructure/git/MergePreview';
@@ -494,4 +495,19 @@ test('submodule manager handles paths with spaces and syncs a selected module', 
   assert.equal(row.hash, child.base);
   await updateModule(runner, root, row, true);
   await updateModule(runner, root, row, false);
+});
+
+test('Focus Mode walks the first parent of a different branch without checkout', async t => {
+  const { root, base } = await makeRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await git(root, ['switch', '-c', 'feature']);
+  const feature = await commitFile(root, 'other', 'topic', 'topic');
+  await git(root, ['switch', 'main']);
+  const main = await commitFile(root, 'main', 'main', 'main');
+  await git(root, ['merge', '--no-ff', 'feature', '-m', 'merge']);
+  const merge = await git(root, ['rev-parse', 'HEAD']);
+  await git(root, ['switch', 'feature']);
+  const history = await git(root, focusedLogArgs(['log', '--format=%H'], merge));
+  assert.deepEqual(history.split(/\r?\n/), [merge, main, base]);
+  assert.equal(await git(root, ['rev-parse', 'HEAD']), feature);
 });

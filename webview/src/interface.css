@@ -99,3 +99,26 @@ body:is(.vscode-light, .vscode-high-contrast-light) { color-scheme: light; }
 }
 
 #root .panel-actions-menu[popover] { position: fixed; inset: auto; margin: 0; overscroll-behavior: contain; }
+
+.resizer { touch-action: none; user-select: none; }
+.resizer::after {
+  content: '';
+  position: absolute;
+  inset: 42% 1px;
+  border-radius: 3px;
+  background: var(--vscode-sash-hoverBorder, var(--muted));
+}
+@media (max-width: 1180px) { .resizer::after { inset: 1px 42%; } }
+.resizer:focus-visible { background: var(--accent); }
+.busy-indicator { flex-direction: column; align-items: stretch; pointer-events: none; }
+.git-job, .focus-strip, .focus-strip button { display: flex; align-items: center; gap: 8px; }
+.busy-indicator:has(~ .toast) { bottom: 5rem; }
+.focus-strip {
+  padding: 6px var(--ui-edge);
+  border-bottom: 1px solid var(--ui-rule);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+  font-size: 12px;
+  white-space: nowrap;
+}
+.focus-strip strong { font-family: var(--vscode-editor-font-family, monospace); overflow: hidden; text-overflow: ellipsis; }
+.focus-strip button { margin-left: auto; background: transparent; color: var(--text); }

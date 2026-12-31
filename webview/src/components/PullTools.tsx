@@ -1,3 +1,4 @@
+import { useScrollMemory } from '../hooks/useScrollMemory';
 import { reviewTabs } from './pullSession';
 import { recentDetail, rememberDetail, activityKey } from './pullSession';
 import { ViewState } from './ViewState';
@@ -77,6 +78,7 @@ export function PullDetails({ repo, number, back, stats, onViewed }: {
     const controls = !latest ? { ...actions, busy: true } : actions;
     const tabKey = repo.slug + '#' + number;
     const [tab, setTab] = useState(() => reviewTabs.get(tabKey) ?? 0);
+    useScrollMemory(JSON.stringify(['pull', tabKey, tab]), true);
     const [visited, setVisited] = useState({ files: tab === 2, discussion: tab === 1, checks: tab === 3 });
     const info = result && 'details' in result ? result.details : undefined;
     const [showReady, setShowReady] = useState(false);

@@ -51,8 +51,9 @@ export function GraphToolbar({
         ...(hash ? [{ name: 'Time Machine · ' + hash.slice(0, 8), icon: 'history', run: () => vscode.postMessage({ type: 'historyTool', payload: { repoRoot, tool: 'browse', hash } }), disabled: false }] : []),
     ];
     const [calendar, setCalendar] = useState(false);
-    const launch = (tool: 'bisect' | 'submodules' | 'ignore' | 'quickSwitch' | 'health' | 'checkpoint' | 'multiPick' | 'heatmap' | 'tags' | 'bookmarks' | 'settings') => vscode.postMessage({ type: 'workspaceTool', payload: { root: repoRoot, tool } });
+    const launch = (tool: 'focus' | 'exitFocus' | 'bisect' | 'submodules' | 'ignore' | 'quickSwitch' | 'health' | 'checkpoint' | 'multiPick' | 'heatmap' | 'tags' | 'bookmarks' | 'settings') => vscode.postMessage({ type: 'workspaceTool', payload: { root: repoRoot, tool } });
     const shortcuts: [string, () => void][] = [
+        ['Focus Mode', () => launch('focus')],
         ['Quick Switch', () => launch('quickSwitch')],
         ['Branch Health', () => launch('health')],
         ['Save Commit Checkpoint', () => launch('checkpoint')],
@@ -198,6 +199,7 @@ export function GraphToolbar({
                         <i className="codicon codicon-archive" aria-hidden="true" /> Git Stash
                     </button>
                     <div className="panel-actions-menu__group">Branches</div>
+                    <button onClick={() => runMenuAction(() => launch('focus'))}><i className="codicon codicon-target" /> Focus Mode…</button>
                     <button onClick={() => runMenuAction(() => launch('quickSwitch'))}><i className="codicon codicon-arrow-swap" /> Quick Switch</button>
                     <button onClick={() => runMenuAction(() => launch('health'))}><i className="codicon codicon-pulse" /> Branch Health</button>
                     <button type="button" onClick={() => runMenuAction(onOpenBranchCompareModal)}>

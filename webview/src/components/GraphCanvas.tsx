@@ -1,3 +1,4 @@
+import { vscode as graphApi } from '../vscode';
 import { ViewState } from './ViewState';
 import { useHistoryWindow } from './graph/useHistoryWindow';
 import { HistoryColumns, HistoryRows } from './HistorySkeleton';
@@ -62,7 +63,8 @@ export function GraphCanvas({
 }: GraphCanvasProps) {
     const graphWidth = laneX(snapshot.maxLane) + GRAPH_INSET;
     const totalChanges = snapshot.localChanges.staged.length + snapshot.localChanges.unstaged.length + snapshot.localChanges.conflicted.length;
-    const hasUncommitted = totalChanges > 0;
+    const focus = snapshot.filters.focusRef;
+    const hasUncommitted = totalChanges > 0 && (!focus || snapshot.branches.some(branch => branch.current && branch.name === focus));
     const totalHeight = snapshot.rows.length * GRAPH_ROW_HEIGHT + (hasUncommitted ? GRAPH_ROW_HEIGHT : 0);
 
     const viewportRef = useRef<HTMLDivElement>(null);
@@ -221,6 +223,13 @@ export function GraphCanvas({
                 />
             </header>
 
+            {focus && <div className="focus-strip">
+                <i className="codicon codicon-target" aria-hidden="true" /> Focus Mode
+                <strong title={focus}>{focus.replace(/^refs\/(heads|remotes)\//, '')}</strong>
+                <button onClick={() => graphApi.postMessage({ type: 'workspaceTool', payload: { root: snapshot.repoRoot, tool: 'exitFocus' } })}>
+                    <i className="codicon codicon-close" /> Exit focus
+                </button>
+            </div>}
             {snapshot.cachedPreview ? <small role="status">Cached history · {new Date(snapshot.generatedAt).toLocaleString('en-US')}</small> :
                 <RepoStatusBanner status={snapshot.localChanges} onAction={onBannerAction} onOpenConflictFile={onOpenConflictFile} onResolveConflict={onResolveConflict} rebaseProgress={rebaseProgress} />}
 

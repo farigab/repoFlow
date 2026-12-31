@@ -1,3 +1,4 @@
+import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useFileWindow } from '../hooks/useFileWindow';
 import { vscode } from '../vscode';
 import { useEffect, useRef, useState } from 'react';
@@ -178,6 +179,7 @@ export function LocalChangesPanel({ root, status, icons, onOpen, onStage, onUnst
         return () => window.removeEventListener('message', receive);
     }, [status]);
     const [filter, setFilter] = useState('');
+    const scroll = useScrollMemory(JSON.stringify(['local', root, grouping, filter]));
     const query = filter.trim().toLowerCase();
     const paths = new Set([...status.staged, ...status.unstaged, ...status.conflicted].map(file => file.path));
     const totalChanges = paths.size;
@@ -241,7 +243,7 @@ export function LocalChangesPanel({ root, status, icons, onOpen, onStage, onUnst
                 </div>
             ) : null}
 
-            <div className="changes-scroll">
+            <div className="changes-scroll" ref={scroll}>
             {query && totalChanges > 0 && !matches && <p className="changes__empty">No matching files</p>}
             <FileSection {...links} title="Conflicts" sectionType="conflicts" files={status.conflicted} onPrimaryAction={onStage} primaryLabel="Stage" onDiscard={onDiscard} />
             {totalChanges > 0 && <FileSection {...links} title="Staged" sectionType="staged" files={status.staged} onPrimaryAction={onUnstage} primaryLabel="Unstage" onDiscard={onDiscard} />}

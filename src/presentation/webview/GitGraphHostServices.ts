@@ -184,18 +184,18 @@ export class GitGraphHostServices {
     }
   }
 
-  private readonly busy = new Set<{ label: string }>();
+  private jobId = 0;
+  private readonly busy = new Set<{ id: number; label: string }>();
 
   public async withBusy(label: string, action: () => Promise<void>): Promise<void> {
-    const job = { label };
+    const job = { id: ++this.jobId, label };
     this.busy.add(job);
     try {
-      await this.options.postMessage({ type: 'busy', payload: { value: true, label } });
+      await this.options.postMessage({ type: 'busy', payload: { value: true, jobs: [...this.busy] } });
       await action();
     } finally {
       this.busy.delete(job);
-      const active = [...this.busy].at(-1);
-      await this.options.postMessage({ type: 'busy', payload: { value: !!active, label: active?.label } });
+      await this.options.postMessage({ type: 'busy', payload: { value: this.busy.size > 0, jobs: [...this.busy] } });
     }
   }
 

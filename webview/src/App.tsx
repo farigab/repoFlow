@@ -59,7 +59,7 @@ export function App() {
     const [filters, setFilters] = useState<GraphFilters>(DEFAULT_FILTERS);
     const [selectedCommitHash, setSelectedCommitHash] = useState<string>();
     const [selectedCommit, setSelectedCommit] = useState<CommitDetail | null>(null);
-    const [busy, setBusy] = useState<{ value: boolean; label?: string }>({ value: false });
+    const [busy, setBusy] = useState<{ value: boolean; jobs: { id: number; label: string }[] }>({ value: false, jobs: [] });
     const [notification, setNotification] = useState<{ kind: 'info' | 'error'; message: string } | null>(null);
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
@@ -170,6 +170,13 @@ export function App() {
                     return;
                 case 'graphSnapshot':
                     setGraphError('');
+                    if (activeRepoRootRef.current !== message.payload.repoRoot) {
+                        requestedCommitHashRef.current = undefined;
+                        setIsUncommittedSelected(false);
+                        setIsCommitDetailsOpen(false);
+                        setSelectedCommit(null);
+                        setSelectedCommitHash(undefined);
+                    }
                     activeRepoRootRef.current = message.payload.repoRoot;
                     setSnapshot(message.payload);
                     setFilters(message.payload.filters);
@@ -273,15 +280,10 @@ export function App() {
     }, []);
 
     useEffect(() => {
-        if (!snapshot || isUncommittedSelected) {
-            return;
-        }
-
-        if (!selectedCommitHash || !snapshot.rows.some((row) => row.commit.hash === selectedCommitHash)) {
-            setSelectedCommitHash(undefined);
-            return;
-        }
-    }, [snapshot, selectedCommitHash, isUncommittedSelected]);
+        if (!snapshot || snapshot.cachedPreview || !isUncommittedSelected) return;
+        const { staged, unstaged, conflicted } = snapshot.localChanges;
+        if (!staged.length && !unstaged.length && !conflicted.length) setIsUncommittedSelected(false);
+    }, [snapshot, isUncommittedSelected]);
 
     useEffect(() => {
         if (!snapshot) {
@@ -319,7 +321,7 @@ export function App() {
         window.addEventListener('keydown', navigate);
         return () => window.removeEventListener('keydown', navigate);
     }, []);
-    const { leftPercent, topPercent, containerRef, onDividerMouseDown } = useResizableSplit(62, 45);
+    const { leftPercent, topPercent, containerRef, divider } = useResizableSplit(62, 45);
     const showSidebar = isUncommittedSelected || isCommitDetailsOpen;
 
     const handleSelectCommit = useCallback((commit: CommitSummary): void => {
@@ -608,12 +610,21 @@ export function App() {
         setGraphError('');
         vscode.postMessage({ type: 'ready' });
     };
+    const progress = busy.value && (
+        <div className="busy-indicator" role="status" aria-live="polite">
+            {busy.jobs.map(job => <div key={job.id} className="git-job">
+                <i className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" />
+                <span>{job.label}</span>
+            </div>)}
+        </div>
+    );
     if (githubOpen) {
         return <FileTheme.Provider value={fileThemeIcons}><Suspense fallback={<PullListSkeleton label="Loading GitHub" rows={6} />}>
             <GitHubScreen startComposer={startComposer} onRead={() => setActivityCount(pullActivity.size)} activityCount={activityCount} auth={githubAuth} root={snapshot?.repoRoot ?? ''} onBack={() => {
             setGithubOpen(false);
             requestAnimationFrame(() => document.getElementById(startComposer ? 'new-pull-history' : 'github-history')?.focus());
         }} /></Suspense>
+            {progress}
             {notification && <div className={`toast toast--${notification.kind}`} role="status">{notification.message}</div>}
         </FileTheme.Provider>;
     }
@@ -671,7 +682,7 @@ export function App() {
                     onResolveConflict={handleResolveConflict}
                 />
 
-                {showSidebar ? <div className="resizer" onMouseDown={onDividerMouseDown} /> : null}
+                {showSidebar ? <div className="resizer" {...divider} /> : null}
                 {showSidebar ? (
                     <aside className="sidebar">
                         {isUncommittedSelected && (snapshot.localChanges.staged.length + snapshot.localChanges.unstaged.length + snapshot.localChanges.conflicted.length) > 0
@@ -706,6 +717,7 @@ export function App() {
                                 onOpenDiff={handleOpenDiff}
                                 onClose={() => {
                                     setIsCommitDetailsOpen(false);
+                                    setSelectedCommitHash(undefined);
                                     setSelectedCommit(null);
                                     requestedCommitHashRef.current = undefined;
                                 }}
@@ -764,12 +776,7 @@ export function App() {
                 </div>
             ) : null}
 
-            {busy.value ? (
-                <div className="busy-indicator" role="status" aria-live="polite">
-                    <i className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" />
-                    <span>{busy.label ?? 'Processing...'}</span>
-                </div>
-            ) : null}
+            {progress}
             {notification ? <div className={`toast toast--${notification.kind}`} role={notification.kind === 'error' ? 'alert' : 'status'}>{notification.message}</div> : null}
             {settingsOpen ? (
                 <RepoSettingsModal

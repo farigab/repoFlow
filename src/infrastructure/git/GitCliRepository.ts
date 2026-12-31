@@ -1,3 +1,4 @@
+import { focusedLogArgs } from './FocusedHistory';
 import { previewMerge, verifyMerge } from './MergePreview';
 import type { MergePreview } from '../../core/models/MergePreview';
 import { assertSafeRelativeGitPath } from '../../shared/gitInputValidation';
@@ -210,13 +211,21 @@ export class GitCliRepository implements GitRepository {
       logArgs.push(`--grep=${search}`, '--regexp-ignore-case');
     }
 
-    logArgs.push('--branches', '--tags');
-    if (filters.includeRemotes) {
-      logArgs.push('--remotes');
-    }
+    const readHistory = (focus?: BranchSummary) => {
+      if (focus) {
+        return this.runGit(repoRoot, focusedLogArgs(logArgs, focus.targetHash), { signal });
+      }
+      if (filters.focusRef) filters = { ...filters, focusRef: undefined };
+      logArgs.push('--branches', '--tags');
+      if (filters.includeRemotes) logArgs.push('--remotes');
+      return isHashSearch ? this.getHashSearchLog(repoRoot, search ?? '', logArgs, signal) : this.runGit(repoRoot, logArgs, { signal });
+    };
+    const history = filters.focusRef
+      ? branchesPromise.then(branches => readHistory(branches.find(branch => branch.name === filters.focusRef)))
+      : readHistory();
 
     const [rawLog, branches, localChanges, repoConfig, rawWorktrees] = await Promise.all([
-      isHashSearch ? this.getHashSearchLog(repoRoot, search ?? '', logArgs, signal) : this.runGit(repoRoot, logArgs, { signal }),
+      history,
       branchesPromise,
       localChangesPromise,
       this.getRepoConfig(repoRoot),
@@ -253,7 +262,13 @@ export class GitCliRepository implements GitRepository {
 
     const hasMore = filteredCommits.length > filters.limit;
     const slicedCommits = filteredCommits.slice(0, filters.limit);
-    const graph = this.layout.update(slicedCommits);
+    const graph = filters.focusRef ? {
+      maxLane: 0,
+      rows: slicedCommits.map((commit, row) => ({
+        commit, row, lane: 0,
+        connections: commit.parentHashes.slice(0, 1).map(parentHash => ({ parentHash, lane: 0 }))
+      }))
+    } : this.layout.update(slicedCommits);
 
     const snapshot: GraphSnapshot = {
       repoRoot,

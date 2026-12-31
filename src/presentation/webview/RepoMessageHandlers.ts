@@ -472,7 +472,7 @@ export class RepoMessageHandlers {
   private async handleStageFile(payload: PayloadFor<'stageFile'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const filePath = assertSafeRelativeGitPath(payload.file.path);
-    await this.options.host.executeRepositoryAction('Staging file...', async () => {
+    await this.options.host.executeRepositoryAction('Staging ' + filePath, async () => {
       await this.options.repository.stageFile(repoRoot, filePath);
     }, undefined, 'local');
   }
@@ -480,7 +480,7 @@ export class RepoMessageHandlers {
   private async handleUnstageFile(payload: PayloadFor<'unstageFile'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const filePath = assertSafeRelativeGitPath(payload.file.path);
-    await this.options.host.executeRepositoryAction('Unstaging file...', async () => {
+    await this.options.host.executeRepositoryAction('Unstaging ' + filePath, async () => {
       await this.options.repository.unstageFile(repoRoot, filePath);
     }, undefined, 'local');
   }
@@ -497,7 +497,7 @@ export class RepoMessageHandlers {
     if (!confirmed) return;
     const tracked = payload.file.indexStatus !== '?' && payload.file.workTreeStatus !== '?';
     const stagedAddition = payload.file.indexStatus === 'A';
-    await this.options.host.executeRepositoryAction('Discarding changes...', async () => {
+    await this.options.host.executeRepositoryAction('Discarding changes in ' + filePath, async () => {
       await this.options.repository.discardFile(repoRoot, filePath, tracked, stagedAddition);
     }, undefined, 'local');
   }

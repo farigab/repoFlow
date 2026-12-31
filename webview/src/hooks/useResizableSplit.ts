@@ -1,57 +1,74 @@
-import { useCallback, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { vscode } from '../vscode';
 
-const CLAMP_MIN = 20;
-const CLAMP_MAX = 80;
-const STACKED_BREAKPOINT = 1180;
+const min = 20;
+const max = 80;
+const stackedQuery = '(max-width: 1180px)';
+const clamp = (n: number) => Math.max(min, Math.min(max, n));
 
-export function useResizableSplit(defaultLeftPercent = 62, defaultTopPercent = 55) {
-    const key = 'repoFlow.split.v1';
-    const read = (axis: string, fallback: number) => {
-        try {
-            const n = Number(localStorage.getItem(key + axis));
-            return n >= CLAMP_MIN && n <= CLAMP_MAX ? n : fallback;
-        } catch { return fallback; }
-    };
-    const [leftPercent, setLeftPercent] = useState(() => read('left', defaultLeftPercent));
-    const [topPercent, setTopPercent] = useState(() => read('top', defaultTopPercent));
+export function useResizableSplit(defaultLeft = 62, defaultTop = 45) {
     const containerRef = useRef<HTMLElement>(null);
-    const dragging = useRef(false);
-
-    const onDividerMouseDown = useCallback((e: React.MouseEvent) => {
-        e.preventDefault();
-        dragging.current = true;
-
-        const isStacked = window.innerWidth <= STACKED_BREAKPOINT;
-        document.body.style.cursor = isStacked ? 'row-resize' : 'col-resize';
-        document.body.style.userSelect = 'none';
-
-        let size: number | undefined;
-        const onMouseMove = (ev: MouseEvent) => {
-            if (!dragging.current || !containerRef.current) {
-                return;
-            }
-            const rect = containerRef.current.getBoundingClientRect();
-            if (isStacked) {
-                const pct = ((ev.clientY - rect.top) / rect.height) * 100;
-                setTopPercent(size = Math.min(CLAMP_MAX, Math.max(CLAMP_MIN, pct)));
-            } else {
-                const pct = ((ev.clientX - rect.left) / rect.width) * 100;
-                setLeftPercent(size = Math.min(CLAMP_MAX, Math.max(CLAMP_MIN, pct)));
-            }
+    const [stacked, setStacked] = useState(() => matchMedia(stackedQuery).matches);
+    const [sizes, setSizes] = useState(() => {
+        const read = (axis: string, fallback: number) => {
+            const key = 'repoFlow.split.v1' + axis;
+            let n = Number(vscode.getState<Record<string, unknown>>()?.[key]);
+            try { if (!Number.isFinite(n)) n = Number(localStorage.getItem(key)); } catch { /* In-memory fallback. */ }
+            return n >= min && n <= max ? n : fallback;
         };
-
-        const onMouseUp = () => {
-            dragging.current = false;
-            try { if (size) localStorage.setItem(key + (isStacked ? 'top' : 'left'), String(size)); } catch { /* Storage unavailable. */ }
-            document.body.style.cursor = '';
-            document.body.style.userSelect = '';
-            document.removeEventListener('mousemove', onMouseMove);
-            document.removeEventListener('mouseup', onMouseUp);
-        };
-
-        document.addEventListener('mousemove', onMouseMove);
-        document.addEventListener('mouseup', onMouseUp);
+        return { left: read('left', defaultLeft), top: read('top', defaultTop) };
+    });
+    useEffect(() => {
+        const media = matchMedia(stackedQuery);
+        const update = () => setStacked(media.matches);
+        media.addEventListener('change', update);
+        return () => media.removeEventListener('change', update);
     }, []);
-
-    return { leftPercent, topPercent, containerRef, onDividerMouseDown };
+    const axis = stacked ? 'top' : 'left';
+    const value = sizes[axis];
+    const reset = () => resize(stacked ? defaultTop : defaultLeft);
+    function resize(percent: number) {
+        if (!Number.isFinite(percent)) return;
+        const next = clamp(Math.round(percent * 10) / 10);
+        const key = 'repoFlow.split.v1' + axis;
+        setSizes(old => ({ ...old, [axis]: next }));
+        vscode.setState({ ...vscode.getState<object>(), [key]: next });
+        try { localStorage.setItem(key, String(next)); } catch { /* Webview state still works. */ }
+    }
+    const drag = useRef<number | null>(null);
+    function move(event: PointerEvent<HTMLDivElement>) {
+        if (!event.currentTarget.hasPointerCapture(event.pointerId) || !containerRef.current) return;
+        const box = containerRef.current.getBoundingClientRect();
+        const next = clamp(100 * (stacked ? (event.clientY - box.top) / box.height : (event.clientX - box.left) / box.width));
+        drag.current = next;
+        containerRef.current.style.setProperty('--layout-' + axis, next + '%');
+    }
+    const divider = {
+        role: 'separator', tabIndex: 0, title: 'Resize panels · Arrow keys to resize · Double-click to reset',
+        'aria-label': 'Resize History', 'aria-valuemin': min, 'aria-valuemax': max,
+        'aria-valuenow': value, 'aria-valuetext': value + '% History',
+        'aria-orientation': stacked ? 'horizontal' as const : 'vertical' as const,
+        onDoubleClick: reset,
+        onPointerDown(event: PointerEvent<HTMLDivElement>) {
+            if (event.button !== 0) return;
+            drag.current = null;
+            event.currentTarget.setPointerCapture(event.pointerId);
+        },
+        onPointerMove: move,
+        onLostPointerCapture() {
+            if (drag.current !== null) resize(drag.current);
+            drag.current = null;
+        },
+        onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+            const step = event.shiftKey ? 10 : 2;
+            if (event.key === (stacked ? 'ArrowDown' : 'ArrowRight')) resize(value + step);
+            else if (event.key === (stacked ? 'ArrowUp' : 'ArrowLeft')) resize(value - step);
+            else if (event.key === 'Home') resize(min);
+            else if (event.key === 'End') resize(max);
+            else if (event.key === 'Enter') reset();
+            else return;
+            event.preventDefault();
+        }
+    };
+    return { leftPercent: sizes.left, topPercent: sizes.top, containerRef, divider };
 }

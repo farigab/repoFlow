@@ -1,3 +1,4 @@
+import { useScrollMemory } from '../hooks/useScrollMemory';
 import { listPreferences } from './pullSession';
 import { MarkdownPreview } from './MarkdownPreview';
 import type { HubPage, PullAction, SavedSearch } from '../../../src/shared/protocol';
@@ -73,7 +74,7 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
     const [data, setData] = useState<GitHubPage | undefined>(initial);
     const [refresh, setRefresh] = useState(0);
     const [chunk, setChunk] = useState(1);
-    const [page, setPage] = useState(1);
+    const [page, setPage] = useState(preferences?.page ?? 1);
     const [query, setQuery] = useState(preferences?.query ?? '');
     const [settledQuery, setSettledQuery] = useState(preferences?.query ?? '');
     useEffect(() => {
@@ -82,7 +83,7 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
     }, [query]);
     const [state, setState] = useState<PullState>(preferences?.state ?? 'open');
     const [filter, setFilter] = useState(preferences?.filter ?? 0);
-    useEffect(() => { listPreferences.set(initialRoot, { query, state, filter }); }, [query, state, filter]);
+    useEffect(() => { listPreferences.set(initialRoot, { query, state, filter, page }); }, [query, state, filter, page]);
     const [loading, setLoading] = useState(!skipRequest.current);
     const selected = data?.selected ?? choice;
     // History refreshes independently. Use its repository only when opening this screen.
@@ -251,6 +252,8 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
         if (selected && hover && prefetched && 'details' in prefetched) rememberDetail(activityKey(selected.slug, hover), prefetched);
     }, [hover, prefetched, selected]);
     const [opened, setOpened] = useState<number>();
+    useScrollMemory(opened ? undefined : JSON.stringify(['github', account, selected?.slug ?? initialRoot,
+        compose ? 'compose' : dashboard ? 'dashboard' : hub ?? 'list', state, filter, query, page, offset]), true);
     function rememberPosition(number?: number) {
         returnTo.current = { top: list.current?.closest('main')?.scrollTop ?? 0, number };
     }

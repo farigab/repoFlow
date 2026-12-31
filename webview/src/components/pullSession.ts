@@ -37,7 +37,7 @@ const cacheKey = (root: string, remote: string | undefined, state: PullState) =>
 let owner: string | undefined;
 
 export const reviewTabs = new Map<string, number>();
-export const listPreferences = new Map<string, { state: 'open' | 'merged' | 'closed'; query: string; filter: number }>();
+export const listPreferences = new Map<string, { state: 'open' | 'merged' | 'closed'; query: string; filter: number; page: number }>();
 
 export function changeAccount(account?: string) {
     if (!account || owner !== account) {

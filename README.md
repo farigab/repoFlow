@@ -80,6 +80,10 @@ Git Graph Explorer runs repository operations through the local Git CLI. Fetch, 
 
 ## History tools
 
+- **Focus Mode** under **More Actions** follows the first parent of each commit on a local or remote branch. The checkout stays unchanged. Choose **Exit focus** to restore full History.
+- Drag the divider between History and the sidebar, or focus it and press the arrow keys. Hold Shift for larger steps. Double-click or press Enter to reset. Horizontal and vertical layouts remember their sizes independently.
+- Scroll positions are remembered within the Webview. Background refreshes keep the selected commit open. Running Git operations appear individually with their action labels.
+
 - **Git Bisect** in **More Actions** starts with HEAD as bad. Choose a known good ancestor, test each checkout, then use **Git Bisect** in the status banner to mark it good, bad or skipped. Reset to return to the original checkout.
 - **Cherry-pick Preview** in a commit's context menu simulates a single commit and opens file comparisons in VS Code. Apply from a clean checkout. Merge commits requiring a mainline parent and multiple-commit sequences are outside this preview.
 - **Submodule Manager** in **More Actions** lists top-level submodules. Open an initialized module in another window, synchronize its configured URL or check out the revision recorded by the parent repository.
