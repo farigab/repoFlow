@@ -44,6 +44,7 @@
 
 ### Local changes
 
+- **Fixed:** Clicking **Uncommitted changes** again closes **Local Changes**, even after viewing a commit. A Webview test covers opening, closing and reopening the panel.
 - **Added:** Open **Git Ignore Manager** from Explorer, History or an untracked file in Local Changes. Preview file, folder, extension or custom rules before adding them to the root `.gitignore`. Tracked files stay in the index.
 - **Added:** Select files with checkboxes, Ctrl/Cmd-click or Shift-click. Drag selections between Staged and Unstaged, stage or unstage folders, group by file type and inspect tracked line changes on demand.
 - **Added:** Smart Commit warns about potentially sensitive filenames and blocks Copilot drafts when these paths are staged. Discard All summarizes staged, unstaged and conflicted files.
@@ -75,6 +76,7 @@
 
 ### Reliability and performance
 
+- **Fixed:** The extension now compiles decorators for ES2022 to prevent an activation failure in VS Code. VSIX validation now checks the packaged JavaScript entry point for syntax errors.
 - Git Graph Explorer blocks overlapping writes in the same checkout while allowing reads and operations in other repositories. The busy indicator stays visible until all active operations finish.
 - History detects branch switches from the terminal, including in linked worktrees and during background fetches. It also checks HEAD when the window regains focus.
 - The GitHub PR list keeps existing results during temporary outages and retries after 3, 10 and 30 seconds. Failed reads can resume when connectivity returns. The extension respects rate limits and never automatically replays writes.

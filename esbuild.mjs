@@ -15,6 +15,7 @@ for (const pkg of ['@fontsource-variable/inter', '@fontsource/jetbrains-mono', '
 
 const sharedOptions = {
   bundle: true,
+  target: 'es2022',
   sourcemap: watch,
   minify: !watch,
   logLevel: 'info',

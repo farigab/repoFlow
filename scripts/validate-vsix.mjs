@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { promisify } from 'node:util';
+import { Script } from 'node:vm';
 import yauzl from 'yauzl';
 
 const manifest = JSON.parse(await readFile('package.json', 'utf8'));
 const assets = JSON.parse(await readFile('out-test/webview-assets.json', 'utf8'));
+const entryPoint = manifest.main.replace(/^\.\//, '');
 const expected = new Set([
-  manifest.main.replace(/^\.\//, ''), manifest.icon, 'media/hero.svg', 'LICENSE.txt',
+  entryPoint, manifest.icon, 'media/hero.svg', 'LICENSE.txt',
   'dist/webview/index.js', 'dist/webview/index.css',
   ...assets.map(name => 'dist/webview/' + name),
   ...(await readdir('dist/licenses')).map(name => 'dist/licenses/' + name)
@@ -43,6 +45,9 @@ await new Promise((resolve, reject) => {
         assert(identity?.includes(key + '="' + value + '"'), 'VSIX identity mismatch: ' + key);
       }
     } else if (name.startsWith('extension/') && expected.has(name.slice(10))) {
+      if (name === 'extension/' + entryPoint) {
+        new Script(content.toString('utf8'), { filename: name });
+      }
       assert(content.equals(await readFile(name === 'extension/LICENSE.txt' ? 'LICENSE' : name.slice(10))), 'Stale or corrupt asset: ' + name);
     }
   }

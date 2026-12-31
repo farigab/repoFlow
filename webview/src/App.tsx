@@ -405,7 +405,9 @@ export function App() {
     }, []);
 
     const handleSelectUncommitted = useCallback((): void => {
-        setIsUncommittedSelected(true);
+        setIsUncommittedSelected(selected => !selected);
+        setIsCommitDetailsOpen(false);
+        setSelectedCommit(null);
         requestedCommitHashRef.current = undefined;
         setSelectedCommitHash(undefined);
     }, []);

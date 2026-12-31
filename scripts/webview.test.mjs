@@ -115,3 +115,15 @@ test('untracked files open Git Ignore Manager for the current repository', async
   const action = await page.evaluate(() => window.messages.find(message => message.type === 'workspaceTool'));
   assert.deepEqual(action.payload, { root: '/demo', tool: 'ignore', path: 'debug.log' });
 });
+
+test('Uncommitted changes toggles Local Changes on repeated clicks', async t => {
+  const page = await open(t, 'ignore');
+  const row = page.locator('.graph-row--working');
+  const panel = page.locator('.changes-scroll');
+  await row.click();
+  await panel.waitFor();
+  await row.click();
+  await panel.waitFor({ state: 'detached' });
+  await row.click();
+  await panel.waitFor();
+});
