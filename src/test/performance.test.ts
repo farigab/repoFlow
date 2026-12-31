@@ -1,3 +1,6 @@
+import { withGitWrite, writeCommand } from '../infrastructure/git/GitWrites';
+import { GitCache } from '../infrastructure/git/GitCache';
+import { SharedGitReads } from '../infrastructure/git/SharedGitReads';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -118,4 +121,86 @@ test('PR audits receive full available patches and reject obsolete branch pairs'
   assert.equal((await pullFiles(api, 2, 'head', 'base')).files[0].patch?.length, 12000);
   assert.equal((await pullFiles(api, 2, 'head', 'base', true)).files[0].patch, patch);
   await assert.rejects(pullFiles(api, 2, 'head', 'changed', true), /Pull request changed/);
+});
+
+test('shared Git reads stay alive for a second view and cancel after the last subscriber', async () => {
+  const reads = new SharedGitReads<string>(1000);
+  const a = new AbortController(), b = new AbortController();
+  let calls = 0;
+  let stopped = false;
+  const load = (signal: AbortSignal) => {
+    calls++;
+    return new Promise<string>((_, reject) => signal.addEventListener('abort', () => {
+      stopped = true;
+      reject(signal.reason);
+    }));
+  };
+  const first = reads.get('root', load, a.signal);
+  const other = reads.get('root', load, b.signal);
+  a.abort();
+  await assert.rejects(first, { name: 'AbortError' });
+  assert.equal(stopped, false);
+  b.abort();
+  await assert.rejects(other, { name: 'AbortError' });
+  assert.equal(stopped, true);
+  assert.equal(calls, 1);
+  assert.equal(await reads.get('root', async () => 'fresh'), 'fresh');
+});
+
+test('Git read invalidation isolates late results, failures and different repositories', async () => {
+  const reads = new SharedGitReads<string>(1000);
+  const old = reads.get('one', async () => 'old');
+  reads.clear();
+  assert.equal(await reads.get('one', async () => 'new'), 'new');
+  await old;
+  assert.equal(await reads.get('one', async () => 'unexpected'), 'new');
+  await assert.rejects(reads.get('two', async () => { throw new Error('failed'); }));
+  assert.equal(await reads.get('two', async () => 'retry'), 'retry');
+});
+
+test('writes exclude other operations on the same checkout and release even on failure', async () => {
+  let release!: () => void;
+  const paused = new Promise<void>(resolve => { release = resolve; });
+  const first = withGitWrite('repo', 'checkout', async () => {
+    await withGitWrite('repo', 'stash', async () => 1);
+    await paused;
+    throw new Error('checkout failed');
+  });
+  await assert.rejects(withGitWrite('./repo', 'push', async () => 2), /busy with checkout/);
+  assert.equal(await withGitWrite('other', 'commit', async () => 3), 3);
+  release();
+  await assert.rejects(first, /checkout failed/);
+  assert.equal(await withGitWrite('repo', 'commit', async () => 4), 4);
+  assert.equal(writeCommand(['--literal-pathspecs', 'add']), 'add');
+  assert.equal(writeCommand(['--no-optional-locks', 'status']), undefined);
+  assert.equal(writeCommand(['worktree', 'list']), undefined);
+});
+
+test('bounded analysis cache evicts oldest entries and keeps replacements', () => {
+  const cache = new GitCache<number>(10000, 2);
+  cache.set('a', 1);
+  cache.set('b', 2);
+  cache.set('a', 3);
+  cache.set('c', 4);
+  assert.equal(cache.get('b'), undefined);
+  assert.equal(cache.get('a'), 3);
+});
+
+test('temporary GitHub failures retry shared reads only, never mutations or rate limits', async () => {
+  let requests = 0;
+  const pool = new GitHubRequests(() => {}, async () => {
+    requests++;
+    return new Response('', { status: requests === 2 ? 200 : 503 });
+  });
+  const results = await Promise.all([pool.request(url, {}), pool.request(url, {})]);
+  assert.ok(results.every(r => r.ok));
+  assert.equal(requests, 2);
+  assert.equal((await pool.request(url, { method: 'POST' })).status, 503);
+  assert.equal(requests, 3);
+  const limited = new GitHubRequests(() => {}, async () => {
+    requests++;
+    return new Response('', { status: 503, headers: { 'retry-after': '60' } });
+  });
+  await limited.request(url, {});
+  assert.equal(requests, 4);
 });

@@ -50,7 +50,7 @@ export function fileInfo(file: PullFile): PullFile {
 export async function details(api: Api, number: number) {
   if (!Number.isSafeInteger(number) || number < 1) throw new Error('Invalid PR number.');
   const path = '/pulls/' + number;
-  type Pull = { changed_files: number; comments: number; review_comments: number; title: string; body: string | null; head: { sha: string; ref: string }; base: { ref: string; sha: string };
+  type Pull = { auto_merge?: unknown; changed_files: number; comments: number; review_comments: number; title: string; body: string | null; head: { sha: string; ref: string }; base: { ref: string; sha: string };
     state: 'open' | 'closed'; draft: boolean; merged: boolean; mergeable: boolean | null; mergeable_state: string };
   const [initial, settings] = await Promise.all([
     api(path).then(response => response.json() as Promise<Pull>),
@@ -71,7 +71,7 @@ export async function details(api: Api, number: number) {
   if (settings.allow_rebase_merge !== false) methods.push('rebase');
   const state: PullState = pull.merged ? 'merged' : pull.state;
   return { baseSha: pull.base.sha, methods, state, draft: pull.draft, sha: pull.head.sha, head: pull.head.ref, base: pull.base.ref,
-    mergeable: pull.mergeable, mergeState: pull.mergeable_state, title: pull.title, body: pull.body ?? '', fileCount: pull.changed_files,
+    autoMerge: !!pull.auto_merge, allowAutoMerge: settings.allow_auto_merge, mergeable: pull.mergeable, mergeState: pull.mergeable_state, title: pull.title, body: pull.body ?? '', fileCount: pull.changed_files,
     commentCount: pull.comments + pull.review_comments };
 }
 

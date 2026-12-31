@@ -1,27 +1,55 @@
 # Changelog
 
+## 1.4.8 - 2026-12-31
+
+### History and navigation
+
+- **Added:** Choose **Focus** beside the branch summary or **Focus Mode** in the History command palette to follow the first-parent history of a local or remote branch without checking it out. The status bar shows the focused branch. Select its name to switch focus or use **×** to restore the full graph.
+- **Changed:** History, Local Changes, commit details and GitHub views remember scroll positions during navigation. The pull request list also remembers the current page.
+- **Changed:** Resize the History split with a pointer or arrow keys. Horizontal and vertical layouts remember their sizes independently. Double-click the divider or press Enter to reset it.
+
+### Performance and feedback
+
+- **Changed:** Background refreshes keep the selected commit open, even outside the visible history, and avoid fetching its details again.
+- **Added:** Concurrent Git operations have individual progress indicators. File actions show the affected path and batch staging shows the file count.
+- **Added:** Visual regression tests compare History and Local Changes in light and dark themes. Automated tests also cover first-parent history, selection during refresh, concurrent progress, scroll restoration and panel sizing.
+
+## Included commits - 1.4.8
+
+- [3c497f8](https://github.com/farigab/repoFlow/commit/3c497f82b26500383494dd133c95c517fabfb16b) - feat: move Focus Mode to the History branch status bar
+- [ae3beab](https://github.com/farigab/repoFlow/commit/ae3beabfcdcac31dc73855740b0b19941839570f) - chore: prepare 1.4.8 and document included changes
+- [de3cf28](https://github.com/farigab/repoFlow/commit/de3cf28d95d1b066a99e89422a6e79afecbc1274) - feat: add branch focus, preserve navigation and show individual Git operations
+
 ## 1.4.7 - 2026-12-30
 
 ### GitHub and pull requests
 
+- **Added:** Browse releases, draft or publish from an existing tag, and optionally rewrite GitHub release notes with Copilot.
+- **Added:** Review an excerpt from a failed GitHub Actions job before sending it to Copilot for analysis.
+- **Changed:** The PR list remembers filters and search terms during the session. Each PR remembers its last tab. The refresh icon now sits beside **Open on GitHub**.
+
+- **Added:** Actions, issues, linked branches, saved filters, activity notifications, merge readiness and a mark-viewed action in native PR diffs.
 - **Added:** Browse open PRs across repositories in the **Workspace** dashboard. VS Code notifies you about comments, approvals and failed checks on your PRs in the active repository.
 - **Added:** Composer and discussion drafts survive restarts. Disconnecting clears the current account's drafts in this workspace.
 
 - **Added:** Pin PRs to the top of a repository, track viewed files from the list, and see new comments, approvals, and review requests after the initial sync. Open a PR to mark its activity as read.
 - **Changed:** Returning from a PR restores filters, search, page, focus, and scroll position. Recent lists stay available while refreshing or retrying a temporary network failure.
 - **Added:** Connect through VS Code from the GitHub button beside Search in History. The button turns green when connected. RepoFlow restores the session silently and remembers when you disconnect.
-- **Added:** The GitHub badge counts direct review requests for the current repository. History checks for new requests every two to eight minutes while visible and focused. The branch tree shows matching open PR numbers.
+- **Added:** The GitHub badge counts direct review requests for the current repository. History checks for new requests every two to eight minutes while visible and focused. Branch tooltips show matching open PR numbers.
 - **Added:** Choose a repository and remote, switch between **Open**, **Merged**, and **Closed**, and search by title or number. Filter by author or review request, copy links, or open PRs in the browser. Results show the most recently updated PRs first in pages of 30.
 - **Fixed:** Switching repositories or remotes refreshes the PR list without reopening GitHub. Refreshing the same repository keeps the current list visible.
 
 ### Creating pull requests
 
-- **Changed:** The **New pull request** shortcut in History opens the GitHub composer directly. **Open Pull Request in Browser** remains available in the History overflow menu.
-- **Added:** Both forms load repository templates, support Markdown editing and preview, and warn when the source and target branches match. RepoFlow remembers the selected template.
+- **Changed:** The **New pull request** shortcut in History opens the GitHub composer directly. The separate browser form has been removed.
+- **Added:** The composer loads repository templates, supports Markdown editing and preview, and warns when the source and target branches match. RepoFlow remembers the selected template.
 - **Added:** The GitHub composer compares published branches, flags duplicate PRs, and lets you select reviewers, assignees, and labels.
 - **Added:** Ask Copilot to draft a title and description or review the proposed changes before publishing. You can inspect suggestions before applying them.
 
 ### Reviewing and merging
+
+- **Added:** Enable or disable auto-merge with confirmation where supported. Merge readiness shows related open PRs on the base branch to help identify dependencies.
+- **Changed:** Review progress shows both the viewed file count and percentage.
 
 - **Added:** Review all available text patches with Copilot. Large reviews ask for confirmation before sending multiple batches.
 - **Changed:** Large file lists render rows on demand. Use the arrow keys, Home and End to navigate PR titles and commit files.
@@ -33,21 +61,71 @@
 - **Fixed:** SVG files open as XML diffs by default. Use the image action to compare them visually. Raster images open side by side.
 - **Added:** Check out a PR on a separate local branch or confirm a merge using a repository-supported method. Merge requests verify the reviewed commit before proceeding.
 
+### Local changes
+
+- **Fixed:** Clicking **Uncommitted changes** again closes **Local Changes**, even after viewing a commit. A Webview test covers opening, closing and reopening the panel.
+- **Added:** Open **Git Ignore Manager** from Explorer, History or an untracked file in Local Changes. Preview file, folder, extension or custom rules before adding them to the root `.gitignore`. Tracked files stay in the index.
+- **Added:** Select files with checkboxes, Ctrl/Cmd-click or Shift-click. Drag selections between Staged and Unstaged, stage or unstage folders, group by file type and inspect tracked line changes on demand.
+- **Added:** Smart Commit warns about potentially sensitive filenames and blocks Copilot drafts when these paths are staged. Discard All summarizes staged, unstaged and conflicted files.
+
 ### History tools
 
+- **Added:** Start **Git Bisect** from More Actions or the Command Palette. Mark revisions as good, bad or skipped from the History banner, copy the first bad commit hash and reset to the original checkout.
+- **Added:** **Cherry-pick Preview** shows the changes and potential conflicts of a single non-merge commit in the native diff editor. Applying the commit requires a clean checkout and a matching target revision.
+- **Added:** **Submodule Manager** lists top-level submodules and their recorded revision status. Initialize or update a module, sync its URL or open it in another VS Code window.
+- **Added:** Explore a year of commit activity by day, compare a file or selection with the clipboard, and browse file or line revisions in the Explorer timeline.
+- **Changed:** History groups related menu actions and shows shortcut hints. Repository settings include category search and a link to extension preferences.
+
+- **Added:** Native range staging from Local Changes, Smart commit, revision comparison, file and line history, full-file blame, previous revision and GitHub permalinks.
 - **Added:** Press Alt+/ to search the **Command Palette**. Browse files at a commit with **Time Machine** without checking it out.
-- **Added:** Draft a commit subject with Copilot using staged changes and recent commit messages.
+- **Changed:** Copilot commit message drafting is now available only in **Smart commit** via **Draft with Copilot**. Removed the duplicate action from the History menu and command palette.
 - **Added:** **Branch Cleanup** finds merged or inactive local branches and branches without an upstream. Only branches merged into HEAD and not checked out in a worktree are eligible for deletion after confirmation.
 - **Changed:** **Undo Center** filters recent operations and previews files. Reset verifies that the reflog entry still points to the confirmed commit.
 
 ### Branches, conflicts, and rebase
 
+- **Added:** **Merge Preview** shows incoming commits, fast-forward availability, changed files and potential conflicts before merging a branch or commit. Inspect the simulated result in the native diff editor. The extension rechecks both revisions before merging.
+- **Added:** Branch Health highlights inactive, merged, diverged and untracked branches. Quick Switch returns to the previous local branch. Checkout can stash changes, including untracked files, for manual recovery.
+- **Added:** Cherry-pick multiple commits in parent-first order and save manual checkpoints. Automatic checkpoints preserve committed history before resets, amends, drops and multi-commit cherry-picks.
+- **Added:** Configure protected branch names or prefixes to block direct commits, deletions and force pushes from the extension.
+- **Changed:** Removed branch group and folder counts. Only outgoing and incoming commit counts appear beside branch names.
+
+- **Changed:** Branch comparison highlights commits unique to each side.
 - **Changed:** Branch creation now offers **Feature** (`feature/`) and **Custom** in place of **Feat** and **Other**.
 - **Added:** Delete nested local branches from a folder after confirmation. The current branch and remote branches are preserved.
 - **Added:** Ask Copilot to suggest resolutions for multiple text conflicts during a merge or rebase. Review each diff, apply selected changes, mark files resolved, and continue the operation. Binary conflicts remain manual.
 - **Fixed:** Restored progress reporting for standalone rebases.
 
+### Reliability and performance
+
+- **Fixed:** The extension now compiles decorators for ES2022 to prevent an activation failure in VS Code. VSIX validation now checks the packaged JavaScript entry point for syntax errors.
+- Git Graph Explorer blocks overlapping writes in the same checkout while allowing reads and operations in other repositories. The busy indicator stays visible until all active operations finish.
+- History detects branch switches from the terminal, including in linked worktrees and during background fetches. It also checks HEAD when the window regains focus.
+- The GitHub PR list keeps existing results during temporary outages and retries after 3, 10 and 30 seconds. Failed reads can resume when connectivity returns. The extension respects rate limits and never automatically replays writes.
+- Stage All and Unstage All update the index in one batch and skip unresolved conflicts.
+- Inline blame loads 512 lines at a time. Bounded caches and releasing graph data when History closes reduce memory use in large repositories.
+
+- History reuses graph connections when loading more commits or adding new commits in a straight line.
+- Views share cached history and commit details, combine concurrent branch and status reads, and cancel obsolete requests when no other view needs them.
+- Local Changes renders only nearby rows in file groups with more than 100 entries.
+- The webview loads GitHub, Smart Commit and the model picker on demand. Copilot model discovery starts when you open the picker.
+- **Output > Git Graph Explorer** flags Git commands taking at least one second with `[slow git]` and their duration.
+
 ### Interface and maintenance
+
+- **Changed:** Unified typography, spacing, headers, menus, dialogs and keyboard focus styles across the Webview. More Actions now groups commands by task and respects the available window height.
+- **Fixed:** Local Changes no longer clips the More Actions menu in narrow layouts.
+- **Added:** Git integration tests cover bisect, single-commit previews and submodule operations. A Webview test checks access to repository tools with Local Changes open.
+- Added browser tests for large file lists, multi-selection, Smart Commit, GitHub reconnection and rate limits.
+- CI and the Windows publishing script run automated checks and validate the VSIX manifest, bundled assets and license files. The publishing script uploads the exact package that passed validation.
+
+- **Removed:** The redundant Mini Graph view and its extra Git history queries. **Branches** and the built-in VS Code **Graph** remain available in Source Control.
+
+- **Added:** Local branch and commit favorites, recent repositories and branches, tag management, compact spacing and controls for notifications and prefetching.
+- **Changed:** Filter Local Changes by path, collapse file groups and open files in the editor. Theme icons and compact actions make long lists easier to scan.
+- **Changed:** Review discussion cards show the author and file context. Preview Markdown before posting and use **Hide bots** to focus on human replies.
+- **Changed:** Git Blame loads commit statistics on hover, reuses cached results and includes a **Copy SHA** action.
+- **Changed:** Simplified History actions, model selection, PR assignments, stash states, repository settings, branch management and blame hovers. Time Machine is available from commit details and the commit context menu.
 
 - **Changed:** History restores a cached preview, remembers panel sizes and indicates background sync. Hovering over a commit or PR title preloads its details.
 
@@ -59,6 +137,40 @@
 - **Changed:** Loading placeholders follow the layout of History, commit details, AI analysis, pull request forms and reviews, branch comparisons, and rebase plans and previews. They adapt to panel width and respect reduced-motion preferences.
 - **Fixed:** Stash, Worktrees, and Undo show their list layouts while Git responds and only display an empty state after a successful lookup.
 - **Changed:** Updated dependencies and CI workflows, added a security policy and Dependabot merge automation, and addressed CodeQL findings.
+
+## Included commits - 1.4.7
+
+- [b6cf523](https://github.com/farigab/repoFlow/commit/b6cf523a8d471bf9da5835926ec8914fe497e8a4) - feat: add Git Bisect, cherry-pick previews and submodule management, and unify Webview styles
+- [aa54646](https://github.com/farigab/repoFlow/commit/aa5464699a7f95f9b52cc0eedbe1e8035c61514a) - fix: restore extension activation and toggle Local Changes on repeated clicks
+- [65a64fd](https://github.com/farigab/repoFlow/commit/65a64fdc356c9ccb2d1493220802973cd5dbfd81) - feat: manage Git ignore rules and preview merges before applying them
+- [5b0a60c](https://github.com/farigab/repoFlow/commit/5b0a60c61ba9999573adce5c04873b52c9ab54ab) - feat: guard Git writes, recover GitHub reads and verify Webview and VSIX builds
+- [fd5b1d8](https://github.com/farigab/repoFlow/commit/fd5b1d898dc84720eea30d5bcb11184f3d8edfe9) - feat: expand branch safety, batch staging, history and GitHub workflows
+- [7366956](https://github.com/farigab/repoFlow/commit/7366956f83bcd9221c5d50ed21de1dc1a1515611) - perf: reuse graph layouts, share Git reads and load webview features on demand
+- [73b1237](https://github.com/farigab/repoFlow/commit/73b12374006ddac3ca1b73161b41c5e59d5acbc4) - refactor: keep Copilot commit message drafting in Smart Commit only
+- [a358956](https://github.com/farigab/repoFlow/commit/a35895657a9e3cc5c691b3fb65e96a8b3861c721) - docs: record Mini Graph removal in the 1.4.7 changelog
+- [962c92f](https://github.com/farigab/repoFlow/commit/962c92f8a81444cdd52bdf93abefcdf39b5c418f) - fix: remove redundant Mini Graph from Source Control
+- [2848f98](https://github.com/farigab/repoFlow/commit/2848f986071a98146d644c273c39853352e846dc) - fix: add missing Mini Graph view icon
+- [21747d4](https://github.com/farigab/repoFlow/commit/21747d48aa6fadf4a67d2b7ebb610ea153113772) - feat: expand Git history, smart commits and GitHub workflows
+- [b489ba2](https://github.com/farigab/repoFlow/commit/b489ba2aab70906a42b6d54afbe16bfcda723694) - feat: refine local changes, PR discussions, repository tools and Git blame
+- [198fab4](https://github.com/farigab/repoFlow/commit/198fab480bb895cfed5b0c2f7b8521ee245f1578) - fix automerge
+- [b73eef5](https://github.com/farigab/repoFlow/commit/b73eef5db592aca8bde59c7917cf7febf2b4315c) - Merge pull request #43 from farigab/dependabot/npm_and_yarn/npm_and_yarn-eecaf74772
+- [107e989](https://github.com/farigab/repoFlow/commit/107e98920d99a74e53e8a8a2e0dee1f6589887d4) - auto merge
+- [e56ce70](https://github.com/farigab/repoFlow/commit/e56ce706891e45ec52d0c1e3fc207ea2f58c3f5c) - feat: add history tools, workspace PR dashboard and Copilot reviews
+- [a61c380](https://github.com/farigab/repoFlow/commit/a61c380a5a8cec912a64ae0c64172229481fb9f1) - perf: streamline history refreshes, GitHub requests and loading states
+- [8bbc805](https://github.com/farigab/repoFlow/commit/8bbc805dd0107915cd8d61f3f6f57e2135d787b6) - feat: conexão com github API
+- [09a773e](https://github.com/farigab/repoFlow/commit/09a773e3ba4ca6c4a8278d3b5fc829588b90cf8d) - deps: bump minimatch
+- [c01e683](https://github.com/farigab/repoFlow/commit/c01e68396fb710337d8ba5742c24b4cab0469c3f) - feat(pr): remember template selection
+- [8580546](https://github.com/farigab/repoFlow/commit/85805462efed03e492eab5b3812e00902326b37e) - feat(pr): add repository templates and Markdown preview
+- [33c4625](https://github.com/farigab/repoFlow/commit/33c46250cc2d9199233067823e41d435f9195267) - auto-merge
+- [96a9052](https://github.com/farigab/repoFlow/commit/96a90522eb9788c8251b1e0d08331753b1956d2a) - security.md
+- [ae927bf](https://github.com/farigab/repoFlow/commit/ae927bffd196654d1c41540092bedea6faf3acf3) - fix dependencies
+- [2cd7609](https://github.com/farigab/repoFlow/commit/2cd760941b5f2c7698faf8cb53dc536b50b230df) - Restore standalone rebase progress reporting
+- [061da94](https://github.com/farigab/repoFlow/commit/061da9447938963f1bdca0c10106e90cc576eada) - Fix CodeQL security findings
+- [40e440d](https://github.com/farigab/repoFlow/commit/40e440dedc5e46b3507315c378da25c6b68452dc) - ajuste no yml
+- [36f7d49](https://github.com/farigab/repoFlow/commit/36f7d496b76b643843820ae7e25a14abf6eb6fe6) - fixed possibly null
+- [00ed4a3](https://github.com/farigab/repoFlow/commit/00ed4a31af184c50a4393e378943725fe83e1b60) - Merge branch 'main' of https://github.com/farigab/repoFlow
+- [fb29d64](https://github.com/farigab/repoFlow/commit/fb29d6458cadd757172d3ae1fac32695de7bc611) - Merge pull request #42 from farigab/dependabot/npm_and_yarn/npm_and_yarn-678b280d76
+- [2fd3ecc](https://github.com/farigab/repoFlow/commit/2fd3ecc1993d61a05a6accdaf375aa5b9d32bf2a) - deps: bump cross-spawn
 
 ## 1.4.5 - 2026-12-20
 

@@ -1,3 +1,4 @@
+import { vscode as graphApi } from '../vscode';
 import { ViewState } from './ViewState';
 import { useHistoryWindow } from './graph/useHistoryWindow';
 import { HistoryColumns, HistoryRows } from './HistorySkeleton';
@@ -26,7 +27,6 @@ interface GraphCanvasProps {
     githubAccount?: string;
     onOpenGithub: () => void;
     onOpenPR: () => void;
-    onBrowserPR: () => void;
     onOpenDeleteBranches: () => void;
     onOpenStashModal: () => void;
     onOpenWorktreeModal: () => void;
@@ -49,7 +49,7 @@ export function GraphCanvas({
     onLoadMore,
     onOpenSettings,
     syncing, graphError, onRetry, activityCount, reviewCount, githubAccount, onOpenGithub,
-    onOpenPR, onBrowserPR,
+    onOpenPR,
     onOpenDeleteBranches,
     onOpenStashModal,
     onOpenWorktreeModal,
@@ -63,7 +63,8 @@ export function GraphCanvas({
 }: GraphCanvasProps) {
     const graphWidth = laneX(snapshot.maxLane) + GRAPH_INSET;
     const totalChanges = snapshot.localChanges.staged.length + snapshot.localChanges.unstaged.length + snapshot.localChanges.conflicted.length;
-    const hasUncommitted = totalChanges > 0;
+    const focus = snapshot.filters.focusRef;
+    const hasUncommitted = totalChanges > 0 && (!focus || snapshot.branches.some(branch => branch.current && branch.name === focus));
     const totalHeight = snapshot.rows.length * GRAPH_ROW_HEIGHT + (hasUncommitted ? GRAPH_ROW_HEIGHT : 0);
 
     const viewportRef = useRef<HTMLDivElement>(null);
@@ -206,12 +207,12 @@ export function GraphCanvas({
                     <h2>History</h2>
                     <span>{snapshot.rows.length}{snapshot.hasMore ? '+' : ''} commit{snapshot.rows.length === 1 ? '' : 's'}</span>
                 </div>
-                <GraphToolbar syncing={syncing} repoRoot={snapshot.repoRoot} hash={selectedCommitHash ?? snapshot.rows[0]?.commit.hash}
+                <GraphToolbar syncing={syncing} repoRoot={snapshot.repoRoot} hash={selectedCommitHash}
                     activityCount={activityCount} reviewCount={reviewCount}
                     githubAccount={githubAccount}
                     onOpenGithub={onOpenGithub}
                     onSearch={openSearch}
-                    onOpenPR={onOpenPR} onBrowserPR={onBrowserPR}
+                    onOpenPR={onOpenPR}
                     onOpenWorktreeModal={onOpenWorktreeModal}
                     onOpenStashModal={onOpenStashModal}
                     onOpenBranchCompareModal={onOpenBranchCompareModal}
@@ -223,7 +224,8 @@ export function GraphCanvas({
             </header>
 
             {snapshot.cachedPreview ? <small role="status">Cached history · {new Date(snapshot.generatedAt).toLocaleString('en-US')}</small> :
-                <RepoStatusBanner status={snapshot.localChanges} onAction={onBannerAction} onOpenConflictFile={onOpenConflictFile} onResolveConflict={onResolveConflict} rebaseProgress={rebaseProgress} />}
+                <RepoStatusBanner focusRef={focus} onFocusChange={tool => graphApi.postMessage({ type: 'workspaceTool', payload: { root: snapshot.repoRoot, tool } })}
+                    status={snapshot.localChanges} onAction={onBannerAction} onOpenConflictFile={onOpenConflictFile} onResolveConflict={onResolveConflict} rebaseProgress={rebaseProgress} />}
 
             {graphError && <ViewState error message={graphError} action={onRetry} />}
             {!graphError && !snapshot.rows.length && !hasUncommitted &&

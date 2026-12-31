@@ -10,7 +10,7 @@ import {
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
+const dateFormatter = new Intl.DateTimeFormat('en-US', {
   dateStyle: 'medium',
   timeStyle: 'short'
 });
@@ -77,6 +77,7 @@ const BLAME_DECORATION = vscode.window.createTextEditorDecorationType({
 interface BlameCacheEntry {
   headHash: string;
   /** 0-based index → BlameEntry for line (lineNumber - 1) */
+  start: number;
   byLine: BlameEntry[];
 }
 
@@ -94,6 +95,7 @@ export class GitBlameController implements vscode.Disposable {
   private readonly blameCache = new Map<string, BlameCacheEntry>();
 
   /** commitHash → stats (stable: commit content never changes) */
+  private readonly pendingStats = new Map<string, Promise<void>>();
   private readonly statsCache = new Map<string, CommitStats>();
 
   /** repoRoot → { hash, remotes } */
@@ -125,6 +127,10 @@ export class GitBlameController implements vscode.Disposable {
         { scheme: 'file' },
         { provideHover: (doc, pos) => this.provideHover(doc, pos) },
       ),
+      vscode.commands.registerCommand('repoFlow.copyBlameHash', async (hash: string) => {
+        await vscode.env.clipboard.writeText(assertCommitHash(hash));
+        void vscode.window.setStatusBarMessage('Commit hash copied', 2000);
+      }),
       vscode.commands.registerCommand('repoFlow.openBlameCommitDiff', async (args: unknown) => {
         try {
           await this.openCommitDiff(args);
@@ -133,6 +139,10 @@ export class GitBlameController implements vscode.Disposable {
           this.output.appendLine(`[blame-diff] ${message}`);
           void vscode.window.showErrorMessage(`Git Graph Explorer: ${message}`);
         }
+      }),
+      vscode.workspace.onDidCloseTextDocument(doc => {
+        this.blameCache.delete(doc.uri.fsPath);
+        this.activeDecoration.delete(doc.uri.fsPath);
       }),
       vscode.workspace.onDidSaveTextDocument((doc) => {
         this.blameCache.delete(doc.uri.fsPath);
@@ -199,6 +209,7 @@ export class GitBlameController implements vscode.Disposable {
   // ── blame update ─────────────────────────────────────────────────────────
 
   private async updateBlame(editor: vscode.TextEditor): Promise<void> {
+    if (editor !== vscode.window.activeTextEditor) return;
     const doc = editor.document;
 
     if (doc.isUntitled || doc.uri.scheme !== 'file') {
@@ -214,6 +225,8 @@ export class GitBlameController implements vscode.Disposable {
     this.currentLine = line;
     this.currentEditor = editor;
 
+    const version = doc.version;
+    const current = () => editor === vscode.window.activeTextEditor && editor.selection.active.line === line && !doc.isClosed && doc.version === version;
     const filePath = doc.uri.fsPath;
 
     try {
@@ -224,19 +237,24 @@ export class GitBlameController implements vscode.Disposable {
       const cacheKey = filePath;
       let cached = this.blameCache.get(cacheKey);
 
-      if (cached?.headHash !== headHash) {
-        const entries = await this.repository.getBlame(repoRoot, relativeFilePath);
+      const start = Math.floor(line / 512) * 512;
+      if (cached?.headHash !== headHash || cached.start !== start) {
+        const entries = await this.repository.getBlame(repoRoot, relativeFilePath, start + 1);
 
+        if (!current()) return;
         const byLine: BlameEntry[] = [];
         for (const entry of entries) {
-          byLine[entry.lineNumber - 1] = entry;
+          byLine[entry.lineNumber - start - 1] = entry;
         }
 
-        cached = { headHash, byLine };
+        cached = { headHash, start, byLine };
+        this.blameCache.delete(cacheKey);
         this.blameCache.set(cacheKey, cached);
+        if (this.blameCache.size > 12) this.blameCache.delete(this.blameCache.keys().next().value!);
       }
 
-      const entry = cached.byLine[line];
+      if (!current()) return;
+      const entry = cached.byLine[line - start];
 
       // Line has no blame data — happens when the document has unsaved changes
       // and the cursor is on a new/modified line that git hasn't seen yet.
@@ -250,15 +268,9 @@ export class GitBlameController implements vscode.Disposable {
       }
 
       const config = await this.getRepoConfig(repoRoot, headHash);
-      const isUncommitted = entry.commitHash.startsWith(UNCOMMITTED_HASH_PREFIX);
-      const cachedStats = this.statsCache.get(entry.commitHash);
-
-      this.applyDecoration(editor, line, entry, config, repoRoot, relativeFilePath);
-
-      if (!cachedStats && !isUncommitted) {
-        void this.fetchStats(entry, repoRoot);
-      }
+      if (current()) this.applyDecoration(editor, line, entry, config, repoRoot, relativeFilePath);
     } catch (err) {
+      if (!current()) return;
       this.output.appendLine(`[blame] ${err instanceof Error ? err.message : String(err)}`);
       this.clearDecoration(editor);
     }
@@ -271,6 +283,7 @@ export class GitBlameController implements vscode.Disposable {
     try {
       const stats = await this.repository.getCommitStats(repoRoot, entry.commitHash);
       this.statsCache.set(entry.commitHash, stats);
+      if (this.statsCache.size > 256) this.statsCache.delete(this.statsCache.keys().next().value!);
     } catch {
       // stats are optional — swallow silently
     }
@@ -292,8 +305,8 @@ export class GitBlameController implements vscode.Disposable {
     }
 
     const author = truncate(entry.authorName.trim() || 'Unknown author', 24);
-    const summary = truncate(entry.commitMessage.trim(), 44);
-    const contentText = `${author} · ${formatRelativeDate(entry.committedAt)}${summary ? `  —  ${summary}` : ''}`;
+    const summary = truncate(entry.commitMessage.trim().split('\n')[0], 52);
+    const contentText = [author, formatRelativeDate(entry.committedAt), summary].filter(Boolean).join('  ·  ');
 
     const lineLength = editor.document.lineAt(line).text.length;
     const range = new vscode.Range(line, lineLength, line, lineLength);
@@ -334,10 +347,10 @@ export class GitBlameController implements vscode.Disposable {
 
   // ── hover provider ───────────────────────────────────────────────────────
 
-  private provideHover(
+  private async provideHover(
     document: vscode.TextDocument,
     position: vscode.Position,
-  ): vscode.Hover | undefined {
+  ): Promise<vscode.Hover | undefined> {
     const active = this.activeDecoration.get(document.uri.fsPath);
     if (active?.line !== position.line) {
       return undefined;
@@ -349,6 +362,14 @@ export class GitBlameController implements vscode.Disposable {
     }
 
     const { entry, config, repoRoot, filePath, blamedFilePath } = active;
+    // Only inspect the commit when the hover opens, sharing concurrent requests.
+    if (!this.statsCache.has(entry.commitHash)) {
+      const request = this.pendingStats.get(entry.commitHash) ?? this.fetchStats(entry, repoRoot)
+        .finally(() => this.pendingStats.delete(entry.commitHash));
+      this.pendingStats.set(entry.commitHash, request);
+      await request;
+      if (active !== this.activeDecoration.get(document.uri.fsPath)) return undefined;
+    }
     const stats = this.statsCache.get(entry.commitHash);
     const md = new vscode.MarkdownString('', true);
 
@@ -357,18 +378,18 @@ export class GitBlameController implements vscode.Disposable {
     md.appendMarkdown('**').appendText(entry.commitMessage.trim() || 'Untitled commit').appendMarkdown('**\n\n');
     md.value = md.value.replaceAll('&nbsp;', ' ');
     md.appendMarkdown('$(account) ').appendText(entry.authorName || 'Unknown author');
-    if (entry.authorEmail) md.appendMarkdown('  ·  ').appendText(entry.authorEmail);
-    md.appendMarkdown('  \n$(git-commit) `' + entry.commitHash.slice(0, 8) + '`  ·  ');
+    if (entry.authorEmail) md.appendMarkdown('  ·  `').appendText(entry.authorEmail.replaceAll('`', '')).appendMarkdown('`');
+    md.appendMarkdown('  \n$(git-commit) `' + entry.commitHash.slice(0, 8) + '`  ·  $(history) ');
     md.appendText(dateFormatter.format(new Date(entry.committedAt)));
 
     if (stats) {
       const files = `${countFormatter.format(stats.filesChanged)} file${stats.filesChanged === 1 ? '' : 's'} changed`;
-      md.appendMarkdown(`\n\n$(files) ${files}  ·  \`+${countFormatter.format(stats.insertions)}\`  \`−${countFormatter.format(stats.deletions)}\``);
+      md.appendMarkdown(`\n\n$(files) ${files}  ·  $(diff-added) ${countFormatter.format(stats.insertions)}  $(diff-removed) ${countFormatter.format(stats.deletions)}`);
     }
 
     md.appendMarkdown('\n\n---\n\n');
     md.appendMarkdown(this.buildLinksLine(entry, config, repoRoot, filePath, blamedFilePath));
-    md.isTrusted = { enabledCommands: ['repoFlow.revealCommit', 'repoFlow.openBlameCommitDiff'] };
+    md.isTrusted = { enabledCommands: ['repoFlow.revealCommit', 'repoFlow.openBlameCommitDiff', 'repoFlow.copyBlameHash'] };
     return new vscode.Hover(md, range);
   }
 
@@ -380,10 +401,10 @@ export class GitBlameController implements vscode.Disposable {
     blamedFilePath: string
   ): string {
     const ghUrl = buildGitHubCommitUrl(config.remotes, entry.commitHash);
-    const ghPart = ghUrl ? `[$(link-external) GitHub](${ghUrl})` : '';
+    const ghPart = ghUrl ? `[$(github) GitHub](${ghUrl})` : '';
 
     const revealArgs = encodeURIComponent(JSON.stringify([entry.commitHash]));
-    const revealPart = `[$(git-branch) Git Graph Explorer](command:repoFlow.revealCommit?${revealArgs})`;
+    const revealPart = `[$(git-branch) History](command:repoFlow.revealCommit?${revealArgs})`;
     const diffArgs = encodeURIComponent(JSON.stringify([{
       repoRoot,
       filePath,
@@ -392,7 +413,8 @@ export class GitBlameController implements vscode.Disposable {
     } satisfies BlameDiffCommandArgs]));
     const diffPart = `[$(diff) View diff](command:repoFlow.openBlameCommitDiff?${diffArgs})`;
 
-    return [revealPart, diffPart, ghPart].filter(Boolean).join('  ·  ');
+    const copyPart = '[$(copy) Copy SHA](command:repoFlow.copyBlameHash?' + revealArgs + ')';
+    return [revealPart, diffPart, copyPart, ghPart].filter(Boolean).join('  ·  ');
   }
 
   // ── cached accessors ─────────────────────────────────────────────────────

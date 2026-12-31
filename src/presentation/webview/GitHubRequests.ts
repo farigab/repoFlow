@@ -1,3 +1,4 @@
+import { setTimeout as wait } from 'node:timers/promises';
 type Entry = { body: ArrayBuffer; status: number; headers: Headers; time: number };
 type Flight = { controller: AbortController; users: number; promise: Promise<Entry> };
 export type RequestFn = (url: string, init: RequestInit) => Promise<Response>;
@@ -60,6 +61,21 @@ export class GitHubRequests {
     }
   }
 
+  // Retry only idempotent reads. Never bypass rate limits.
+  private async read(url: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
+    const send = () => this.transport(url, { ...init, signal });
+    try {
+      const response = await send();
+      if (![502, 503, 504].includes(response.status) || response.headers.has('retry-after')
+        || response.headers.get('x-ratelimit-remaining') === '0') return response;
+      await response.body?.cancel();
+    } catch (error) {
+      if (!(error instanceof TypeError) || signal.aborted) throw error;
+    }
+    await wait(500, undefined, { signal });
+    return send();
+  }
+
   readonly stream: RequestFn = (url, init) => this.run(init.signal ?? AbortSignal.timeout(30000), () => this.transport(url, init));
 
   readonly request = async (url: string, init: RequestInit, ttl = 0, version = ''): Promise<Response> => {
@@ -92,7 +108,7 @@ export class GitHubRequests {
       const promise = this.run(shared, async () => {
         const etag = cached?.headers.get('etag');
         if (etag) headers.set('If-None-Match', etag);
-        const response = await this.transport(url, { ...init, headers, signal: shared });
+        const response = await this.read(url, { ...init, headers }, shared);
         shared.throwIfAborted();
         if (cached && response.status === 304) {
           this.metrics.validated++;

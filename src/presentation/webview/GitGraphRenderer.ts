@@ -11,7 +11,7 @@ export function renderHtml(extensionUri: vscode.Uri, webview: vscode.Webview): s
     `img-src ${webview.cspSource} https: data:`,
     `style-src ${webview.cspSource} 'unsafe-inline'`,
     `font-src ${webview.cspSource} data:`,
-    `script-src 'nonce-${nonce}'`
+    `script-src 'nonce-${nonce}' 'strict-dynamic'`
   ].join('; ');
 
   return `<!DOCTYPE html>

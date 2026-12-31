@@ -1,3 +1,4 @@
+import { registerWorkspaceTools } from './presentation/commands/WorkspaceTools';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { CommitAnalysisService } from './application/analysis/CommitAnalysisService';
@@ -54,6 +55,7 @@ export function activate(context: vscode.ExtensionContext): void {
     showCollapseAll: true
   });
 
+  branchTreeProvider.rememberRepository = registerWorkspaceTools(context, repository, graphViewProvider, output, () => refreshCoordinator.requestRefresh('repo-command'));
   refreshCoordinator = new RefreshCoordinator({
     clearTransientCaches: () => repository.clearTransientCaches(),
     invalidateBlameCache: () => blameController.invalidateCache(),
@@ -83,7 +85,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   autoFetchService.start();
   registerGitWatchers(scope => {
-    if (scope === 'local' || !fetchCoordinator.isFetchActiveOrRecentlyCompleted()) {
+    if (scope === 'head' || scope === 'local' || !fetchCoordinator.isFetchActiveOrRecentlyCompleted()) {
       refreshCoordinator.requestRefresh(scope ?? 'git-watcher');
     }
   }, context.subscriptions);

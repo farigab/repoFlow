@@ -2,15 +2,12 @@ import { activityKey, rememberDetail, changeAccount, pullActivity } from './comp
 import { ViewState, useReadError } from './components/ViewState';
 import { HistorySkeleton } from './components/HistorySkeleton';
 import { FileTheme } from './components/FileIcon';
-import { startTransition, useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import type { BranchCompareResult, CommitAnalysisMode, CommitAnalysisModelOption, CommitAnalysisResult, CommitDetail, CommitFileChange, CommitSummary, DiffRequest, GraphFilters, GraphSnapshot, StashEntry, UndoEntry, WorkingTreeFile, WorktreeEntry } from '../../src/core/models';
-import { GitHubScreen } from './components/GitHubScreen';
 import type { ExtensionToWebviewMessage, GitHubAuth } from '../../src/shared/protocol';
 import type { RebasePlanItem } from './components/RebasePlannerModal';
 import { BranchCompareModal } from './components/BranchCompareModal';
-import { CommitAnalysisModelModal } from './components/CommitAnalysisModelModal';
 import { CommitDetails } from './components/CommitDetails';
-import { CreatePRModal } from './components/CreatePRModal';
 import { DeleteBranchesModal } from './components/DeleteBranchesModal';
 import { GraphCanvas } from './components/GraphCanvas';
 import { LocalChangesPanel } from './components/LocalChangesPanel';
@@ -23,6 +20,13 @@ import { UndoModal } from './components/UndoModal';
 import { WorktreeModal } from './components/WorktreeModal';
 import { useResizableSplit } from './hooks/useResizableSplit';
 import { vscode } from './vscode';
+
+import { PullListSkeleton } from './components/Skeleton';
+import './components/github.css';
+
+const GitHubScreen = lazy(() => import('./components/GitHubScreen.js').then(module => ({ default: module.GitHubScreen })));
+const CommitAnalysisModelModal = lazy(() => import('./components/CommitAnalysisModelModal.js').then(module => ({ default: module.CommitAnalysisModelModal })));
+const SmartCommit = lazy(() => import('./components/SmartCommit.js').then(module => ({ default: module.SmartCommit })));
 
 interface ContextMenuState {
     commit: CommitSummary;
@@ -55,7 +59,7 @@ export function App() {
     const [filters, setFilters] = useState<GraphFilters>(DEFAULT_FILTERS);
     const [selectedCommitHash, setSelectedCommitHash] = useState<string>();
     const [selectedCommit, setSelectedCommit] = useState<CommitDetail | null>(null);
-    const [busy, setBusy] = useState<{ value: boolean; label?: string }>({ value: false });
+    const [busy, setBusy] = useState<{ value: boolean; jobs: { id: number; label: string }[] }>({ value: false, jobs: [] });
     const [notification, setNotification] = useState<{ kind: 'info' | 'error'; message: string } | null>(null);
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
@@ -66,7 +70,6 @@ export function App() {
     const [reviewCount, setReviewCount] = useState(0);
     const [githubAuth, setGithubAuth] = useState<GitHubAuth>();
     const [startComposer, setStartComposer] = useState(false);
-    const [prOpen, setPrOpen] = useState(false);
     const [deleteBranchesOpen, setDeleteBranchesOpen] = useState(false);
     const [listFailure, setListFailure] = useState<{ request: string; message: string }>();
     const [stashOpen, setStashOpen] = useState(false);
@@ -126,6 +129,10 @@ export function App() {
             const message = event.data;
 
             switch (message.type) {
+                case 'preferences':
+                    document.body.classList.toggle('rf-compact', message.payload.compact);
+                    document.body.dataset.prefetch = String(message.payload.prefetch);
+                    return;
                 case 'syncing': setSyncing(message.payload); return;
                 case 'graphError':
                     setGraphError(message.payload.message);
@@ -163,6 +170,13 @@ export function App() {
                     return;
                 case 'graphSnapshot':
                     setGraphError('');
+                    if (activeRepoRootRef.current !== message.payload.repoRoot) {
+                        requestedCommitHashRef.current = undefined;
+                        setIsUncommittedSelected(false);
+                        setIsCommitDetailsOpen(false);
+                        setSelectedCommit(null);
+                        setSelectedCommitHash(undefined);
+                    }
                     activeRepoRootRef.current = message.payload.repoRoot;
                     setSnapshot(message.payload);
                     setFilters(message.payload.filters);
@@ -187,11 +201,16 @@ export function App() {
                         [getAnalysisKey(message.payload.commitHash, message.payload.mode, message.payload.modelSelection)]: { status: 'error', message: message.payload.message }
                     }));
                     return;
+                case 'commitModelSelection':
+                    setAnalysisModelSelection(message.payload.selection);
+                    break;
                 case 'commitAnalysisModels':
                     setAnalysisModelSelection(message.payload.selection);
                     setAnalysisModelOptions(message.payload.options);
                     return;
                 case 'revealCommit': {
+                    setGithubOpen(false);
+                    setIsUncommittedSelected(false);
                     const { commitHash } = message.payload;
                     // Prime the guard so the commitDetail message that follows is accepted.
                     requestedCommitHashRef.current = commitHash;
@@ -261,15 +280,10 @@ export function App() {
     }, []);
 
     useEffect(() => {
-        if (!snapshot || isUncommittedSelected) {
-            return;
-        }
-
-        if (!selectedCommitHash || !snapshot.rows.some((row) => row.commit.hash === selectedCommitHash)) {
-            setSelectedCommitHash(undefined);
-            return;
-        }
-    }, [snapshot, selectedCommitHash, isUncommittedSelected]);
+        if (!snapshot || snapshot.cachedPreview || !isUncommittedSelected) return;
+        const { staged, unstaged, conflicted } = snapshot.localChanges;
+        if (!staged.length && !unstaged.length && !conflicted.length) setIsUncommittedSelected(false);
+    }, [snapshot, isUncommittedSelected]);
 
     useEffect(() => {
         if (!snapshot) {
@@ -307,7 +321,7 @@ export function App() {
         window.addEventListener('keydown', navigate);
         return () => window.removeEventListener('keydown', navigate);
     }, []);
-    const { leftPercent, topPercent, containerRef, onDividerMouseDown } = useResizableSplit(62, 45);
+    const { leftPercent, topPercent, containerRef, divider } = useResizableSplit(62, 45);
     const showSidebar = isUncommittedSelected || isCommitDetailsOpen;
 
     const handleSelectCommit = useCallback((commit: CommitSummary): void => {
@@ -366,6 +380,7 @@ export function App() {
     }, [snapshot, analysisModelSelection]);
 
     const handleChooseAnalysisModel = useCallback((): void => {
+        vscode.postMessage({ type: 'listCommitAnalysisModels' });
         setAnalysisModelModalOpen(true);
     }, []);
 
@@ -392,7 +407,9 @@ export function App() {
     }, []);
 
     const handleSelectUncommitted = useCallback((): void => {
-        setIsUncommittedSelected(true);
+        setIsUncommittedSelected(selected => !selected);
+        setIsCommitDetailsOpen(false);
+        setSelectedCommit(null);
         requestedCommitHashRef.current = undefined;
         setSelectedCommitHash(undefined);
     }, []);
@@ -417,10 +434,11 @@ export function App() {
         vscode.postMessage({ type, payload: { repoRoot: snapshot.repoRoot } });
     }, [snapshot]);
 
-    const handleCommit = useCallback((): void => {
-        if (!snapshot) return;
-        vscode.postMessage({ type: 'commitChangesPrompt', payload: { repoRoot: snapshot.repoRoot } });
-    }, [snapshot]);
+    const [commitRoot, setCommitRoot] = useState('');
+    const closeCommit = useCallback(() => setCommitRoot(''), []);
+    const handleCommit = () => setCommitRoot(snapshot?.repoRoot ?? '');
+    const [compareFrom, setCompareFrom] = useState<{ root: string; hash: string }>();
+    const [comparePair, setComparePair] = useState<[string, string]>();
 
     const handleContextAction = useCallback((action: 'checkout' | 'cherryPick' | 'revert' | 'drop' | 'createBranch' | 'merge' | 'rebase' | 'reset' | 'copyHash' | 'copySubject' | 'openTerminal'): void => {
         if (!snapshot || !contextMenu) {
@@ -483,11 +501,12 @@ export function App() {
         vscode.postMessage({ type: 'loadMore', payload: { limit } });
     }, []);
 
-    const handleBannerAction = useCallback((action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase' | 'manage-rebase-backups') => {
+    const handleBannerAction = useCallback((action: 'bisect' | 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase' | 'manage-rebase-backups') => {
         if (!snapshot) return;
         const repoRoot = snapshot.repoRoot;
         const state = snapshot.localChanges.specialState ?? '';
-        if (action === 'continue') vscode.postMessage({ type: 'continueOperation', payload: { repoRoot, state } });
+        if (action === 'bisect') vscode.postMessage({ type: 'workspaceTool', payload: { root: repoRoot, tool: 'bisect' } });
+        else if (action === 'continue') vscode.postMessage({ type: 'continueOperation', payload: { repoRoot, state } });
         else if (action === 'skip') vscode.postMessage({ type: 'skipOperation', payload: { repoRoot } });
         else if (action === 'abort') vscode.postMessage({ type: 'abortOperation', payload: { repoRoot, state } });
         else if (action === 'pull') vscode.postMessage({ type: 'pullRepo', payload: { repoRoot } });
@@ -591,11 +610,21 @@ export function App() {
         setGraphError('');
         vscode.postMessage({ type: 'ready' });
     };
+    const progress = busy.value && (
+        <div className="busy-indicator" role="status" aria-live="polite">
+            {busy.jobs.map(job => <div key={job.id} className="git-job">
+                <i className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" />
+                <span>{job.label}</span>
+            </div>)}
+        </div>
+    );
     if (githubOpen) {
-        return <FileTheme.Provider value={fileThemeIcons}><GitHubScreen startComposer={startComposer} onRead={() => setActivityCount(pullActivity.size)} activityCount={activityCount} auth={githubAuth} root={snapshot?.repoRoot ?? ''} onBack={() => {
+        return <FileTheme.Provider value={fileThemeIcons}><Suspense fallback={<PullListSkeleton label="Loading GitHub" rows={6} />}>
+            <GitHubScreen startComposer={startComposer} onRead={() => setActivityCount(pullActivity.size)} activityCount={activityCount} auth={githubAuth} root={snapshot?.repoRoot ?? ''} onBack={() => {
             setGithubOpen(false);
             requestAnimationFrame(() => document.getElementById(startComposer ? 'new-pull-history' : 'github-history')?.focus());
-        }} />
+        }} /></Suspense>
+            {progress}
             {notification && <div className={`toast toast--${notification.kind}`} role="status">{notification.message}</div>}
         </FileTheme.Provider>;
     }
@@ -641,7 +670,6 @@ export function App() {
                         setGithubOpen(true);
                         vscode.postMessage({ type: 'checkGitHubAuth' });
                     }}
-                    onBrowserPR={() => setPrOpen(true)}
                     onOpenDeleteBranches={() => setDeleteBranchesOpen(true)}
                     onOpenStashModal={handleOpenStashModal}
                     onOpenWorktreeModal={handleOpenWorktreeModal}
@@ -654,11 +682,11 @@ export function App() {
                     onResolveConflict={handleResolveConflict}
                 />
 
-                {showSidebar ? <div className="resizer" onMouseDown={onDividerMouseDown} /> : null}
+                {showSidebar ? <div className="resizer" {...divider} /> : null}
                 {showSidebar ? (
                     <aside className="sidebar">
                         {isUncommittedSelected && (snapshot.localChanges.staged.length + snapshot.localChanges.unstaged.length + snapshot.localChanges.conflicted.length) > 0
-                            ? <LocalChangesPanel
+                            ? <LocalChangesPanel root={snapshot.repoRoot} key={snapshot.repoRoot} icons={fileThemeIcons} onOpen={handleOpenConflictFile}
                                 status={snapshot.localChanges}
                                 onStage={handleStageFile}
                                 onUnstage={handleUnstageFile}
@@ -689,6 +717,7 @@ export function App() {
                                 onOpenDiff={handleOpenDiff}
                                 onClose={() => {
                                     setIsCommitDetailsOpen(false);
+                                    setSelectedCommitHash(undefined);
                                     setSelectedCommit(null);
                                     requestedCommitHashRef.current = undefined;
                                 }}
@@ -698,17 +727,28 @@ export function App() {
                 ) : null}
             </section>
 
+            {commitRoot === snapshot.repoRoot && <Suspense fallback={<span role="status">Loading commit editor…</span>}><SmartCommit root={commitRoot} count={snapshot.localChanges.staged.length} close={closeCommit} /></Suspense>}
             {contextMenu ? (
-                <div className="context-menu" style={{ left: contextMenu.x, top: contextMenu.y }}>
+                <div className="context-menu" style={{ left: Math.max(0, Math.min(contextMenu.x, window.innerWidth - 320)), top: Math.max(0, Math.min(contextMenu.y, window.innerHeight - 510)) }}>
+                    <button onClick={() => { setCompareFrom({ root: snapshot.repoRoot, hash: contextMenu.commit.hash }); setContextMenu(null); }}>Select for comparison</button>
+                    {compareFrom?.root === snapshot.repoRoot && compareFrom.hash !== contextMenu.commit.hash && <button onClick={() => {
+                        setComparePair([compareFrom.hash, contextMenu.commit.hash]);
+                        setCompareResult(null); setBranchCompareOpen(true); setContextMenu(null);
+                    }}>Compare with {compareFrom.hash.slice(0, 8)}</button>}
+                    <button onClick={() => { vscode.postMessage({ type: 'workspaceTool', payload: { root: snapshot.repoRoot, tool: 'favoriteCommit', hash: contextMenu.commit.hash } }); setContextMenu(null); }}>Toggle favorite</button>
+                    <button type="button" onClick={() => {
+                        vscode.postMessage({ type: 'historyTool', payload: { repoRoot: snapshot.repoRoot, tool: 'browse', hash: contextMenu.commit.hash } });
+                        setContextMenu(null);
+                    }}><i className="codicon codicon-history" /> Time Machine</button>
                     <button type="button" onClick={() => handleContextAction('checkout')}>
                         Checkout...
                     </button>
                     <button type="button" onClick={() => handleContextAction('createBranch')}>
                         Create Branch...
                     </button>
-                    <div className="context-menu__separator" />
+                    <div className="context-menu__separator" /><small className="rf-menu-label">Commit actions</small>
                     <button type="button" onClick={() => handleContextAction('cherryPick')}>
-                        Cherry Pick...
+                        Cherry-pick Preview…
                     </button>
                     <button type="button" onClick={() => handleContextAction('revert')}>
                         Revert...
@@ -716,9 +756,9 @@ export function App() {
                     <button type="button" onClick={() => handleContextAction('drop')}>
                         Drop...
                     </button>
-                    <div className="context-menu__separator" />
+                    <div className="context-menu__separator" /><small className="rf-menu-label">Branch history</small>
                     <button type="button" onClick={() => handleContextAction('merge')}>
-                        Merge into current branch...
+                        Preview merge into current branch…
                     </button>
                     <button type="button" onClick={() => handleContextAction('rebase')}>
                         Rebase current branch on this Commit...
@@ -726,7 +766,7 @@ export function App() {
                     <button type="button" onClick={() => handleContextAction('reset')}>
                         Reset current branch to this Commit...
                     </button>
-                    <div className="context-menu__separator" />
+                    <div className="context-menu__separator" /><small className="rf-menu-label">Clipboard</small>
                     <button type="button" onClick={() => handleContextAction('copyHash')}>
                         Copy Commit Hash to Clipboard
                     </button>
@@ -736,12 +776,7 @@ export function App() {
                 </div>
             ) : null}
 
-            {busy.value ? (
-                <div className="busy-indicator" role="status" aria-live="polite">
-                    <i className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" />
-                    <span>{busy.label ?? 'Processing...'}</span>
-                </div>
-            ) : null}
+            {progress}
             {notification ? <div className={`toast toast--${notification.kind}`} role={notification.kind === 'error' ? 'alert' : 'status'}>{notification.message}</div> : null}
             {settingsOpen ? (
                 <RepoSettingsModal
@@ -749,12 +784,6 @@ export function App() {
                     filters={filters}
                     onChangeFilters={setFilters}
                     onClose={() => setSettingsOpen(false)}
-                />
-            ) : null}
-            {prOpen ? (
-                <CreatePRModal
-                    snapshot={snapshot}
-                    onClose={() => setPrOpen(false)}
                 />
             ) : null}
             {deleteBranchesOpen && snapshot ? (
@@ -785,10 +814,10 @@ export function App() {
                 />
             ) : null}
             {branchCompareOpen && snapshot ? (
-                <BranchCompareModal
+                <BranchCompareModal pair={comparePair}
                     snapshot={snapshot}
                     result={compareResult}
-                    onClose={() => setBranchCompareOpen(false)}
+                    onClose={() => { setBranchCompareOpen(false); setComparePair(undefined); }}
                 />
             ) : null}
             {rebasePlannerOpen && snapshot ? (
@@ -843,12 +872,13 @@ export function App() {
                 />
             ) : null}
             {analysisModelModalOpen ? (
+                <Suspense fallback={<span role="status">Loading models…</span>}>
                 <CommitAnalysisModelModal
                     currentSelection={analysisModelSelection}
                     options={analysisModelOptions}
                     onSelect={handleSelectAnalysisModel}
                     onClose={() => setAnalysisModelModalOpen(false)}
-                />
+                /></Suspense>
             ) : null}
         </main>
     );

@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { copyFile, mkdir } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,6 +15,7 @@ for (const pkg of ['@fontsource-variable/inter', '@fontsource/jetbrains-mono', '
 
 const sharedOptions = {
   bundle: true,
+  target: 'es2022',
   sourcemap: watch,
   minify: !watch,
   logLevel: 'info',
@@ -50,13 +51,15 @@ watch
     external: ['vscode']
   });
 
-watch
+const webview = watch
   ? await build({
     ...sharedOptions,
     entryPoints: [fromRoot('webview/src/index.tsx')],
     outdir: fromRoot('dist/webview'),
     platform: 'browser',
     format: 'esm',
+    splitting: true,
+    metafile: true,
     loader: {
       '.css': 'css',
       '.ttf': 'dataurl',
@@ -80,6 +83,8 @@ watch
     outdir: fromRoot('dist/webview'),
     platform: 'browser',
     format: 'esm',
+    splitting: true,
+    metafile: true,
     loader: {
       '.css': 'css',
       '.ttf': 'dataurl',
@@ -87,6 +92,17 @@ watch
       '.woff2': 'dataurl'
     }
   });
+
+if (!watch) {
+  const outputs = Object.keys(webview.metafile.outputs).map(file => path.basename(file));
+  for (const file of await readdir(fromRoot('dist/webview'))) {
+    if (/^[a-zA-Z0-9_.-]+-[A-Z0-9]{8}\.(js|css)$/.test(file) && !outputs.includes(file)) {
+      await unlink(fromRoot('dist/webview/' + file));
+    }
+  }
+  await mkdir(fromRoot('out-test'), { recursive: true });
+  await writeFile(fromRoot('out-test/webview-assets.json'), JSON.stringify(outputs));
+}
 
 if (watch) {
   console.log('Watching extension and webview bundles...');

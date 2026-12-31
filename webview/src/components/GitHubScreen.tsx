@@ -1,10 +1,13 @@
+import { useScrollMemory } from '../hooks/useScrollMemory';
+import { listPreferences } from './pullSession';
+import { MarkdownPreview } from './MarkdownPreview';
+import type { HubPage, PullAction, SavedSearch } from '../../../src/shared/protocol';
 import { recentDetail, rememberDetail, activityKey, cachedPage, forgetStats, recentStats, rememberStats, favorites, pullActivity, rememberPage, saveFavorites } from './pullSession';
 import { ViewState } from './ViewState';
 import { PullListSkeleton } from './Skeleton';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ExtensionToWebviewMessage, GitHubAuth, GitHubPage, GitHubRemote, PullStats, PullState } from '../../../src/shared/protocol';
 import { vscode } from '../vscode';
-import './github.css';
 import { PullDetails, Stats, usePullQuery } from './PullTools';
 import { GitHubComposer } from './GitHubComposer';
 
@@ -53,11 +56,14 @@ const filters = ['All', 'Created by me', 'Awaiting my review'];
 const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'short', timeStyle: 'short' });
 
 function PullList({ root, account, onRead, startComposer }: { startComposer?: boolean; onRead: () => void; root: string; account?: string }) {
+    const [preferences] = useState(() => listPreferences.get(root));
     const direct = useRef(!!startComposer);
-    const [initial] = useState(() => startComposer ? undefined : cachedPage(root, 'open'));
-    const skipRequest = useRef(!startComposer && !!cachedPage(root, 'open', undefined, true));
+    const [initial] = useState(() => startComposer ? undefined : cachedPage(root, preferences?.state ?? 'open'));
+    const skipRequest = useRef(!startComposer && !!cachedPage(root, preferences?.state ?? 'open', undefined, true));
     const [pins, setPins] = useState(() => favorites(account));
     const [refreshError, setRefreshError] = useState('');
+    const recover = useRef(false);
+    const attempts = useRef(0);
     const [statsRevision, setStatsRevision] = useState(0);
     const returnTo = useRef<{ top: number; number?: number } | undefined>(undefined);
     const list = useRef<HTMLDivElement>(null);
@@ -68,15 +74,16 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
     const [data, setData] = useState<GitHubPage | undefined>(initial);
     const [refresh, setRefresh] = useState(0);
     const [chunk, setChunk] = useState(1);
-    const [page, setPage] = useState(1);
-    const [query, setQuery] = useState('');
-    const [settledQuery, setSettledQuery] = useState('');
+    const [page, setPage] = useState(preferences?.page ?? 1);
+    const [query, setQuery] = useState(preferences?.query ?? '');
+    const [settledQuery, setSettledQuery] = useState(preferences?.query ?? '');
     useEffect(() => {
         const timer = window.setTimeout(() => setSettledQuery(query), 350);
         return () => window.clearTimeout(timer);
     }, [query]);
-    const [state, setState] = useState<PullState>('open');
-    const [filter, setFilter] = useState(0);
+    const [state, setState] = useState<PullState>(preferences?.state ?? 'open');
+    const [filter, setFilter] = useState(preferences?.filter ?? 0);
+    useEffect(() => { listPreferences.set(initialRoot, { query, state, filter, page }); }, [query, state, filter, page]);
     const [loading, setLoading] = useState(!skipRequest.current);
     const selected = data?.selected ?? choice;
     // History refreshes independently. Use its repository only when opening this screen.
@@ -86,6 +93,8 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
 
     function reload(repo?: GitHubRemote, keepList = false, nextState = state, preservePage = false) {
         activeRequest.current = '';
+        attempts.current = 0;
+        recover.current = false;
         setRefreshError('');
         setChoice(repo);
         if (!keepList) setData(cachedPage(initialRoot, nextState, repo));
@@ -105,6 +114,7 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
             if (activeRequest.current !== request) return;
             activeRequest.current = '';
             vscode.postMessage({ type: 'cancelGitHubRead', payload: { request } });
+            recover.current = true;
             setRefreshError('GitHub took too long to respond.');
             setLoading(false);
         }, 30000);
@@ -114,10 +124,14 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
             window.clearTimeout(timeout);
             const next = message.payload;
             if (next.error && next.transient) {
+                recover.current = !next.limited;
                 setRefreshError(next.error);
                 setLoading(false);
                 return;
             }
+            recover.current = false;
+            attempts.current = 0;
+            setRefreshError('');
             if (resolveOnly && next.selected && !next.error) {
                 setData(next);
                 setRepositories(next.repositories);
@@ -148,6 +162,27 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
         };
     }, [requestedRoot, requestedRemote, chunk, refresh, state]);
 
+    useEffect(() => {
+        if (!refreshError || loading || !recover.current) return;
+        const retry = () => {
+            if (!navigator.onLine || document.hidden || activeRequest.current || !recover.current) return;
+            recover.current = false;
+            attempts.current++;
+            skipRequest.current = false;
+            setLoading(true);
+            setRefresh(value => value + 1);
+        };
+        const delay = [3000, 10000, 30000][attempts.current];
+        const timer = delay && window.setTimeout(retry, delay);
+        window.addEventListener('online', retry);
+        document.addEventListener('visibilitychange', retry);
+        return () => {
+            window.clearTimeout(timer);
+            window.removeEventListener('online', retry);
+            document.removeEventListener('visibilitychange', retry);
+        };
+    }, [refreshError, loading, refresh]);
+
     const typing = query !== settledQuery;
     const term = query.trim().toLowerCase();
     const pinned = new Set(pins[selected?.slug ?? ''] ?? []);
@@ -171,6 +206,39 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
             setPage(Math.max(1, Math.ceil(matches.length / 30)));
         }
     }, [data, loading, page, end, matches.length]);
+    const [hub, setHub] = useState<HubPage>();
+    const [offset, setOffset] = useState(1);
+    const [revision, setRevision] = useState(0);
+    const [notice, setNotice] = useState('');
+    const [pending, setPending] = useState('');
+    const hubResult = usePullQuery(selected, hub ? { action: 'hub', page: hub, offset, version: revision } : undefined);
+    function runTask(task: Extract<PullAction, { action: 'hubTask' }>['task'], id = 0, search?: SavedSearch) {
+        if (!selected || pending) return;
+        const request = crypto.randomUUID();
+        setPending(request);
+        setNotice('');
+        vscode.postMessage({ type: 'githubCompose', payload: { repo: selected, request, input: { action: 'hubTask', task, id, search } } });
+    }
+    useEffect(() => {
+        if (!pending) return;
+        const receive = ({ data }: MessageEvent<ExtensionToWebviewMessage>) => {
+            if (data.type !== 'githubComposeResult' || data.payload.request !== pending) return;
+            setPending('');
+            const result = data.payload.result;
+            if ('savedSearch' in result) {
+                setFilter(result.savedSearch.filter);
+                setQuery(result.savedSearch.query);
+                setState(result.savedSearch.state);
+                reload(selected, false, result.savedSearch.state);
+            } else if ('error' in result) setNotice(result.error);
+            else if ('completed' in result) {
+                setNotice(result.completed);
+                if (hub && result.completed) setRevision(v => v + 1);
+            }
+        };
+        window.addEventListener('message', receive);
+        return () => window.removeEventListener('message', receive);
+    }, [pending, selected, hub]);
     const [dashboard, setDashboard] = useState(false);
     const [hover, setHover] = useState<number>();
     const timer = useRef<number | undefined>(undefined);
@@ -178,12 +246,14 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
     useEffect(() => {
         setHover(undefined);
         return () => window.clearTimeout(timer.current);
-    }, [selected?.slug, dashboard]);
+    }, [selected?.slug, dashboard, hub]);
     const prefetched = usePullQuery(selected, hover ? { action: 'details', number: hover, version: 0 } : undefined);
     useEffect(() => {
         if (selected && hover && prefetched && 'details' in prefetched) rememberDetail(activityKey(selected.slug, hover), prefetched);
     }, [hover, prefetched, selected]);
     const [opened, setOpened] = useState<number>();
+    useScrollMemory(opened ? undefined : JSON.stringify(['github', account, selected?.slug ?? initialRoot,
+        compose ? 'compose' : dashboard ? 'dashboard' : hub ?? 'list', state, filter, query, page, offset]), true);
     function rememberPosition(number?: number) {
         returnTo.current = { top: list.current?.closest('main')?.scrollTop ?? 0, number };
     }
@@ -198,7 +268,7 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
     }, [opened, compose, loading, page, data?.more, matches.length, end]);
     const visible = matches.slice(end - 30, end);
     const missing = visible.filter(pr => !recentStats(pr.node));
-    const summary = usePullQuery(data?.selected, !typing && !refreshError && !opened && !compose && missing.length ? {
+    const summary = usePullQuery(data?.selected, !typing && !refreshError && !opened && !compose && !hub && !dashboard && missing.length ? {
         action: 'stats', nodes: missing.map(pr => pr.node).sort(), version: data!.request + statsRevision
     } : undefined);
     const stats: Record<number, PullStats> = {};
@@ -213,6 +283,38 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
             if (value) rememberStats(pr.node, value);
         }
     }, [summary, data]);
+    if (hub && selected && !opened) return <>
+        <div className="gc-heading">
+            <button autoFocus disabled={!!pending} onClick={() => { setHub(undefined); setNotice(''); }}><i className="codicon codicon-arrow-left" /> Pull requests</button>
+            {hub === 'Releases' && <button disabled={!!pending} className="gh-primary" onClick={() => runTask('release')}>New release…</button>}
+            <button disabled={!!pending || !hubResult} onClick={() => setRevision(n => n + 1)}><i className="codicon codicon-refresh" /> Refresh</button>
+        </div>
+        <h2>{hub} · {selected.slug}</h2>
+        {(pending || notice) && <p role="status">{pending ? 'Working…' : notice}</p>}
+        {!hubResult ? <PullListSkeleton label={'Loading ' + hub} rows={4} /> : 'error' in hubResult ?
+            <ViewState error message={hubResult.error} action={() => setRevision(n => n + 1)} /> : 'rows' in hubResult && <>
+            {!hubResult.rows.length && <ViewState message={hub === 'Notifications' ? 'No new activity this session.' : 'No results on this page.'} />}
+            {hubResult.rows.map((row, i) => <div className="hub-row" key={row.id + '-' + i}>
+                <div><strong>#{row.id} · {row.title}</strong><div className="gh-meta">{row.status} · {hub === 'Notifications' ? new Date(row.detail).toLocaleString('en-US') : row.detail}</div></div>
+                {hub === 'Actions' ? <>
+                    {['failure', 'timed_out'].includes(row.status) && <button disabled={!!pending} onClick={() => runTask('diagnose', row.id)}>
+                        <i className="codicon codicon-sparkle" /> Analyze failure…</button>}
+                    <button disabled={!!pending} onClick={() => runTask('logs', row.id)}>Job logs</button>
+                    {['queued','in_progress','waiting','pending','requested'].includes(row.status) ?
+                        <button disabled={!!pending} onClick={() => runTask('cancel', row.id)}>Cancel run…</button> :
+                        <button disabled={!!pending} onClick={() => runTask('rerun', row.id)}>Re-run…</button>}
+                </> : hub === 'Releases' ? <details><summary>Release notes</summary><MarkdownPreview markdown={row.body || 'No notes.'} /></details> : hub === 'Issues' ? <>
+                    <button disabled={!!pending} onClick={() => runTask('branch', row.id)}><i className="codicon codicon-git-branch" /> Create linked branch…</button>
+                    <details><summary>Description</summary><MarkdownPreview markdown={row.body || 'No description.'} /></details>
+                </> : <button onClick={() => setOpened(row.id)}>Open PR</button>}
+            </div>)}
+            {(offset > 1 || hubResult.more) && <div className="gc-heading">
+                <button disabled={!!pending || offset === 1} onClick={() => setOffset(offset - 1)}>Previous</button>
+                <span>Page {offset}</span>
+                <button disabled={!!pending || !hubResult.more} onClick={() => setOffset(offset + 1)}>Next</button>
+            </div>}
+        </>}
+    </>;
     if (dashboard && selected) return <WorkspacePulls repo={selected} back={() => setDashboard(false)} />;
     if (opened && selected) return <PullDetails repo={selected} number={opened} stats={stats[opened]} back={changed => {
         setOpened(undefined);
@@ -294,6 +396,13 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
             <i className="codicon codicon-git-pull-request-create" /> New pull request
         </button>}
         </div>
+        {selected && <nav className="hub-nav" aria-label="Repository tools">
+            {(['Actions', 'Issues', 'Notifications', 'Releases'] as const).map((name, index) => <button key={name} disabled={!!pending} onClick={() => {
+                setNotice(''); setOffset(1); setRevision(0); setHub(name);
+            }}><i className={'codicon codicon-' + ['run-all', 'issues', 'bell', 'tag'][index]} /> {name}</button>)}
+            <button disabled={!!pending} onClick={() => runTask('filters', 0, { filter, query, state })}><i className="codicon codicon-bookmark" /> Saved filters</button>
+        </nav>}
+        {notice && <p role="status">{notice}</p>}
         {(!data || (data.selected && !data.error)) && (
             <div className="gh-filters">
                 <div role="group" aria-label="Filter pull requests">
@@ -329,7 +438,7 @@ function PullList({ root, account, onRead, startComposer }: { startComposer?: bo
                         <h3><button className="pr-open" data-pull={pr.number}
                             onMouseEnter={() => {
                                 stop();
-                                if (!recentDetail(key) && !document.hidden && !loading) timer.current = window.setTimeout(() => setHover(pr.number), 650);
+                                if (!recentDetail(key) && document.body.dataset.prefetch !== 'false' && !document.hidden && !loading) timer.current = window.setTimeout(() => setHover(pr.number), 650);
                             }} onMouseLeave={stop} onClick={() => {
                             stop();
                             rememberPosition(pr.number);

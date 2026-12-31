@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildGraphRows } from '../application/graph/buildGraphRows';
+import { buildGraphRows, GraphLayout } from '../application/graph/buildGraphRows';
 import type { CommitSummary } from '../core/models';
 
 function commit(hash: string, parents: string[]): CommitSummary {
@@ -44,4 +44,31 @@ test('buildGraphRows assigns merge parents to secondary lanes', () => {
   assert.equal(graph.rows[0].connections[0]?.lane, 0);
   assert.equal(graph.rows[0].connections[1]?.lane, 1);
   assert.ok(graph.maxLane >= 1);
+});
+
+test('incremental graph reuses lane connections and updates decorations across pages', () => {
+  const graph = new GraphLayout();
+  const commits = [commit('a', ['b', 'c']), commit('b', ['d']), commit('c', ['d']), commit('d', [])];
+  const first = graph.update(commits.slice(0, 2));
+  commits[0] = { ...commits[0], isHead: true };
+  const next = graph.update(commits);
+  assert.equal(first.rows[0].connections, next.rows[0].connections);
+  assert.equal(first.rows[0].commit.isHead, false);
+  assert.deepEqual(next, buildGraphRows(commits));
+  for (const changed of [[commit('a', ['b']), ...commits.slice(1)], commits.slice(1), [commit('new', ['a']), ...commits], []]) {
+    assert.deepEqual(graph.update(changed), buildGraphRows(changed));
+  }
+});
+
+test('new linear commits reuse the visible suffix across a page boundary', () => {
+  const layout = new GraphLayout();
+  const commits = [commit('a', ['b']), commit('b', ['c', 'd']), commit('c', ['d']), commit('d', [])];
+  const first = layout.update(commits.slice(0, 2));
+  const latest = [commit('new', ['a']), ...commits];
+  const page = layout.update(latest.slice(0, 2));
+  assert.equal(page.rows[1].connections, first.rows[0].connections);
+  assert.deepEqual(page, buildGraphRows(latest.slice(0, 2)));
+  assert.deepEqual(layout.update(latest), buildGraphRows(latest));
+  const merge = [commit('merge', ['new', 'd']), ...latest];
+  assert.deepEqual(layout.update(merge), buildGraphRows(merge));
 });

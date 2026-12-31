@@ -1,4 +1,5 @@
 export interface GitStagingPort {
+  updateIndex(root: string, staged: boolean, paths?: string[]): Promise<void>;
   stageFile(repoRoot: string, path: string): Promise<void>;
   unstageFile(repoRoot: string, path: string): Promise<void>;
   discardFile(repoRoot: string, path: string, tracked: boolean, stagedAddition?: boolean): Promise<void>;

@@ -14,11 +14,12 @@ import type {
 
 export interface GitQueryPort {
   clearTransientCaches(): void;
+  releaseHistory(): void;
   getRepositoryRoots(): Promise<string[]>;
   resolveRepositoryRoot(preferredPath?: string): Promise<string>;
   setSelectedRepositoryRoot(repoRoot: string): Promise<void>;
   getGraph(filters: GraphFilters, signal?: AbortSignal): Promise<GraphSnapshot>;
-  getCommitDetail(repoRoot: string, commitHash: string): Promise<CommitDetail>;
+  getCommitDetail(repoRoot: string, commitHash: string, signal?: AbortSignal): Promise<CommitDetail>;
   getCommitPatch(repoRoot: string, commitHash: string): Promise<string>;
   getBranches(repoRoot: string): Promise<BranchSummary[]>;
   getLocalChanges(repoRoot: string): Promise<WorkingTreeStatus>;
@@ -27,7 +28,7 @@ export interface GitQueryPort {
   readBlobContent(repoRoot: string, ref: string, path: string): Promise<string>;
   getRepoConfig(repoRoot: string): Promise<RepoGitConfig>;
   listStashes(repoRoot: string): Promise<StashEntry[]>;
-  getBlame(repoRoot: string, relativeFilePath: string): Promise<BlameEntry[]>;
+  getBlame(repoRoot: string, relativeFilePath: string, startLine?: number): Promise<BlameEntry[]>;
   getCommitStats(repoRoot: string, commitHash: string): Promise<CommitStats>;
   resolveHeadHash(repoRoot: string): Promise<string>;
   listWorktrees(repoRoot: string): Promise<WorktreeEntry[]>;

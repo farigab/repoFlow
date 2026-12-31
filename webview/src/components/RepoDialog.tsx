@@ -15,16 +15,17 @@ interface RepoDialogProps {
     dismissOnBackdrop?: boolean;
     busy?: boolean;
     showClose?: boolean;
+    focusInput?: boolean;
 }
 
 export function RepoDialog({
     title, description, context, children, onClose, className = '', action, hint,
-    onCancel = onClose, dismissOnBackdrop = true, busy = false, showClose = true
+    onCancel = onClose, dismissOnBackdrop = true, busy = false, showClose = true, focusInput = false
 }: RepoDialogProps) {
     const id = useId();
     const dialogRef = useRef<HTMLDivElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
-    useAccessibleModal(dialogRef, () => { if (!busy) onClose(); }, closeRef);
+    useAccessibleModal(dialogRef, () => { if (!busy) onClose(); }, focusInput ? undefined : closeRef);
 
     return (
         <div className="repo-overlay" onClick={(event) => {

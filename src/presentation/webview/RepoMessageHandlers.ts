@@ -1,3 +1,5 @@
+import { chooseMerge } from '../commands/MergePreview';
+import { withGitWrite } from '../../infrastructure/git/GitWrites';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { CommitAnalysisService } from '../../application/analysis/CommitAnalysisService';
@@ -17,7 +19,6 @@ import {
 import type { ExtensionToWebviewMessage, PullRequestTemplate } from '../../shared/protocol';
 import type { GitGraphHostServices } from './GitGraphHostServices';
 import type { MessageHandlerMap, PayloadFor } from './GitGraphMessageTypes';
-import { buildPrUrl, resolvePreferredRemoteForPullRequest } from './GitGraphUtils';
 
 interface RepoMessageHandlersOptions {
   commitAnalysis: CommitAnalysisService;
@@ -37,6 +38,7 @@ export class RepoMessageHandlers {
 
   public handlers(): MessageHandlerMap {
     return {
+      listCommitAnalysisModels: async () => this.postCommitAnalysisModels(),
       ready: async () => this.handleReady(),
       setCommitAnalysisModelSelection: async (payload) => this.handleSetCommitAnalysisModelSelection(payload),
       loadMore: async (payload) => this.handleLoadMore(payload),
@@ -79,7 +81,6 @@ export class RepoMessageHandlers {
       openHookScript: async (payload) => this.handleOpenHookScript(payload),
       setRemoteUrl: async (payload) => this.handleSetRemoteUrl(payload),
       loadPullRequestTemplates: async (payload) => this.handleLoadPullRequestTemplates(payload),
-      openPullRequest: async (payload) => this.handleOpenPullRequest(payload),
       continueOperation: async (payload) => this.handleContinueOperation(payload),
       skipOperation: async (payload) => this.handleSkipOperation(payload),
       abortOperation: async (payload) => this.handleAbortOperation(payload),
@@ -95,8 +96,8 @@ export class RepoMessageHandlers {
   }
 
   private async handleReady(): Promise<void> {
+    await this.options.postMessage({ type: 'commitModelSelection', payload: { selection: this.getCommitAnalysisModelSelection() } });
     await this.options.refresh();
-    await this.postCommitAnalysisModels();
   }
 
   private async handleLoadMore(payload: PayloadFor<'loadMore'>): Promise<void> {
@@ -111,7 +112,7 @@ export class RepoMessageHandlers {
   private async handleSetCommitAnalysisModelSelection(payload: PayloadFor<'setCommitAnalysisModelSelection'>): Promise<void> {
     const selection = payload.selection?.trim() || 'auto';
     await vscode.workspace.getConfiguration('repoFlow.commitAnalysis').update('modelSelection', selection, vscode.ConfigurationTarget.Global);
-    await this.postCommitAnalysisModels();
+    await this.options.postMessage({ type: 'commitModelSelection', payload: { selection } });
   }
 
   private async handleApplyFilters(payload: PayloadFor<'applyFilters'>): Promise<void> {
@@ -123,12 +124,24 @@ export class RepoMessageHandlers {
     await this.options.refresh();
   }
 
+  private selection?: AbortController;
+
   private async handleSelectCommit(payload: PayloadFor<'selectCommit'>): Promise<void> {
-    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
-    const commitHash = assertCommitHash(payload.commitHash);
-    this.options.setSelectedCommitHash(commitHash);
-    const detail = await this.options.repository.getCommitDetail(repoRoot, commitHash);
-    await this.options.postMessage({ type: 'commitDetail', payload: detail });
+    this.selection?.abort();
+    const request = this.selection = new AbortController();
+    const { signal } = request;
+    try {
+      const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+      if (signal.aborted) return;
+      const commitHash = assertCommitHash(payload.commitHash);
+      this.options.setSelectedCommitHash(commitHash);
+      const detail = await this.options.repository.getCommitDetail(repoRoot, commitHash, signal);
+      if (!signal.aborted) await this.options.postMessage({ type: 'commitDetail', payload: detail });
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    } finally {
+      if (this.selection === request) this.selection = undefined;
+    }
   }
 
   private async handleLoadRebaseReview(payload: PayloadFor<'loadRebaseReview'>): Promise<void> {
@@ -258,8 +271,10 @@ export class RepoMessageHandlers {
   private async handleCherryPick(payload: PayloadFor<'cherryPick'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const commitHash = assertCommitHash(payload.commitHash);
+    const preview = await chooseMerge(this.options.repository, repoRoot, commitHash, true);
+    if (!preview) return;
     await this.options.host.executeRepositoryAction('Cherry-picking...', async () => {
-      await this.options.repository.cherryPick(repoRoot, commitHash);
+      await this.options.repository.cherryPick(repoRoot, preview);
     });
   }
 
@@ -296,14 +311,11 @@ export class RepoMessageHandlers {
   private async handleMergeCommit(payload: PayloadFor<'mergeCommit'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const commitHash = assertCommitHash(payload.commitHash);
-    const confirmed = await vscode.window.showWarningMessage(
-      `Merge commit ${commitHash.slice(0, 8)} into the current branch?`,
-      { modal: true },
-      'Merge'
-    );
-    if (confirmed !== 'Merge') return;
+    const preview = await chooseMerge(this.options.repository, repoRoot, commitHash);
+    if (!preview) return;
     await this.options.host.executeRepositoryAction('Merging...', async () => {
-      await this.options.repository.merge(repoRoot, commitHash);
+      try { await this.options.repository.merge(repoRoot, preview); }
+      catch (error) { await this.options.refresh(); throw error; }
     });
   }
 
@@ -460,7 +472,7 @@ export class RepoMessageHandlers {
   private async handleStageFile(payload: PayloadFor<'stageFile'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const filePath = assertSafeRelativeGitPath(payload.file.path);
-    await this.options.host.executeRepositoryAction('Staging file...', async () => {
+    await this.options.host.executeRepositoryAction('Staging ' + filePath, async () => {
       await this.options.repository.stageFile(repoRoot, filePath);
     }, undefined, 'local');
   }
@@ -468,7 +480,7 @@ export class RepoMessageHandlers {
   private async handleUnstageFile(payload: PayloadFor<'unstageFile'>): Promise<void> {
     const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
     const filePath = assertSafeRelativeGitPath(payload.file.path);
-    await this.options.host.executeRepositoryAction('Unstaging file...', async () => {
+    await this.options.host.executeRepositoryAction('Unstaging ' + filePath, async () => {
       await this.options.repository.unstageFile(repoRoot, filePath);
     }, undefined, 'local');
   }
@@ -485,29 +497,19 @@ export class RepoMessageHandlers {
     if (!confirmed) return;
     const tracked = payload.file.indexStatus !== '?' && payload.file.workTreeStatus !== '?';
     const stagedAddition = payload.file.indexStatus === 'A';
-    await this.options.host.executeRepositoryAction('Discarding changes...', async () => {
+    await this.options.host.executeRepositoryAction('Discarding changes in ' + filePath, async () => {
       await this.options.repository.discardFile(repoRoot, filePath, tracked, stagedAddition);
     }, undefined, 'local');
   }
 
   private async handleStageAllFiles(payload: PayloadFor<'stageAllFiles'>): Promise<void> {
-    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
-    const status = await this.options.repository.getLocalChanges(repoRoot);
-    const conflicts = new Set(status.conflicted.map((file) => file.path));
-    const files = status.unstaged.filter((file) => !conflicts.has(file.path));
-    if (files.length === 0) return;
-    await this.options.host.executeRepositoryAction('Staging all changes...', async () => {
-      for (const file of files) await this.options.repository.stageFile(repoRoot, assertSafeRelativeGitPath(file.path));
-    }, undefined, 'local');
+    const root = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    await this.options.host.executeRepositoryAction('Staging all changes...', () => this.options.repository.updateIndex(root, false), undefined, 'local');
   }
 
   private async handleUnstageAllFiles(payload: PayloadFor<'unstageAllFiles'>): Promise<void> {
-    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
-    const status = await this.options.repository.getLocalChanges(repoRoot);
-    if (status.staged.length === 0) return;
-    await this.options.host.executeRepositoryAction('Unstaging all changes...', async () => {
-      for (const file of status.staged) await this.options.repository.unstageFile(repoRoot, assertSafeRelativeGitPath(file.path));
-    }, undefined, 'local');
+    const root = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+    await this.options.host.executeRepositoryAction('Unstaging all changes...', () => this.options.repository.updateIndex(root, true), undefined, 'local');
   }
 
   private async handleDiscardAllFiles(payload: PayloadFor<'discardAllFiles'>): Promise<void> {
@@ -520,19 +522,19 @@ export class RepoMessageHandlers {
 
     const confirmed = await this.options.host.confirmTyped({
       title: 'Discard All Changes',
-      prompt: `Discard all changes in ${files.length} file${files.length === 1 ? '' : 's'}? This cannot be undone.`,
+      prompt: `Discard all changes in ${files.length} file${files.length === 1 ? '' : 's'}? Staged: ${status.staged.length}, unstaged: ${status.unstaged.length}, conflicts: ${status.conflicted.length}. This cannot be undone.`,
       expected: 'DISCARD ALL',
       actionLabel: 'discard all changes'
     });
     if (!confirmed) return;
 
-    await this.options.host.executeRepositoryAction('Discarding all changes...', async () => {
+    await this.options.host.executeRepositoryAction('Discarding all changes...', () => withGitWrite(repoRoot, 'discard', async () => {
       for (const file of files) {
         const filePath = assertSafeRelativeGitPath(file.path);
         const tracked = file.indexStatus !== '?' && file.workTreeStatus !== '?';
         await this.options.repository.discardFile(repoRoot, filePath, tracked, file.indexStatus === 'A');
       }
-    }, undefined, 'local');
+    }), undefined, 'local');
   }
 
   private async handleCommitChangesPrompt(payload: PayloadFor<'commitChangesPrompt'>): Promise<void> {
@@ -668,25 +670,6 @@ export class RepoMessageHandlers {
       type: 'pullRequestTemplates',
       payload: { repoRoot: payload.repoRoot, templates }
     });
-  }
-
-  private async handleOpenPullRequest(payload: PayloadFor<'openPullRequest'>): Promise<void> {
-    const { repoRoot, sourceBranch, targetBranch, title, description } = payload;
-    const trustedRepoRoot = await this.options.host.getTrustedRepoRoot(repoRoot);
-    const trustedSourceBranch = assertSafeBranchName(sourceBranch);
-    const trustedTargetBranch = assertSafeBranchName(targetBranch);
-    const [config, branches] = await Promise.all([
-      this.options.repository.getRepoConfig(trustedRepoRoot),
-      this.options.repository.getBranches(trustedRepoRoot)
-    ]);
-    const remote = resolvePreferredRemoteForPullRequest(trustedSourceBranch, branches, config.remotes);
-    const remoteUrl = remote?.url ?? '';
-    const prUrl = buildPrUrl(remoteUrl, trustedSourceBranch, trustedTargetBranch, title, description);
-    if (prUrl) {
-      await vscode.env.openExternal(vscode.Uri.parse(prUrl));
-    } else {
-      await vscode.window.showWarningMessage(`Could not detect PR URL. Remote: ${remoteUrl || '(none)'}`);
-    }
   }
 
   private async handleContinueOperation(payload: PayloadFor<'continueOperation'>): Promise<void> {

@@ -2,7 +2,7 @@
   "name": "repoflow",
   "displayName": "Git Graph Explorer",
   "description": "Interactive Git Graph for VS Code. Explore commit history, visualize branches, inspect commits and diffs, manage stashes and worktrees, Git blame and pull requests.",
-  "version": "1.4.7",
+  "version": "1.4.8",
   "publisher": "farigab",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -54,6 +54,11 @@
     "configuration": {
       "title": "Git Graph Explorer",
       "properties": {
+        "repoFlow.safety.protectedBranches": { "type": "array", "items": { "type": "string" }, "default": [], "scope": "resource", "description": "Block direct commits, branch deletion and force pushes in Git Graph Explorer. Use exact names or prefixes such as release/*." },
+        "repoFlow.safety.checkpoints": { "type": "boolean", "default": true, "description": "Save the current commit before resets, amends, dropping commits and multi-commit cherry-picks. Keeps the ten most recent history backups." },
+        "repoFlow.notifications.enabled": { "type": "boolean", "default": true, "description": "Show GitHub activity notifications." },
+        "repoFlow.appearance.compact": { "type": "boolean", "default": false, "description": "Use compact spacing in History and GitHub." },
+        "repoFlow.performance.prefetch": { "type": "boolean", "default": true, "description": "Preload details when hovering over commits and pull requests." },
         "repoFlow.autoFetch.enabled": {
           "type": "boolean",
           "default": true,
@@ -74,6 +79,7 @@
       }
     },
     "views": {
+      "explorer": [{ "id": "repoFlow.timeline", "name": "File Timeline", "icon": "$(history)", "when": "repoFlow.timelineOpen" }],
       "scm": [
         {
           "id": "repoFlow.branchesView",
@@ -88,6 +94,26 @@
       { "command": "repoFlow.nextPRFile", "key": "alt+shift+down", "when": "resourceScheme == repoflow-pr && isInDiffEditor || activeWebviewPanelId == repoFlow.imageDiff" }
     ],
     "commands": [
+      {"command":"repoFlow.bisect","title":"Git Graph Explorer: Git Bisect…","icon":"$(debug-step-over)"},
+      {"command":"repoFlow.submodules","title":"Git Graph Explorer: Submodule Manager…","icon":"$(file-submodule)"},
+      {"command":"repoFlow.ignore","title":"Git Graph Explorer: Git Ignore Manager…","icon":"$(exclude)"},
+      {"command":"repoFlow.quickSwitch","title":"Git Graph Explorer: Quick Switch"},
+      {"command":"repoFlow.health","title":"Git Graph Explorer: Branch Health"},
+      {"command":"repoFlow.checkpoint","title":"Git Graph Explorer: Save Commit Checkpoint"},
+      {"command":"repoFlow.multiPick","title":"Git Graph Explorer: Cherry-pick Multiple Commits"},
+      {"command":"repoFlow.heatmap","title":"Git Graph Explorer: Commit Activity"},
+      {"command":"repoFlow.timeline","title":"Git Graph Explorer: File Timeline"},
+      {"command":"repoFlow.clipboardDiff","title":"Git Graph Explorer: Compare with Clipboard"},
+      {"command":"repoFlow.closeTimeline","title":"Git Graph Explorer: Close Timeline","icon":"$(close)"},
+      {"command":"repoFlow.fileHistory","title":"Git Graph Explorer: File History"},
+      {"command":"repoFlow.lineHistory","title":"Git Graph Explorer: Line History"},
+      {"command":"repoFlow.fileBlame","title":"Git Graph Explorer: Toggle File Blame"},
+      {"command":"repoFlow.previousRevision","title":"Git Graph Explorer: Compare Previous Revision"},
+      {"command":"repoFlow.permalink","title":"Git Graph Explorer: Copy GitHub Permalink"},
+      {"command":"repoFlow.tags","title":"Git Graph Explorer: Manage Tags"},
+      {"command":"repoFlow.bookmarks","title":"Git Graph Explorer: Favorites and Recently Used"},
+      {"command":"repoFlow.favoriteBranch","title":"Git Graph Explorer: Toggle Favorite Branch"},
+      {"command":"repoFlow.markViewed","title":"Git Graph Explorer: Mark PR File Viewed","icon":"$(check)"},
       { "command": "repoFlow.previousPRFile", "title": "Previous PR File", "icon": "$(arrow-up)" },
       { "command": "repoFlow.nextPRFile", "title": "Next PR File", "icon": "$(arrow-down)" },
       { "command": "repoFlow.postPRComment", "title": "Post comment" },
@@ -157,12 +183,17 @@
       },
       {
         "command": "repoFlow.branches.merge",
-        "title": "Merge Branch into Current",
+        "title": "Preview Merge into Current Branch…",
         "icon": "$(git-merge)"
       }
     ],
+    "submenus": [{"id":"repoFlow.fileTools","label":"Git Graph Explorer"}],
     "menus": {
+      "explorer/context": [{"command":"repoFlow.ignore","when":"resourceScheme == file && !explorerResourceIsRoot","group":"git@10"}],
+      "editor/context": [{"submenu":"repoFlow.fileTools","when":"resourceScheme == file","group":"navigation@8"}],
+      "repoFlow.fileTools": [{"command":"repoFlow.timeline"},{"command":"repoFlow.clipboardDiff"},{"command":"repoFlow.fileHistory"},{"command":"repoFlow.lineHistory"},{"command":"repoFlow.fileBlame"},{"command":"repoFlow.previousRevision"},{"command":"repoFlow.permalink"}],
       "editor/title": [
+        {"command":"repoFlow.markViewed","when":"resourceScheme == repoflow-pr && isInDiffEditor || activeWebviewPanelId == repoFlow.imageDiff","group":"navigation@3"},
         { "command": "repoFlow.previousPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff", "group": "navigation@1" },
         { "command": "repoFlow.nextPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff", "group": "navigation@2" }
       ],
@@ -182,6 +213,7 @@
         }
       ],
       "view/title": [
+        {"command":"repoFlow.closeTimeline","when":"view == repoFlow.timeline","group":"navigation"},
         {
           "command": "repoFlow.refresh",
           "when": "view == repoFlow.graphView",
@@ -204,14 +236,15 @@
         }
       ],
       "view/item/context": [
+        {"command":"repoFlow.favoriteBranch","when":"view == repoFlow.branchesView && viewItem == localBranch","group":"1_actions@3"},
         {
           "command": "repoFlow.branches.checkout",
-          "when": "view == repoFlow.branchesView && viewItem == branch",
+          "when": "view == repoFlow.branchesView && viewItem =~ /^(branch|localBranch)$/",
           "group": "inline@1"
         },
         {
           "command": "repoFlow.branches.delete",
-          "when": "view == repoFlow.branchesView && viewItem == branch",
+          "when": "view == repoFlow.branchesView && viewItem =~ /^(branch|localBranch)$/",
           "group": "inline@2"
         },
         {
@@ -221,17 +254,17 @@
         },
         {
           "command": "repoFlow.branches.checkout",
-          "when": "view == repoFlow.branchesView && viewItem == branch",
+          "when": "view == repoFlow.branchesView && viewItem =~ /^(branch|localBranch)$/",
           "group": "1_actions@1"
         },
         {
           "command": "repoFlow.branches.merge",
-          "when": "view == repoFlow.branchesView && viewItem == branch",
+          "when": "view == repoFlow.branchesView && viewItem =~ /^(branch|localBranch)$/",
           "group": "1_actions@2"
         },
         {
           "command": "repoFlow.branches.delete",
-          "when": "view == repoFlow.branchesView && viewItem == branch",
+          "when": "view == repoFlow.branchesView && viewItem =~ /^(branch|localBranch)$/",
           "group": "2_destructive@1"
         },
         {
@@ -241,6 +274,9 @@
         }
       ],
       "commandPalette": [
+        {"command":"repoFlow.closeTimeline","when":"repoFlow.timelineOpen"},
+        {"command":"repoFlow.favoriteBranch","when":"false"},
+        {"command":"repoFlow.markViewed","when":"resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff"},
         { "command": "repoFlow.previousPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff" },
         { "command": "repoFlow.nextPRFile", "when": "resourceScheme == repoflow-pr || activeWebviewPanelId == repoFlow.imageDiff" },
         { "command": "repoFlow.postPRComment", "when": "false" },
@@ -303,6 +339,9 @@
     "watch": "node ./esbuild.mjs --watch",
     "typecheck": "tsc -p ./tsconfig.json --noEmit",
     "lint": "eslint . --ext .ts,.tsx",
+    "test:webview": "node --test scripts/webview.test.mjs",
+    "verify:vsix": "npm run build && npm run test:webview && vsce package --no-dependencies --out out-test/repoflow.vsix && node scripts/validate-vsix.mjs out-test/repoflow.vsix",
+    "verify": "npm run lint && npm test && npm run verify:vsix",
     "pretest": "tsc -p ./tsconfig.json --outDir out-test",
     "test": "node --test out-test/src/test/buildGraphRows.test.js out-test/src/test/gitParsers.test.js out-test/src/test/gitOperationParsers.test.js out-test/src/test/rebaseIntegration.test.js out-test/src/test/pullStats.test.js out-test/src/test/performance.test.js"
   },
@@ -333,7 +372,9 @@
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.1",
     "eslint": "^10.3.0",
-    "typescript": "^6.0.3"
+    "playwright-core": "^1.66.1",
+    "typescript": "^6.0.3",
+    "yauzl": "^3.4.0"
   },
   "overrides": {
     "diff": "^8.0.3",

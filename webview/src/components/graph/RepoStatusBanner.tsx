@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { WorkingTreeStatus } from '../../../../src/core/models';
 import { buildRepoSummary } from '../../../../src/shared/repoSummary';
 
-export type RepoBannerAction = 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase' | 'manage-rebase-backups';
+export type RepoBannerAction = 'bisect' | 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase' | 'manage-rebase-backups';
 
 function formatTimeAgo(isoDate: string): string {
     const seconds = Math.floor((Date.now() - new Date(isoDate).getTime()) / 1000);
@@ -16,6 +16,8 @@ function formatTimeAgo(isoDate: string): string {
 }
 
 interface RepoStatusBannerProps {
+    focusRef?: string;
+    onFocusChange: (tool: 'focus' | 'exitFocus') => void;
     status: WorkingTreeStatus;
     onAction: (action: RepoBannerAction) => void;
     onOpenConflictFile: (filePath: string) => void;
@@ -23,7 +25,7 @@ interface RepoStatusBannerProps {
     rebaseProgress: { completed: number; total: number; commitHash: string; subject: string; phase: 'applying' | 'review' | 'git-paused' | 'complete' } | null;
 }
 
-export function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResolveConflict, rebaseProgress }: RepoStatusBannerProps) {
+export function RepoStatusBanner({ focusRef, onFocusChange, status, onAction, onOpenConflictFile, onResolveConflict, rebaseProgress }: RepoStatusBannerProps) {
     const [, setClockTick] = useState(0);
 
     useEffect(() => {
@@ -76,12 +78,27 @@ export function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResol
             <div className="repo-status-banner__row">
                 <i className={`codicon ${iconClass}`} aria-hidden="true" />
                 <span className="repo-status-banner__text" title={summary}>{summary}</span>
+                <div className="branch-focus" data-active={!!focusRef}>
+                    <button type="button" className="repo-status-banner__btn" aria-label="Focus Mode"
+                        title={focusRef ? 'Change focus · ' + focusRef : 'Focus Mode · Follow a branch without checking it out'}
+                        onClick={() => onFocusChange('focus')}>
+                        <i className="codicon codicon-target" aria-hidden="true" />
+                        <span>{focusRef ? focusRef.replace(/^refs\/(heads|remotes)\//, '') : 'Focus'}</span>
+                    </button>
+                    {focusRef && <button type="button" className="repo-status-banner__btn" title="Exit focus" aria-label="Exit focus"
+                        onClick={() => onFocusChange('exitFocus')}><i className="codicon codicon-close" aria-hidden="true" /></button>}
+                </div>
                 {status.lastFetchAt && (
                     <span className="repo-status-banner__fetch" title={`Last fetch: ${new Date(status.lastFetchAt).toLocaleString()}`}>
                         fetched {formatTimeAgo(status.lastFetchAt)}
                     </span>
                 )}
                 <div className="repo-status-banner__actions">
+                    {status.specialState === 'bisecting' && (
+                        <button type="button" className="repo-status-banner__btn repo-status-banner__btn--primary" onClick={() => onAction('bisect')}>
+                            <i className="codicon codicon-debug-step-over" aria-hidden="true" /> Git Bisect
+                        </button>
+                    )}
                     {canContinue && (
                         <button type="button" className="repo-status-banner__btn repo-status-banner__btn--primary" onClick={() => onAction('continue')} title="Continue current operation">
                             <i className="codicon codicon-play" aria-hidden="true" /> Continue

@@ -1,3 +1,4 @@
+import { runHub } from './RepositoryHub';
 import { GitHubRequests } from './GitHubRequests';
 import type { CommitAnalysisService } from '../../application/analysis/CommitAnalysisService';
 import type { PullActivity, PullFile } from '../../shared/protocol';
@@ -101,7 +102,10 @@ export class GitHubIntegration {
         this.account = undefined;
         this.invalidate();
         await this.state.update(disabledKey, true);
-        if (account) await this.workspace.update('drafts.' + account, undefined);
+        if (account) {
+          await this.workspace.update('drafts.' + account, undefined);
+          await this.workspace.update('filters.' + account, undefined);
+        }
         this.refreshBadges();
         await this.status();
       },
@@ -169,6 +173,11 @@ export class GitHubIntegration {
     return entries;
   }
 
+  private readonly events: Array<{ slug: string; id: number; title: string; detail: string; status: string }> = [];
+  private record(slug: string, id: number, title: string, status: string) {
+    this.events.unshift({ slug, id, title, status, detail: new Date().toISOString() });
+    this.events.splice(150);
+  }
   private readonly reviews = new Map<string, Set<number>>();
   private readonly activity = new Map<string, Map<number, { updated: string; comment: string; approval: string; ci: string }>>();
   private poll?: AbortController;
@@ -197,6 +206,7 @@ export class GitHubIntegration {
       type Reviews = { nodes: { submittedAt: string }[] };
       type Item = { commits?: { nodes: { commit: { statusCheckRollup?: { state: string } } }[] }; number: number; comments: { nodes: { createdAt: string }[] }; reviews: Reviews; notes: Reviews };
       const result = await response.json() as { data?: { nodes: (Item | null)[] } };
+      signal?.throwIfAborted();
       for (const item of result.data?.nodes ?? []) {
         if (!item) continue;
         const updated = batch.find(pr => pr.number === item.number)?.updated_at;
@@ -209,6 +219,7 @@ export class GitHubIntegration {
         if (old && String(batch.find(pr => pr.number === item.number)?.user?.id) === this.account) {
           const events = [comment > old.comment && 'New comment', approval > old.approval && 'Approved',
             old.ci !== ci && ['FAILURE', 'ERROR'].includes(ci) && 'CI failed'].filter(Boolean);
+          if (events.length) this.record(slug, item.number, batch.find(pr => pr.number === item.number)?.title ?? '', events.join(' · '));
           if (events.length) notices.push('#' + item.number + ' ' + events.join(', '));
         }
         if (old && (comment > old.comment || approval > old.approval)) {
@@ -220,7 +231,7 @@ export class GitHubIntegration {
     const open = new Set(pulls.map(pr => pr.number));
     for (const number of next.keys()) if (!open.has(number)) next.delete(number);
     this.activity.set(slug, next);
-    if (notices.length) void vscode.window.showInformationMessage(slug + ' · ' + notices.join(' · '));
+    if (notices.length && vscode.workspace.getConfiguration('repoFlow').get('notifications.enabled', true)) void vscode.window.showInformationMessage(slug + ' · ' + notices.join(' · '));
     if (changes.size) await this.send({ type: 'pullActivity', payload: { slug, activity: [...changes.values()] } });
   }
 
@@ -253,7 +264,8 @@ export class GitHubIntegration {
       const added = previous && requests.filter(pr => !previous.has(pr.number));
       if (revision !== this.revision || signal.aborted) return;
       if (added?.length) {
-        void vscode.window.showInformationMessage('Review requested in ' + repo.slug + ' · ' + added.map(pr => '#' + pr.number).join(', '));
+        for (const pr of added) this.record(repo.slug, pr.number, pr.title, 'Review requested');
+        if (vscode.workspace.getConfiguration('repoFlow').get('notifications.enabled', true)) void vscode.window.showInformationMessage('Review requested in ' + repo.slug + ' · ' + added.map(pr => '#' + pr.number).join(', '));
         await this.send({ type: 'pullActivity', payload: { slug: repo.slug,
           activity: added.map(pr => ({ number: pr.number, requested: true, comments: false, approval: false })) } });
       }
@@ -279,6 +291,7 @@ export class GitHubIntegration {
     this.reviews.clear();
     this.poll?.abort();
     this.activity.clear();
+    this.events.length = 0;
     this.revision++;
     this.refreshBadges();
     for (const controller of this.pending) controller.abort();
@@ -329,6 +342,9 @@ export class GitHubIntegration {
   registerEditor(context: vscode.ExtensionContext) {
     this.diffs.editor.register(context, async (repo, input) => {
       await this.compose({ repo, input: { ...input, image: false }, request: 'native' });
+    }, async (repo, input) => {
+      if (!input.head || !input.number) return;
+      await this.compose({ repo, request: 'native', input: { action: 'viewed', path: input.file.filename, number: input.number, head: input.head, viewed: true } });
     }, comment => this.postLine(comment));
   }
 
@@ -358,7 +374,7 @@ export class GitHubIntegration {
     const revision = this.revision;
     const controller = new AbortController();
     this.pending.add(controller);
-    if (['dashboard', 'auditPull', 'stats', 'options', 'checks', 'progress', 'details', 'files', 'discussion', 'templates', 'prepare', 'compare'].includes(input.action)) {
+    if (['hub', 'readiness', 'dashboard', 'auditPull', 'stats', 'options', 'checks', 'progress', 'details', 'files', 'discussion', 'templates', 'prepare', 'compare'].includes(input.action)) {
       this.reads.set(request, controller);
     }
     let result: PullResult;
@@ -389,7 +405,10 @@ export class GitHubIntegration {
         }
         return response;
       };
-      if (input.action === 'progress' || input.action === 'viewed') {
+      if (input.action === 'hub' || input.action === 'hubTask' || input.action === 'readiness') {
+        result = await runHub(input, selected.slug, session.account.id, this.workspace, this.http, session.accessToken,
+          controller.signal, () => !this.disabled && this.revision === revision, this.events.filter(event => event.slug === selected.slug), this.analysis);
+      } else if (input.action === 'progress' || input.action === 'viewed') {
         result = await reviewProgress(selected.slug, input, session.accessToken, signal, this.http.request);
         if ('progress' in result && revision === this.revision) {
           this.threads.set(selected.slug + ':' + input.number + ':' + input.head, result.progress.threads);
@@ -455,7 +474,7 @@ export class GitHubIntegration {
         if (!Number.isSafeInteger(number) || number < 1 || !/^[a-f0-9]{40}$/.test(sha)) throw new Error('Invalid PR.');
         const path = '/pulls/' + number;
         const current = await (await api(path)).json() as {
-          state: string; draft: boolean; mergeable: boolean | null; mergeable_state: string;
+          node_id: string; state: string; draft: boolean; mergeable: boolean | null; mergeable_state: string;
           head: { sha: string }; base: { ref: string }
         };
         if (current.head.sha !== sha) throw new Error('The PR changed. Refresh before continuing.');
@@ -473,6 +492,27 @@ export class GitHubIntegration {
           if (task.event === 'REQUEST_CHANGES' && !task.body.trim()) throw new Error('Describe the changes you need.');
           await api(path + '/reviews', { event: task.event, commit_id: sha, body: task.body.trim() || undefined });
           result = { completed: 'Review submitted.' };
+        } else if (task.kind === 'autoMerge') {
+          if (current.state !== 'open' || current.base.ref !== task.base || !current.node_id || typeof task.enable !== 'boolean'
+            || !['merge', 'rebase', 'squash'].includes(task.method)) throw new Error('Refresh the PR before updating auto-merge.');
+          const label = task.enable ? 'Enable auto-merge' : 'Disable auto-merge';
+          if (!await vscode.window.showWarningMessage(label + ' for ' + selected.slug + ' #' + number + '?', {
+            modal: true, detail: task.enable ? 'GitHub will merge into ' + task.base + ' using ' + task.method + ' when requirements pass. This can happen immediately.' : 'Cancel automatic merging into ' + task.base + '.'
+          }, label)) { result = { completed: '' }; }
+          else {
+            if (this.disabled || revision !== this.revision) throw new Error('Session changed.');
+            const query = task.enable
+              ? 'mutation($input:EnablePullRequestAutoMergeInput!){enablePullRequestAutoMerge(input:$input){pullRequest{id}}}'
+              : 'mutation($input:DisablePullRequestAutoMergeInput!){disablePullRequestAutoMerge(input:$input){pullRequest{id}}}';
+            const variables = { input: { pullRequestId: current.node_id, ...(task.enable ? { expectedHeadOid: sha, mergeMethod: task.method.toUpperCase() } : {}) } };
+            const response = await this.http.request('https://api.github.com/graphql', {
+              method: 'POST', redirect: 'error', signal, headers: { Authorization: 'Bearer ' + session.accessToken, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ query, variables })
+            });
+            const data = await response.json() as { data?: unknown; errors?: { message: string }[] };
+            if (!response.ok || data.errors?.length || !data.data) throw new Error(data.errors?.[0]?.message ?? 'Auto-merge unavailable.');
+            result = { completed: task.enable ? 'Auto-merge enabled.' : 'Auto-merge disabled.' };
+          }
         } else if (task.kind === 'merge') {
           if (task.base !== current.base.ref) throw new Error('The target branch changed. Refresh and review the new target.');
           if (!['merge', 'squash', 'rebase'].includes(task.method) || current.state !== 'open' || current.draft ||
@@ -584,13 +624,18 @@ export class GitHubIntegration {
     } catch (error) {
       const fallback = input.action === 'manage' ? 'Could not confirm the action. Refresh the PR before retrying.'
         : input.action === 'create' ? 'Could not confirm whether the pull request was created. Check the list before trying again.' : 'Could not connect to GitHub.';
-      result = { error: error instanceof Error && error.name === 'Error' ? error.message : fallback };
+      result = { error: error instanceof Error && error.name === 'Error' ? error.message : fallback, offline: error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError') };
     } finally {
       this.reads.delete(request);
       this.pending.delete(controller);
     }
     if (request === 'native') {
+      if (revision !== this.revision) return;
       if ('error' in result) void vscode.window.showErrorMessage(result.error);
+      if ('viewed' in result && input.action === 'viewed') {
+        vscode.window.setStatusBarMessage('Marked as viewed · ' + input.path, 2000);
+        await this.send({ type: 'reviewThreadChanged', payload: { slug: repo.slug, number: input.number } });
+      }
       return;
     }
     if (!controller.signal.aborted && revision === this.revision) await this.send({ type: 'githubComposeResult', payload: { request, result } });
@@ -624,6 +669,7 @@ export class GitHubIntegration {
         if (!response.ok) {
           const limited = response.status === 429 || response.headers.get('x-ratelimit-remaining') === '0'
             || response.headers.has('retry-after');
+          result.limited = limited;
           result.transient = limited || response.status >= 500;
           result.error = limited ? 'GitHub API rate limit reached. Wait before trying again.'
             : response.status === 401 ? 'Your session expired. Disconnect and reconnect your account.'

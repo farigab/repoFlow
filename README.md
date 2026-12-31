@@ -41,12 +41,30 @@ Explore Git history, review changes, and handle everyday repository work from an
 
 The graph also includes context actions for checkout, cherry-pick, branch creation, rebase planning, and copying a commit hash.
 
+## Working with changes
+
+- **Git Ignore Manager** is available in the Explorer context menu and History's More Actions menu. In Local Changes, use the ignore icon on an untracked file. Preview a file, directory, extension or custom pattern before adding it to the repository's root `.gitignore`. Use **Open .gitignore** to edit or remove rules. Tracked files stay in the index.
+- **Merge Preview** runs before a merge from Branches or the History commit menu. It requires Git with `merge-tree --write-tree --stdin` support. Review the incoming commit count, affected files and predicted conflicts. Select a file to compare the committed HEAD with the simulated result, or choose **Continue to merge** and confirm. Uncommitted changes are excluded and may still prevent a merge. Canceling leaves the index, working files and branch untouched.
+
+- Use checkboxes or Ctrl/Cmd-click to select files and Shift-click for a range. Drag between **Staged** and **Unstaged**, or use the selection buttons. Choose **By folder** to stage a directory and its descendants, or **By file type** for a suffix. **Diff stats** counts tracked changes on demand.
+- **Quick Switch** uses the previous local branch. A dirty checkout offers to stash tracked and untracked files. The stash stays saved until you apply it. **Branch Health** uses local refs and flags branches whose latest commit is at least 90 days old.
+- **Cherry-pick Multiple** lists up to 500 non-merge commits outside the current branch. Review their application order before confirming. **Save Checkpoint** stores HEAD in the existing history backups, not your working files. **Commit Activity** shows the last year of local and remote branch activity.
+- Open **File Timeline** or **Line History** from the editor context menu to browse revisions in Explorer. **Compare with Clipboard** compares the selection or the whole file in the native diff editor.
+- Smart Commit warns about staged paths such as `.env` or private key filenames and blocks Copilot drafts containing those paths. This filename check cannot detect every secret.
+
+- In **Local Changes**, open a file's diff with its diff icon. Select changed lines and use VS Code's **Stage Selected Ranges** or **Unstage Selected Ranges**. Use **Commit** to open Smart commit. Enter a free-form message or choose a Conventional Commit type and scope. Reuse a recent subject or review a Copilot draft before applying it.
+- In **History**, right-click a commit and choose **Select for comparison**, then right-click a second commit and choose **Compare with…**. **Compare Branches** shows unique commits on each side and changed files.
+- Right-click in a tracked file and open **Git Graph Explorer** for file history, line history, previous revision, full-file blame or a GitHub permalink. Permalinks point to HEAD. Push the commit before sharing.
+- Use the built-in **Graph** in Source Control alongside **Branches**. Toggle favorites from a commit or local branch's context menu. Open **Favorites and Recent**, **Tags** or **Extension Settings** from History's overflow menu. Publishing tags, switching branches and deleting local tags require confirmation.
+
 ## Settings
 
 | Setting | Default | Description |
 | --- | --- | --- |
 | `repoFlow.autoFetch.enabled` | `true` | Check remote refs while the VS Code window is focused. |
 | `repoFlow.autoFetch.intervalSeconds` | `120` | Seconds between automatic fetch checks; the minimum is 30. |
+| `repoFlow.safety.protectedBranches` | `[]` | Block direct commits, deletions and force pushes from this extension for names such as `main` or `release/*`. This does not enforce server rules or control other Git clients. |
+| `repoFlow.safety.checkpoints` | `true` | Save committed history before reset, amend, drop and multi-pick. The ten latest backups are shared with rebase recovery. |
 | `repoFlow.commitAnalysis.modelSelection` | `auto` | Choose a GitHub Copilot model for commit analysis and conflict assistance, or let the extension select one. |
 
 ## Requirements
@@ -62,24 +80,40 @@ Git Graph Explorer runs repository operations through the local Git CLI. Fetch, 
 
 ## History tools
 
-Open **History → More Actions → Command Palette** or press **Alt+/**. Use **↑**, **↓**, **Home** and **End** to navigate focused commit rows, files and pull requests. Drag the divider to save separate side-by-side and stacked layouts.
+- **Focus** beside the branch summary follows the first parent of each commit on a local or remote branch. The checkout stays unchanged. Choose **Exit focus** to restore full History.
+- Drag the divider between History and the sidebar, or focus it and press the arrow keys. Hold Shift for larger steps. Double-click or press Enter to reset. Horizontal and vertical layouts remember their sizes independently.
+- Scroll positions are remembered within the Webview. Background refreshes keep the selected commit open. Running Git operations appear individually with their action labels.
 
-- **Time Machine** opens a searchable list of files at the selected commit, or the first visible commit if none is selected. Open a text file read-only without changing branches.
-- **Branch Cleanup** identifies local branches merged into HEAD, inactive for at least 90 days, or missing an upstream. It excludes checked-out branches and common long-lived branch names. Only merged candidates can be deleted, after confirmation.
-- **Draft Commit Message with Copilot** uses up to 12 recent subjects and the first 18,000 characters of the staged diff. Edit the suggested subject and press Enter to copy it.
+- **Git Bisect** in **More Actions** starts with HEAD as bad. Choose a known good ancestor, test each checkout, then use **Git Bisect** in the status banner to mark it good, bad or skipped. Reset to return to the original checkout.
+- **Cherry-pick Preview** in a commit's context menu simulates a single commit and opens file comparisons in VS Code. Apply from a clean checkout. Merge commits requiring a mainline parent and multiple-commit sequences are outside this preview.
+- **Submodule Manager** in **More Actions** lists top-level submodules. Open an initialized module in another window, synchronize its configured URL or check out the revision recorded by the parent repository.
+
+In **History**, press **Alt+/** to search commands. Use **↑**, **↓**, **Home** and **End** to navigate focused commit rows, files and pull requests. Drag the divider to save separate side-by-side and stacked layouts.
+
+- **Time Machine** opens a searchable list of files at a commit. Right-click a commit or use the history icon in its details. Open a text file read-only without changing branches.
+- **More Actions → Delete Local Branches → Branch Cleanup** identifies local branches merged into HEAD, inactive for at least 90 days, or missing an upstream. It excludes checked-out branches and common long-lived branch names. Only merged candidates can be deleted, after confirmation.
+- In **Smart commit**, choose **Draft with Copilot** to suggest a message based on recent commit subjects and the first 18,000 characters of the staged diff. Review the suggestion before applying it.
 - **Undo Center** searches the HEAD reflog and previews files before a confirmed hard reset. Reset can discard uncommitted work.
 
 History keeps a bounded preview of the last repository's initial graph in VS Code workspace storage for reuse within 24 hours. It omits remote URLs, Git configuration values, author emails and working files. Hovering over a commit or PR title briefly preloads its details.
 
 ## GitHub and pull requests
 
+- **Merge readiness** shows open PRs associated with the base branch. This is a hint about stacked PRs. **Auto-merge** depends on repository settings and permissions. Enabling it can merge the PR immediately when requirements pass.
+- **Releases** lists releases and creates drafts or publishes from an existing tag after confirmation. Optionally rewrite GitHub-generated notes with Copilot.
+- On failed runs, choose **Analyze failure** and a job to preview an excerpt before sending it to Copilot. Check the excerpt for secrets. Only the final 18,000 characters of the downloaded preview (up to two million characters) are analyzed.
+
 Open **GitHub** beside the search button in **History** to connect through VS Code and browse open pull requests. Choose a repository and remote, search by title or number, or filter by author and direct review requests. The extension reads GitHub.com remotes from the built-in Git extension. Lists are shown in groups of 30. Pin a PR to keep it above the most recently updated results for that account and repository. The list shows viewed files alongside CI and review status. Returning from a PR restores your filters, search, page, focus and scroll position.
+
+**Actions** lists workflow runs. Open a job log in VS Code, request a rerun or cancel a run after confirmation. **Issues** lists open issues and lets you create a linked branch on GitHub from the default branch. These actions require appropriate repository permissions. **Notifications** shows this session's review requests and activity on your PRs for the monitored repository. **Saved filters** stores the current state, author/reviewer filter and search in workspace storage for the connected account.
+
+In a PR, expand **Merge readiness** for conflicts, checks, review decisions and unresolved discussions. In a native PR diff, use the checkmark to mark the file viewed and the arrows to move between files.
 
 Choose **Workspace** to browse open PRs across GitHub remotes and filter your own PRs or review requests. **Review PR with Copilot** reviews available text patches in batches. GitHub can truncate patches or omit binary content. The extension sends the available text patches to the configured model and displays results locally without posting comments.
 
 The GitHub composer and discussion editor save up to 40 recent drafts per account in workspace storage. Publishing removes the corresponding draft. Disconnecting clears that account's drafts in this workspace. New comments, approvals and CI failures on your own PRs in the active History repository trigger VS Code notifications after the initial sync.
 
-Choose **New pull request** in History to open the GitHub composer directly. If you are signed out, connect first. To use a prefilled web form, choose **Open Pull Request in Browser** from the History overflow menu. Select two published branches in the same repository, check the comparison, and edit the Markdown description. Choose **Create as draft** for a draft. The extension sends the title, description and branch names to GitHub when you click the creation button.
+Choose **New pull request** in History to open the GitHub composer directly. If you are signed out, connect first. Select two published branches in the same repository, check the comparison, and edit the Markdown description. Choose **Create as draft** for a draft. The extension sends the title, description and branch names to GitHub when you click the creation button.
 
 Select a PR title to read the description, discussion and file changes. List badges show CI status, conversation comments and approvals. The branch tree shows open PR numbers for matching branches. Filter changed files by path or switch between tree and list views. Select a file to open a read-only VS Code diff of its GitHub revisions (UTF-8 text up to 5 MB per side). Use the chevron for an inline patch. The comparison preview shows up to 300 files with up to 12,000 characters per patch.
 
@@ -92,6 +126,8 @@ The composer checks for duplicate pull requests and autosaves edits in workspace
 The GitHub badge counts direct review requests on the current History repository (origin, or the first GitHub remote). While the graph is visible and VS Code has focus, checks start at two-minute intervals and slow to four and then eight minutes when activity stays unchanged. Notifications start after the initial sync. A dot marks new activity on open PRs, including comments and approvals. Open a PR to clear its indicator or use **Mark read** to clear all indicators. Use the status buttons to search open, merged or closed pull requests.
 
 Search filters loaded PRs immediately. After a 350 ms pause, the extension can load one more page automatically. Choose **Search more** to continue. Discussion, files and checks load when you open their tabs. If GitHub rejects a **Viewed** change, the previous state returns.
+
+Git commands taking at least one second appear in **Output → Git Graph Explorer** as `[slow git]` with the operation and duration. These timing entries omit command arguments and paths.
 
 Git auto-fetch follows its own settings. To inspect GitHub request counts, cache hits and shared requests, open **Output** and select **Git Graph Explorer**. Look for entries marked `[performance]`.
 
@@ -110,3 +146,11 @@ Binary conflicts are not sent to the model and must be resolved manually.
 ## Feedback
 
 Report issues or suggest improvements on the [GitHub repository](https://github.com/farigab/repoFlow/issues).
+
+## Reliability and verification
+
+Git Graph Explorer rejects concurrent writes to the same working directory while leaving history reads and other repositories available. This guard covers extension operations only. Branch switches made outside the extension are detected through the checkout's HEAD file, including linked worktrees. Focus and terminal events provide additional checks.
+
+The GitHub list keeps the last available data during a temporary failure and retries after 3, 10 and 30 seconds while visible and online. Returning online can resume failed reads. The extension does not replay mutations or automatically retry rate-limited responses.
+
+Run `npm ci` and `npm run verify` with Node 22 and Chrome, Chromium or Edge installed. Set `CHROME_PATH` to the browser executable if necessary. The verification workflow runs lint, TypeScript, Git tests, browser tests of the built Webview, packaging and validation of `out-test/repoflow.vsix`. The browser tests use a simulated VS Code message bridge and GitHub responses. The Windows publishing script publishes that same verified file only after all steps succeed.

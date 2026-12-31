@@ -1,0 +1,115 @@
+:root {
+  --ui-edge: clamp(12px, 1.6vw, 20px);
+  --ui-rule: var(--vscode-contrastBorder, var(--panel-border));
+  --ui-hover: var(--vscode-list-hoverBackground, color-mix(in srgb, var(--text) 7%, transparent));
+  --ui-bar: color-mix(in srgb, var(--panel) 45%, var(--bg));
+  --ui-float: 0 8px 24px var(--vscode-widget-shadow, #0003);
+  --ui-title: max(16px, 1.1rem);
+}
+body:is(.vscode-dark, .vscode-high-contrast) { color-scheme: dark; }
+body:is(.vscode-light, .vscode-high-contrast-light) { color-scheme: light; }
+
+#root :is(.graph, .details, .changes, .github-screen, .modal, .repo-dialog) {
+  font-family: var(--font);
+  font-size: max(13px, 1rem);
+}
+#root .panel__header {
+  min-height: 54px;
+  padding: 9px var(--ui-edge);
+  background: var(--ui-bar);
+  border-bottom: 1px solid var(--ui-rule);
+}
+#root :is(.panel__header, .modal__header, .repo-dialog__header) :is(h1, h2) {
+  font-size: var(--ui-title);
+  font-weight: 600;
+  letter-spacing: -.012em;
+  line-height: 1.35;
+}
+#root :is(.panel-actions-menu, .context-menu, .gh-account > div) {
+  border: 1px solid var(--ui-rule);
+  border-radius: 8px;
+  box-shadow: var(--ui-float);
+  padding: 5px;
+  background: var(--vscode-menu-background, var(--panel));
+  color: var(--vscode-menu-foreground, var(--text));
+}
+#root :is(.panel-actions-menu, .context-menu, .gh-account > div) button {
+  min-height: 30px;
+  border-radius: 4px;
+  text-align: left;
+  padding: 5px 9px;
+  color: inherit;
+}
+#root :is(.panel-actions-menu, .context-menu, .gh-account > div) button:is(:hover, :focus-visible):enabled {
+  background: var(--vscode-menu-selectionBackground, var(--ui-hover));
+  color: var(--vscode-menu-selectionForeground, var(--text));
+}
+#root .panel-actions-menu button:hover .codicon { color: inherit; }
+.panel-actions-menu__group {
+  padding: 9px 10px 4px;
+  color: var(--muted-strong);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+}
+#root :is(.repo-dialog, .modal) {
+  --gutter: clamp(16px, 3vw, 26px);
+  border-radius: 10px;
+  box-shadow: var(--ui-float);
+  border-color: var(--ui-rule);
+}
+#root :is(.repo-dialog__header, .modal__header) {
+  padding: 18px var(--gutter);
+  border-bottom: 1px solid var(--ui-rule);
+}
+#root .repo-dialog__footer {
+  padding: 12px var(--gutter);
+  background: var(--ui-bar);
+  border-top: 1px solid var(--ui-rule);
+  flex-wrap: wrap;
+}
+#root .repo-dialog__footer .dialog-actions { flex-wrap: wrap; gap: 8px; }
+#root :is(.repo-dialog__footer, .modal-actions) button { min-height: 34px; border-radius: 5px; }
+#root .github-screen { --gh-gap: var(--ui-edge); }
+#root :is(.pr-inspect, .gh-compose) > .gc-heading:first-child {
+  border-bottom: 1px solid var(--ui-rule);
+  padding-bottom: 10px;
+  margin-bottom: 16px;
+  gap: 8px;
+}
+#root :is(.gh-compose, .pr-inspect, .changes, .modal) :is(textarea, input[type=text], input[type=search], select) {
+  border-radius: 5px;
+  border-color: var(--vscode-input-border, var(--ui-rule));
+  max-width: 100%;
+}
+#root :is(button, input, select, textarea, summary, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+#root input:is([type=checkbox], [type=radio]) { accent-color: var(--vscode-button-background); }
+@media (max-width: 560px) {
+  #root .repo-overlay { padding: 8px; }
+  #root .panel__header { gap: 6px; padding-inline: 10px; }
+  #root .repo-dialog__footer { gap: 8px; }
+  #root .gh-search { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root *, #root *::before, #root *::after { transition: none !important; animation-iteration-count: 1 !important; animation-duration: .01ms !important; }
+}
+
+#root .panel-actions-menu[popover] { position: fixed; inset: auto; margin: 0; overscroll-behavior: contain; }
+
+.resizer { touch-action: none; user-select: none; }
+.resizer::after {
+  content: '';
+  position: absolute;
+  inset: 42% 1px;
+  border-radius: 3px;
+  background: var(--vscode-sash-hoverBorder, var(--muted));
+}
+@media (max-width: 1180px) { .resizer::after { inset: 1px 42%; } }
+.resizer:focus-visible { background: var(--accent); }
+.busy-indicator { flex-direction: column; align-items: stretch; pointer-events: none; }
+.git-job { display: flex; align-items: center; gap: 8px; }
+.busy-indicator:has(~ .toast) { bottom: 5rem; }

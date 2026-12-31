@@ -1,3 +1,5 @@
+import { useScrollMemory } from '../hooks/useScrollMemory';
+import { reviewTabs } from './pullSession';
 import { recentDetail, rememberDetail, activityKey } from './pullSession';
 import { ViewState } from './ViewState';
 import { AssignSkeleton, ChecksSkeleton, PullSkeleton, PullTabSkeleton } from './PullSkeletons';
@@ -11,7 +13,15 @@ import { Discussion, MergeControls, usePullActions } from './PullActions';
 
 export function usePullQuery(repo: GitHubRemote | undefined, input: PullAction | undefined, retry = 0) {
     const [reply, setReply] = useState<{ key: string; result: PullResult }>();
-    const key = JSON.stringify({ repo, input, retry });
+    const [connection, setConnection] = useState(0);
+    const key = JSON.stringify({ repo, input, retry, connection });
+    useEffect(() => {
+        if (reply?.key !== key || !('error' in reply.result) || !reply.result.offline ||
+            !input || !['details', 'files', 'checks', 'discussion', 'progress', 'readiness', 'hub', 'stats'].includes(input.action)) return;
+        const resume = () => setConnection(value => value + 1);
+        window.addEventListener('online', resume, { once: true });
+        return () => window.removeEventListener('online', resume);
+    }, [reply, key]);
     useEffect(() => {
         const { repo, input } = JSON.parse(key);
         if (!repo || !input) return;
@@ -42,7 +52,7 @@ export function Stats({ value }: { value?: PullStats }) {
         <span title="Conversation comments"><i className="codicon codicon-comment" /> {value.comments}</span>
         <span title="Approvals"><i className="codicon codicon-thumbsup" /> {value.approvals}</span>
         {value.total !== undefined && value.viewed !== undefined && <span className="pr-viewed" title="Files viewed on GitHub">
-            <progress aria-label="Files viewed" max={value.total || 1} value={value.viewed} /> {value.viewed}/{value.total} viewed
+            <progress aria-label="Files viewed" max={value.total || 1} value={value.viewed} /> {value.viewed}/{value.total} viewed · {Math.round(value.viewed * 100 / (value.total || 1))}%
         </span>}
     </span>;
 }
@@ -66,9 +76,13 @@ export function PullDetails({ repo, number, back, stats, onViewed }: {
     }, [latest]);
     const result = latest ?? previous;
     const controls = !latest ? { ...actions, busy: true } : actions;
-    const [visited, setVisited] = useState({ files: false, discussion: false, checks: false });
-    const [tab, setTab] = useState(0);
+    const tabKey = repo.slug + '#' + number;
+    const [tab, setTab] = useState(() => reviewTabs.get(tabKey) ?? 0);
+    useScrollMemory(JSON.stringify(['pull', tabKey, tab]), true);
+    const [visited, setVisited] = useState({ files: tab === 2, discussion: tab === 1, checks: tab === 3 });
     const info = result && 'details' in result ? result.details : undefined;
+    const [showReady, setShowReady] = useState(false);
+    const ready = usePullQuery(repo, showReady && info ? { action: 'readiness', version: actions.version, sha: info.sha, number } : undefined);
     const [auditSha, setAuditSha] = useState('');
     const audit = usePullQuery(repo, info && info.sha === auditSha ? {
         action: 'auditPull', number, sha: info.sha, baseSha: info.baseSha, count: info.fileCount
@@ -79,18 +93,37 @@ export function PullDetails({ repo, number, back, stats, onViewed }: {
     return <div className="pr-inspect">
         <div className="gc-heading">
             <button autoFocus disabled={actions.busy} onClick={() => back(actions.changed)}><i className="codicon codicon-arrow-left" /> Pull requests</button>
-            <button onClick={() => vscode.postMessage({ type: 'githubLink', payload: { slug: repo.slug, number, copy: false } })}>Open on GitHub <i className="codicon codicon-link-external" /></button>
+            <div className="pr-header-actions">
+                <button type="button" title="Refresh pull request" aria-label="Refresh pull request" disabled={controls.busy} onClick={actions.refresh}>
+                    <i className="codicon codicon-refresh" aria-hidden="true" />
+                </button>
+                <button onClick={() => vscode.postMessage({ type: 'githubLink', payload: { slug: repo.slug, number, copy: false } })}>Open on GitHub <i className="codicon codicon-link-external" /></button>
+            </div>
         </div>
         <h2>{repo.slug} · #{number}</h2>
-        <div className="gc-heading">
-            {actions.version === 0 && <Stats value={stats} />}
-            <button disabled={controls.busy} onClick={actions.refresh}><i className="codicon codicon-refresh" /> Refresh</button>
-        </div>
+        {actions.version === 0 && stats && <div className="gc-heading"><Stats value={stats} /></div>}
         {actions.error && <p role="alert">{actions.error}</p>}
         {(actions.message || actions.busy) && <p role="status">{actions.busy ? 'Working…' : actions.message}</p>}
         {!result ? <PullSkeleton tab={tab} /> : 'error' in result ? <ViewState error message={result.error} action={actions.refresh} /> : info && <>
             <h3>{info.title}</h3>
             <MergeControls info={info} actions={controls} />
+            {info.state === 'open' && <details className="merge-ready" onToggle={event => setShowReady(event.currentTarget.open)}>
+                <summary><i className="codicon codicon-checklist" /> Merge readiness</summary>
+                {!ready ? <p role="status">Checking requirements…</p> : 'error' in ready ? <ViewState error message={ready.error} action={actions.refresh} /> :
+                    'readiness' in ready && <>
+                    <div className="hub-nav">
+                        <span>{info.draft ? 'Draft' : info.mergeable === null ? 'Checking conflicts' : info.mergeable ? 'No conflicts' : 'Conflicts'}</span>
+                        <span>Checks · {ready.readiness.checks}</span>
+                        <span>Approvals · {ready.readiness.approvals}</span>
+                        <span>Review · {ready.readiness.decision.replaceAll('_', ' ')}</span>
+                        <span>Unresolved · {ready.readiness.unresolved}</span>
+                    </div>
+                    {!!ready.readiness.dependencies?.length && <div><strong>Open PRs on the base branch</strong>
+                        {ready.readiness.dependencies.map(item => <p key={item}>{item}</p>)}</div>}
+                    {ready.readiness.partial && <p>Counts cover the first 100 reviews and threads.</p>}
+                    <small>GitHub merge status · {info.mergeState}</small>
+                </>}
+            </details>}
             <button disabled={controls.busy} onClick={() => setAuditSha(auditSha === info.sha ? '' : info.sha)}>
                 <i className="codicon codicon-sparkle" /> {auditSha !== info.sha ? 'Review PR with Copilot' : audit ? 'Dismiss review' : 'Cancel review'}
             </button>
@@ -99,6 +132,7 @@ export function PullDetails({ repo, number, back, stats, onViewed }: {
             <div className="gh-filters"><div>
                 {['Description', 'Review & discussion (' + info.commentCount + ')', 'Files (' + info.fileCount + ')', 'Checks'].map((name, index) =>
                     <button key={index} disabled={actions.busy} aria-pressed={tab === index} onClick={() => {
+                        reviewTabs.set(tabKey, index);
                         setTab(index);
                         if (index) setVisited(old => ({ ...old, [index === 1 ? 'discussion' : index === 2 ? 'files' : 'checks']: true }));
                     }}>{name}</button>)}
@@ -131,18 +165,25 @@ export function Assignments({ repo, value, update }: {
     repo: GitHubRemote; value: PullOptions; update: (value: PullOptions) => void;
 }) {
     const [retry, setRetry] = useState(0);
+    const [search, setSearch] = useState('');
     const result = usePullQuery(repo, { action: 'options' }, retry);
     if (!result) return <AssignSkeleton />;
     if (!('options' in result)) return <ViewState error message="Repository options unavailable." action={() => setRetry(retry + 1)} />;
     return <div className="pr-assign">
-        {(['reviewers', 'assignees', 'labels'] as const).map(key => <details key={key}>
-            <summary>{key} · {value[key].length || 'None'}</summary>
-            <div>{Array.from(new Set([...value[key], ...result.options[key]])).map(name =>
+        {(['reviewers', 'assignees', 'labels'] as const).map((key, index) => {
+            const names = [...new Set([...value[key], ...result.options[key]])];
+            const matches = names.filter(name => name.toLowerCase().includes(search.trim().toLowerCase()));
+            return <details key={key} name="pr-options" onToggle={event => { if (event.currentTarget.open) setSearch(''); }}>
+            <summary><i className={'codicon codicon-' + ['organization', 'person', 'tag'][index]} />
+                {['Reviewers', 'Assignees', 'Labels'][index]}<small title={value[key].join(', ')}>{value[key].length || 'None'}</small>
+                <i className="codicon codicon-chevron-down" /></summary>
+            <div>{names.length > 6 && <input type="search" placeholder={'Filter ' + key} aria-label={'Filter ' + key} value={search} onChange={e => setSearch(e.target.value)} />}
+                {matches.map(name =>
                 <label key={name}><input type="checkbox" checked={value[key].includes(name)}
                     onChange={event => update({ ...value, [key]: event.target.checked ? [...value[key], name] : value[key].filter(item => item !== name) })} />{name}</label>)}
-                {!result.options[key].length && <p>No options available.</p>}
+                {!matches.length && <p>No matching options.</p>}
             </div>
-        </details>)}
+        </details>; })}
         {result.unavailable.length > 0 && <p>Could not load {result.unavailable.join(', ')}.</p>}
     </div>;
 }

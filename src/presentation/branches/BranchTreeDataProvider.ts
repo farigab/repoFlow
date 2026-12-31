@@ -47,14 +47,12 @@ export class BranchTreeItem extends vscode.TreeItem {
       this.kind = 'branch';
       this.branch = b;
       this.description = BranchTreeItem.resolveDescription(b);
-      this.tooltip = b.shortName;
-      this.contextValue = 'branch';
+      this.tooltip = [b.shortName, b.current && 'Current branch', b.upstream && 'Tracking ' + b.upstream].filter(Boolean).join(' · ');
+      this.contextValue = b.remote ? 'branch' : 'localBranch';
       this.iconPath = b.current
-        ? new vscode.ThemeIcon('git-branch', new vscode.ThemeColor('gitDecoration.addedResourceForeground'))
+        ? new vscode.ThemeIcon('check', new vscode.ThemeColor('gitDecoration.addedResourceForeground'))
         : new vscode.ThemeIcon('git-branch');
-      if (b.current) {
-        this.description = (this.description ? `${this.description}  ` : '') + '●';
-      }
+
     } else if (opts.kind === 'prefix-folder') {
       super(opts.label!, vscode.TreeItemCollapsibleState.Expanded);
       this.kind = 'prefix-folder';
@@ -82,7 +80,7 @@ export class BranchTreeItem extends vscode.TreeItem {
     if (b.ahead) trackParts.push(`↑${b.ahead}`);
     if (b.behind) trackParts.push(`↓${b.behind}`);
     if (trackParts.length > 0) return trackParts.join(' ');
-    if (b.upstream) return `→ ${b.upstream}`;
+    if (b.upstream && b.upstream.slice(b.upstream.indexOf('/') + 1) !== b.shortName) return `→ ${b.upstream}`;
     return undefined;
   }
 }
@@ -97,6 +95,7 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
 
   private roots: BranchTreeItem[] = [];
 
+  public rememberRepository?: (root: string, branch?: string) => void;
   private badges?: Map<string, string>;
   public constructor(private readonly repository: GitQueryPort, private readonly getBadges?: (root: string) => Map<string, string>) { }
 
@@ -145,6 +144,7 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
       return;
     }
 
+    this.rememberRepository?.(repoRoot, branches.find(item => item.current)?.shortName);
     this.badges = this.getBadges?.(repoRoot);
     const local = branches.filter((b) => !b.remote);
     const remote = branches.filter((b) => b.remote);
@@ -223,8 +223,7 @@ export class BranchTreeDataProvider implements vscode.TreeDataProvider<BranchTre
       const item = new BranchTreeItem({ kind: 'branch', branch: b, displayLabel });
       const badge = this.badges?.get(b.remote ? b.shortName : b.upstream || 'local:' + b.shortName);
       if (badge) {
-        item.description = [item.description, 'PR ' + badge].filter(Boolean).join('  ');
-        item.tooltip = b.shortName + ' · Open pull requests: ' + badge;
+        item.tooltip += ' · Open pull requests: ' + badge;
       }
       children.push(item);
     }

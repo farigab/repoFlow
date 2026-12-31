@@ -1,3 +1,12 @@
+import { focusedLogArgs } from '../infrastructure/git/FocusedHistory';
+import { bisectState, bisectStep, submoduleList, updateModule } from '../infrastructure/git/RepositoryTools';
+import { appendIgnore, ignoreChoices, readIgnore } from '../infrastructure/git/IgnoreRules';
+import { previewMerge, verifyMerge } from '../infrastructure/git/MergePreview';
+import { parseBlameOutput } from '../infrastructure/git/GitParsers';
+import { monitorHead } from '../infrastructure/watchers/HeadMonitor';
+import { withGitWrite } from '../infrastructure/git/GitWrites';
+import { protectedBranch, sensitiveFiles, diffTotals } from '../infrastructure/git/WorkflowSafety';
+import { fileRevisions } from '../infrastructure/git/FileRevisions';
 import { cleanupCandidates } from '../infrastructure/git/BranchCleanup';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
@@ -249,4 +258,256 @@ test('Branch Cleanup excludes protected and checked-out branches and distinguish
   const list = await cleanupCandidates((...args) => git(root, args));
   assert.deepEqual(list.map(row => [row.label, row.safe]), [['feature/done', true], ['feature/open', false]]);
   assert.match(list[1].description, /No upstream/);
+});
+
+test('File history follows a rename and resolves earlier blob names', async t => {
+  const { root, base } = await makeRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await git(root, ['mv', 'base.txt', 'renamed file.txt']);
+  await git(root, ['commit', '-m', 'rename']);
+  await commitFile(root, 'renamed file.txt', 'new content\n', 'edit');
+  const history = fileRevisions(await git(root, ['log', '--follow', '--name-status', '-z', '--format=%x00%H%x09%as%x09%s', '--', 'renamed file.txt']), 'renamed file.txt');
+  assert.deepEqual(history.map(row => row.file), ['renamed file.txt', 'renamed file.txt', 'base.txt']);
+  assert.equal(history[2].hash, base);
+  assert.equal(await git(root, ['show', history[2].hash + ':' + history[2].file]), 'base');
+  assert.match(await git(root, ['log', '--no-patch', '--format=%H', '-L', '1,1:renamed file.txt']), /[a-f0-9]{40}/);
+});
+
+test('Tag and recent branch operations keep changes local until explicit publication', async t => {
+  const { root, base } = await makeRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await git(root, ['tag', '-a', '-m', 'release', '--', 'test-tag', 'HEAD']);
+  assert.equal(await git(root, ['rev-parse', 'refs/tags/test-tag^{commit}']), base);
+  await git(root, ['tag', '-d', '--', 'test-tag']);
+  await git(root, ['branch', 'feature/recent']);
+  await git(root, ['switch', '--no-guess', '--', 'feature/recent']);
+  assert.equal(await git(root, ['branch', '--show-current']), 'feature/recent');
+});
+
+test('protected names, directory prefixes and sensitive staged paths', () => {
+  assert.equal(protectedBranch('release/1', ['main', 'release/*']), true);
+  assert.equal(protectedBranch('releases/1', ['release/*']), false);
+  assert.equal(protectedBranch('main', ['main']), true);
+  assert.equal(protectedBranch('develop', []), false);
+  assert.deepEqual(sensitiveFiles(['.env.example', 'test/.env', '.env.local', 'src/main.ts', 'server.PEM', 'user/id_rsa']),
+    ['test/.env', '.env.local', 'server.PEM', 'user/id_rsa']);
+  assert.deepEqual(diffTotals('3\t2\ta\n-\t-\tb\n1\t0\tc'), { added: 4, removed: 2, binaries: 1 });
+});
+
+test('batch staging uses literal NUL-delimited paths, including spaces and brackets', async () => {
+  const { root } = await makeRepo();
+  try {
+    const runner = new GitCommandRunner(output);
+    for (const file of ['a b.txt', '[1].txt', '1.txt']) await fs.writeFile(path.join(root, file), 'content');
+    const options = { input: 'a b.txt\0[1].txt\0' };
+    const args = ['--pathspec-from-file=-', '--pathspec-file-nul'];
+    await runner.run(root, ['--literal-pathspecs', 'add', ...args], options);
+    assert.deepEqual((await git(root, ['diff', '--cached', '--name-only'])).split('\n').sort(), ['[1].txt', 'a b.txt']);
+    await runner.run(root, ['--literal-pathspecs', 'restore', '--staged', ...args], options);
+    assert.equal(await git(root, ['diff', '--cached', '--name-only']), '');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('quick switch target and multi-pick preserve parent-before-child order', async () => {
+  const { root } = await makeRepo();
+  try {
+    await git(root, ['switch', '-c', 'feature/test']);
+    const a = await commitFile(root, 'one.txt', 'one', 'one');
+    const b = await commitFile(root, 'one.txt', 'two', 'two');
+    await git(root, ['switch', 'main']);
+    assert.equal(await git(root, ['rev-parse', '--abbrev-ref', '@{-1}']), 'feature/test');
+    const commits = (await git(root, ['log', '--branches', '--remotes', '--not', 'HEAD', '--no-merges', '--topo-order', '-500', '--format=%H'])).split('\n').reverse();
+    assert.deepEqual(commits, [a, b]);
+    await git(root, ['cherry-pick', ...commits]);
+    assert.equal(await fs.readFile(path.join(root, 'one.txt'), 'utf8'), 'two');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('actual Git writes block concurrent staging while reads remain available', async () => {
+  const { root, base } = await makeRepo();
+  try {
+    const runner = new GitCommandRunner(output);
+    const add = async () => runner.run(root, ['add', '--', 'base.txt']);
+    let finish!: () => void;
+    const operation = withGitWrite(root, 'rebase', () => new Promise<void>(done => { finish = done; }));
+    await assert.rejects(add(), /busy with rebase/);
+    assert.equal(await runner.run(root, ['rev-parse', 'HEAD']), base);
+    finish();
+    await operation;
+    await add();
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('external branch switches at the same commit are detected once in main and linked worktrees', async () => {
+  const { root } = await makeRepo();
+  const linked = path.join(root, 'linked');
+  try {
+    await git(root, ['worktree', 'add', '-b', 'linked', linked]);
+    for (const [index, checkout] of [root, linked].entries()) {
+      let changes = 0;
+      const watcher = await monitorHead(checkout, () => changes++);
+      try {
+        await git(checkout, ['switch', '-c', 'alternate-' + index]);
+        for (let i = 0; i < 60 && !changes; i++) await new Promise(done => setTimeout(done, 50));
+        assert.equal(changes, 1, 'HEAD watcher should detect the switch without focus events');
+        await watcher.check();
+        assert.equal(changes, 1);
+        watcher.dispose();
+        await git(checkout, ['switch', '-']);
+        await watcher.check();
+        assert.equal(changes, 1);
+      } finally { watcher.dispose(); }
+    }
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('windowed blame keeps absolute line numbers across the 512-line boundary', async () => {
+  const { root } = await makeRepo();
+  try {
+    const hash = await commitFile(root, 'rows.txt', Array.from({ length: 630 }, (_, i) => 'Line ' + i).join('\n'), 'large file');
+    const entries = parseBlameOutput(await git(root, ['blame', '-L', '513,+512', '--follow', '--root', '--porcelain', '--', 'rows.txt']));
+    assert.equal(entries.length, 118);
+    assert.equal(entries[0].lineNumber, 513);
+    assert.equal(entries.at(-1)?.lineNumber, 630);
+    assert.equal(entries[0].commitHash, hash);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('ignore patterns target literal paths, folders and extensions without removing tracked files', async () => {
+  const { root } = await makeRepo();
+  try {
+    const ignore = path.join(root, '.gitignore');
+    await fs.writeFile(ignore, '# Keep this\r\n*.tmp');
+    const choices = ignoreChoices('my folder/[debug].log', false);
+    const add = async (pattern: string) => appendIgnore(root, pattern, await readIgnore(root));
+    assert.equal(await add(choices[0].description), true);
+    assert.equal(await add(choices[0].description), false);
+    assert.equal(await readIgnore(root), '# Keep this\r\n*.tmp\r\n' + choices[0].description + '\r\n');
+    const check = (file: string) => git(root, ['check-ignore', '--', file]);
+    await check('my folder/[debug].log');
+    await assert.rejects(check('my folder/d.log'));
+    await add(choices[1].description);
+    await check('my folder/sub/test.ts');
+    await add(choices[2].description);
+    await check('other/name.log');
+    await add(ignoreChoices('base.txt', false)[0].description);
+    assert.equal(await git(root, ['ls-files', 'base.txt']), 'base.txt');
+    assert.throws(() => ignoreChoices('../outside', true));
+    await assert.rejects(appendIgnore(root, '*.env', 'old contents'), /changed/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('merge preview shows actual changes without touching HEAD, staging or working files', async () => {
+  const { root, base } = await makeRepo();
+  const runner = new GitCommandRunner(output);
+  try {
+    await git(root, ['switch', '-c', 'feature/test']);
+    const incoming = await commitFile(root, 'new file.txt', 'added', 'add');
+    await git(root, ['switch', 'main']);
+    const first = await previewMerge(runner, root, 'refs/heads/feature/test');
+    assert.equal(first.fastForward, true);
+    assert.equal(first.conflicted, false);
+    assert.equal(first.commits, 1);
+    assert.deepEqual(first.files, [{ path: 'new file.txt', status: 'A', conflict: false }]);
+    assert.equal(await git(root, ['rev-parse', 'HEAD']), base);
+    assert.equal((await previewMerge(runner, root, base)).commits, 0);
+    await git(root, ['switch', '-c', 'same-head']);
+    await assert.rejects(verifyMerge(runner, root, first), /changed/);
+    await commitFile(root, 'other.txt', 'other', 'diverge');
+    await fs.writeFile(path.join(root, 'base.txt'), 'staged');
+    await git(root, ['add', 'base.txt']);
+    await fs.appendFile(path.join(root, 'base.txt'), ' and modified');
+    const before = await git(root, ['status', '--porcelain']);
+    const next = await previewMerge(runner, root, incoming);
+    assert.equal(next.fastForward, false);
+    assert.equal(next.dirty, true);
+    assert.deepEqual(next.files, first.files);
+    assert.equal(await git(root, ['status', '--porcelain']), before);
+    assert.equal(await git(root, ['show', ':base.txt']), 'staged');
+    assert.equal(await fs.readFile(path.join(root, 'base.txt'), 'utf8'), 'staged and modified');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('merge preview lists conflicts, preserves clean status and rejects a moved source', async () => {
+  const { root, base } = await makeRepo();
+  const runner = new GitCommandRunner(output);
+  try {
+    await git(root, ['switch', '-c', 'other']);
+    await commitFile(root, 'base.txt', 'theirs\n', 'other');
+    await git(root, ['switch', 'main']);
+    await commitFile(root, 'base.txt', 'ours\n', 'main');
+    const preview = await previewMerge(runner, root, 'refs/heads/other');
+    assert.equal(preview.conflicted, true);
+    assert.equal(preview.files[0].path, 'base.txt');
+    assert.equal(preview.files[0].conflict, true);
+    assert.equal(await git(root, ['status', '--porcelain']), '');
+    await verifyMerge(runner, root, preview);
+    await git(root, ['branch', '-f', 'other', base]);
+    await assert.rejects(verifyMerge(runner, root, preview), /changed/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('cherry-pick simulates just one patch, detects conflicts and leaves HEAD unchanged', async t => {
+  const { root, base } = await makeRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const runner = new GitCommandRunner(output);
+  await commitFile(root, 'other', 'unrelated', 'other');
+  const pick = await commitFile(root, 'base.txt', 'selected', 'patch');
+  await git(root, ['switch', '-c', 'target', base]);
+  const plan = await previewMerge(runner, root, pick, true);
+  assert.deepEqual(plan.files.map(f => f.path), ['base.txt']);
+  assert.equal(plan.conflicted, false);
+  assert.equal(await git(root, ['rev-parse', 'HEAD']), base);
+  await commitFile(root, 'base.txt', 'different', 'conflict');
+  await assert.rejects(verifyMerge(runner, root, plan));
+  assert.equal((await previewMerge(runner, root, pick, true)).conflicted, true);
+  assert.equal(await git(root, ['status', '--porcelain']), '');
+});
+
+test('bisect identifies the first bad commit and restores the checkout', async t => {
+  const { root, base } = await makeRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const runner = new GitCommandRunner(output);
+  const bad = await commitFile(root, 'bug', 'bad', 'regression');
+  const tip = await commitFile(root, 'later', 'later', 'later');
+  const start = await bisectState(runner, root);
+  await bisectStep(runner, root, start, 'start', base);
+  await assert.rejects(bisectStep(runner, root, start, 'start', base));
+  const step = await bisectState(runner, root);
+  assert.equal(step.head, bad);
+  await bisectStep(runner, root, step, 'bad');
+  const done = await bisectState(runner, root);
+  assert.equal(done.result, bad);
+  await bisectStep(runner, root, done, 'reset');
+  assert.deepEqual(await bisectState(runner, root), { ...start, head: tip });
+});
+
+test('submodule manager handles paths with spaces and syncs a selected module', async t => {
+  const { root } = await makeRepo();
+  const child = await makeRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(child.root, { recursive: true, force: true }));
+  const runner = new GitCommandRunner(output);
+  assert.deepEqual(await submoduleList(runner, root), []);
+  await git(root, ['-c', 'protocol.file.allow=always', 'submodule', 'add', child.root, 'lib one']);
+  const [row] = await submoduleList(runner, root);
+  assert.equal(row.path, 'lib one');
+  assert.equal(row.hash, child.base);
+  await updateModule(runner, root, row, true);
+  await updateModule(runner, root, row, false);
+});
+
+test('Focus Mode walks the first parent of a different branch without checkout', async t => {
+  const { root, base } = await makeRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await git(root, ['switch', '-c', 'feature']);
+  const feature = await commitFile(root, 'other', 'topic', 'topic');
+  await git(root, ['switch', 'main']);
+  const main = await commitFile(root, 'main', 'main', 'main');
+  await git(root, ['merge', '--no-ff', 'feature', '-m', 'merge']);
+  const merge = await git(root, ['rev-parse', 'HEAD']);
+  await git(root, ['switch', 'feature']);
+  const history = await git(root, focusedLogArgs(['log', '--format=%H'], merge));
+  assert.deepEqual(history.split(/\r?\n/), [merge, main, base]);
+  assert.equal(await git(root, ['rev-parse', 'HEAD']), feature);
 });
