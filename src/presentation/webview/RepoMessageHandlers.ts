@@ -36,6 +36,7 @@ export class RepoMessageHandlers {
 
   public handlers(): MessageHandlerMap {
     return {
+      listCommitAnalysisModels: async () => this.postCommitAnalysisModels(),
       ready: async () => this.handleReady(),
       setCommitAnalysisModelSelection: async (payload) => this.handleSetCommitAnalysisModelSelection(payload),
       loadMore: async (payload) => this.handleLoadMore(payload),
@@ -93,8 +94,8 @@ export class RepoMessageHandlers {
   }
 
   private async handleReady(): Promise<void> {
+    await this.options.postMessage({ type: 'commitModelSelection', payload: { selection: this.getCommitAnalysisModelSelection() } });
     await this.options.refresh();
-    await this.postCommitAnalysisModels();
   }
 
   private async handleLoadMore(payload: PayloadFor<'loadMore'>): Promise<void> {
@@ -109,7 +110,7 @@ export class RepoMessageHandlers {
   private async handleSetCommitAnalysisModelSelection(payload: PayloadFor<'setCommitAnalysisModelSelection'>): Promise<void> {
     const selection = payload.selection?.trim() || 'auto';
     await vscode.workspace.getConfiguration('repoFlow.commitAnalysis').update('modelSelection', selection, vscode.ConfigurationTarget.Global);
-    await this.postCommitAnalysisModels();
+    await this.options.postMessage({ type: 'commitModelSelection', payload: { selection } });
   }
 
   private async handleApplyFilters(payload: PayloadFor<'applyFilters'>): Promise<void> {
@@ -121,12 +122,24 @@ export class RepoMessageHandlers {
     await this.options.refresh();
   }
 
+  private selection?: AbortController;
+
   private async handleSelectCommit(payload: PayloadFor<'selectCommit'>): Promise<void> {
-    const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
-    const commitHash = assertCommitHash(payload.commitHash);
-    this.options.setSelectedCommitHash(commitHash);
-    const detail = await this.options.repository.getCommitDetail(repoRoot, commitHash);
-    await this.options.postMessage({ type: 'commitDetail', payload: detail });
+    this.selection?.abort();
+    const request = this.selection = new AbortController();
+    const { signal } = request;
+    try {
+      const repoRoot = await this.options.host.getTrustedRepoRoot(payload.repoRoot);
+      if (signal.aborted) return;
+      const commitHash = assertCommitHash(payload.commitHash);
+      this.options.setSelectedCommitHash(commitHash);
+      const detail = await this.options.repository.getCommitDetail(repoRoot, commitHash, signal);
+      if (!signal.aborted) await this.options.postMessage({ type: 'commitDetail', payload: detail });
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    } finally {
+      if (this.selection === request) this.selection = undefined;
+    }
   }
 
   private async handleLoadRebaseReview(payload: PayloadFor<'loadRebaseReview'>): Promise<void> {

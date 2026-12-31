@@ -57,6 +57,7 @@ watch
     outdir: fromRoot('dist/webview'),
     platform: 'browser',
     format: 'esm',
+    splitting: true,
     loader: {
       '.css': 'css',
       '.ttf': 'dataurl',
@@ -80,6 +81,7 @@ watch
     outdir: fromRoot('dist/webview'),
     platform: 'browser',
     format: 'esm',
+    splitting: true,
     loader: {
       '.css': 'css',
       '.ttf': 'dataurl',

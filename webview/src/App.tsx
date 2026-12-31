@@ -1,15 +1,12 @@
-import { SmartCommit } from './components/SmartCommit';
 import { activityKey, rememberDetail, changeAccount, pullActivity } from './components/pullSession';
 import { ViewState, useReadError } from './components/ViewState';
 import { HistorySkeleton } from './components/HistorySkeleton';
 import { FileTheme } from './components/FileIcon';
-import { startTransition, useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import type { BranchCompareResult, CommitAnalysisMode, CommitAnalysisModelOption, CommitAnalysisResult, CommitDetail, CommitFileChange, CommitSummary, DiffRequest, GraphFilters, GraphSnapshot, StashEntry, UndoEntry, WorkingTreeFile, WorktreeEntry } from '../../src/core/models';
-import { GitHubScreen } from './components/GitHubScreen';
 import type { ExtensionToWebviewMessage, GitHubAuth } from '../../src/shared/protocol';
 import type { RebasePlanItem } from './components/RebasePlannerModal';
 import { BranchCompareModal } from './components/BranchCompareModal';
-import { CommitAnalysisModelModal } from './components/CommitAnalysisModelModal';
 import { CommitDetails } from './components/CommitDetails';
 import { DeleteBranchesModal } from './components/DeleteBranchesModal';
 import { GraphCanvas } from './components/GraphCanvas';
@@ -23,6 +20,13 @@ import { UndoModal } from './components/UndoModal';
 import { WorktreeModal } from './components/WorktreeModal';
 import { useResizableSplit } from './hooks/useResizableSplit';
 import { vscode } from './vscode';
+
+import { PullListSkeleton } from './components/Skeleton';
+import './components/github.css';
+
+const GitHubScreen = lazy(() => import('./components/GitHubScreen.js').then(module => ({ default: module.GitHubScreen })));
+const CommitAnalysisModelModal = lazy(() => import('./components/CommitAnalysisModelModal.js').then(module => ({ default: module.CommitAnalysisModelModal })));
+const SmartCommit = lazy(() => import('./components/SmartCommit.js').then(module => ({ default: module.SmartCommit })));
 
 interface ContextMenuState {
     commit: CommitSummary;
@@ -190,6 +194,9 @@ export function App() {
                         [getAnalysisKey(message.payload.commitHash, message.payload.mode, message.payload.modelSelection)]: { status: 'error', message: message.payload.message }
                     }));
                     return;
+                case 'commitModelSelection':
+                    setAnalysisModelSelection(message.payload.selection);
+                    break;
                 case 'commitAnalysisModels':
                     setAnalysisModelSelection(message.payload.selection);
                     setAnalysisModelOptions(message.payload.options);
@@ -371,6 +378,7 @@ export function App() {
     }, [snapshot, analysisModelSelection]);
 
     const handleChooseAnalysisModel = useCallback((): void => {
+        vscode.postMessage({ type: 'listCommitAnalysisModels' });
         setAnalysisModelModalOpen(true);
     }, []);
 
@@ -598,10 +606,11 @@ export function App() {
         vscode.postMessage({ type: 'ready' });
     };
     if (githubOpen) {
-        return <FileTheme.Provider value={fileThemeIcons}><GitHubScreen startComposer={startComposer} onRead={() => setActivityCount(pullActivity.size)} activityCount={activityCount} auth={githubAuth} root={snapshot?.repoRoot ?? ''} onBack={() => {
+        return <FileTheme.Provider value={fileThemeIcons}><Suspense fallback={<PullListSkeleton label="Loading GitHub" rows={6} />}>
+            <GitHubScreen startComposer={startComposer} onRead={() => setActivityCount(pullActivity.size)} activityCount={activityCount} auth={githubAuth} root={snapshot?.repoRoot ?? ''} onBack={() => {
             setGithubOpen(false);
             requestAnimationFrame(() => document.getElementById(startComposer ? 'new-pull-history' : 'github-history')?.focus());
-        }} />
+        }} /></Suspense>
             {notification && <div className={`toast toast--${notification.kind}`} role="status">{notification.message}</div>}
         </FileTheme.Provider>;
     }
@@ -703,7 +712,7 @@ export function App() {
                 ) : null}
             </section>
 
-            {commitRoot === snapshot.repoRoot && <SmartCommit root={commitRoot} count={snapshot.localChanges.staged.length} close={closeCommit} />}
+            {commitRoot === snapshot.repoRoot && <Suspense fallback={<span role="status">Loading commit editor…</span>}><SmartCommit root={commitRoot} count={snapshot.localChanges.staged.length} close={closeCommit} /></Suspense>}
             {contextMenu ? (
                 <div className="context-menu" style={{ left: Math.max(0, Math.min(contextMenu.x, window.innerWidth - 320)), top: Math.max(0, Math.min(contextMenu.y, window.innerHeight - 510)) }}>
                     <button onClick={() => { setCompareFrom({ root: snapshot.repoRoot, hash: contextMenu.commit.hash }); setContextMenu(null); }}>Select for comparison</button>
@@ -853,12 +862,13 @@ export function App() {
                 />
             ) : null}
             {analysisModelModalOpen ? (
+                <Suspense fallback={<span role="status">Loading models…</span>}>
                 <CommitAnalysisModelModal
                     currentSelection={analysisModelSelection}
                     options={analysisModelOptions}
                     onSelect={handleSelectAnalysisModel}
                     onClose={() => setAnalysisModelModalOpen(false)}
-                />
+                /></Suspense>
             ) : null}
         </main>
     );

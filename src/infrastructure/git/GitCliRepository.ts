@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
-import { buildGraphRows } from '../../application/graph/buildGraphRows';
+import { GraphLayout } from '../../application/graph/buildGraphRows';
 import { validateRebasePlan } from '../../core/RebasePlanValidation';
 import type {
   BlameEntry,
@@ -27,7 +27,7 @@ import type {
 import type { GitRepository } from '../../core/ports/GitRepository';
 import type { RebasePlanProgress } from '../../core/ports/GitBranchPort';
 import { EMPTY_TREE } from '../../shared/constants';
-import { GitCache } from './GitCache';
+import { SharedGitReads } from './SharedGitReads';
 import { fetchChanged, GitCommandRunner, type GitRunOptions } from './GitCommandRunner';
 import { createRebaseSequenceEditor, preflightRebasePlan as runRebasePreflight } from './RebaseSequenceEditor';
 import {
@@ -82,11 +82,13 @@ class RebaseAbortedError extends Error {
 }
 
 export class GitCliRepository implements GitRepository {
-  private readonly graphCache = new GitCache<GraphSnapshot>(3_000);
-  private readonly graphInFlight = new Map<string, Promise<GraphSnapshot>>();
+  private readonly graphCache = new SharedGitReads<GraphSnapshot>(3000, 4);
+  private readonly layout = new GraphLayout();
+  private readonly branches = new SharedGitReads<BranchSummary[]>();
+  private readonly statuses = new SharedGitReads<WorkingTreeStatus>();
+  private readonly details = new SharedGitReads<CommitDetail>(15000);
   private readonly gitRunner: GitCommandRunner;
   private readonly plannedRebases = new Map<string, PlannedRebaseSession>();
-  private graphCacheVersion = 0;
   private selectedRepoRoot?: string;
 
   public constructor(
@@ -102,9 +104,9 @@ export class GitCliRepository implements GitRepository {
 
   private clearGraphCaches(): void {
     this.details.clear();
-    this.graphCacheVersion += 1;
+    this.branches.clear();
+    this.statuses.clear();
     this.graphCache.clear();
-    this.graphInFlight.clear();
   }
 
   public get activeRoot() { return this.selectedRepoRoot; }
@@ -171,29 +173,10 @@ export class GitCliRepository implements GitRepository {
     const repoRoot = await this.resolveRepositoryRoot();
     signal?.throwIfAborted();
     const cacheKey = JSON.stringify({ repoRoot, filters });
-    const cached = this.graphCache.get(cacheKey);
-
-    if (cached) {
-      return cached;
-    }
-
-    // A cancellable caller must not share another request’s abort signal.
-    if (signal) return this.loadGraphSnapshot(repoRoot, filters, cacheKey, this.graphCacheVersion, signal);
-    const inFlight = this.graphInFlight.get(cacheKey);
-    if (inFlight) {
-      return inFlight;
-    }
-
-    const request = this.loadGraphSnapshot(repoRoot, filters, cacheKey, this.graphCacheVersion);
-    this.graphInFlight.set(cacheKey, request);
-    try {
-      return await request;
-    } finally {
-      this.graphInFlight.delete(cacheKey);
-    }
+    return this.graphCache.get(cacheKey, shared => this.loadGraphSnapshot(repoRoot, filters, shared), signal);
   }
 
-  private async loadGraphSnapshot(repoRoot: string, filters: GraphFilters, cacheKey: string, cacheVersion: number, signal?: AbortSignal): Promise<GraphSnapshot> {
+  private async loadGraphSnapshot(repoRoot: string, filters: GraphFilters, signal: AbortSignal): Promise<GraphSnapshot> {
     const branchesPromise = this.getBranches(repoRoot);
     const localChangesPromise = this.getLocalChanges(repoRoot);
     const search = filters.search?.trim();
@@ -259,7 +242,7 @@ export class GitCliRepository implements GitRepository {
 
     const hasMore = filteredCommits.length > filters.limit;
     const slicedCommits = filteredCommits.slice(0, filters.limit);
-    const graph = buildGraphRows(slicedCommits);
+    const graph = this.layout.update(slicedCommits);
 
     const snapshot: GraphSnapshot = {
       repoRoot,
@@ -274,25 +257,14 @@ export class GitCliRepository implements GitRepository {
       worktreeHeads
     };
 
-    if (cacheVersion === this.graphCacheVersion) {
-      this.graphCache.set(cacheKey, snapshot);
-    }
     return snapshot;
   }
 
-  private readonly details = new Map<string, { time: number; value: Promise<CommitDetail> }>();
-  public getCommitDetail(repoRoot: string, commitHash: string): Promise<CommitDetail> {
-    const key = JSON.stringify([repoRoot, commitHash]);
-    const cached = this.details.get(key);
-    if (cached && Date.now() - cached.time < 15000) return cached.value;
-    const value = this.readDetail(repoRoot, commitHash);
-    this.details.set(key, { time: Date.now(), value });
-    if (this.details.size > 8) this.details.delete(this.details.keys().next().value!);
-    void value.catch(() => { if (this.details.get(key)?.value === value) this.details.delete(key); });
-    return value;
+  public getCommitDetail(repoRoot: string, commitHash: string, signal?: AbortSignal): Promise<CommitDetail> {
+    return this.details.get(JSON.stringify([repoRoot, commitHash]), shared => this.readDetail(repoRoot, commitHash, shared), signal);
   }
 
-  private async readDetail(repoRoot: string, commitHash: string): Promise<CommitDetail> {
+  private async readDetail(repoRoot: string, commitHash: string, signal: AbortSignal): Promise<CommitDetail> {
     const [headerRaw, numstatRaw, nameStatusRaw, localChanges] = await Promise.all([
       this.runGit(repoRoot, [
         'show',
@@ -300,9 +272,9 @@ export class GitCliRepository implements GitRepository {
         '--date=iso-strict',
         '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ad%x1f%s%x1f%b%x1f%D',
         commitHash
-      ]),
-      this.runGit(repoRoot, ['show', '--format=', '--numstat', '--find-renames', '--find-copies', '--root', commitHash]),
-      this.runGit(repoRoot, ['show', '--format=', '--name-status', '--find-renames', '--find-copies', '--root', commitHash]),
+      ], { signal }),
+      this.runGit(repoRoot, ['show', '--format=', '--numstat', '--find-renames', '--find-copies', '--root', commitHash], { signal }),
+      this.runGit(repoRoot, ['show', '--format=', '--name-status', '--find-renames', '--find-copies', '--root', commitHash], { signal }),
       this.getLocalChanges(repoRoot)
     ]);
 
@@ -337,6 +309,10 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async getBranches(repoRoot: string): Promise<BranchSummary[]> {
+    return this.branches.get(repoRoot, () => this.readBranches(repoRoot));
+  }
+
+  private async readBranches(repoRoot: string): Promise<BranchSummary[]> {
     const raw = await this.runGit(repoRoot, [
       'for-each-ref',
       '--format=%(refname)	%(objectname)	%(upstream:short)	%(HEAD)	%(upstream:track)',
@@ -348,6 +324,10 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async getLocalChanges(repoRoot: string): Promise<WorkingTreeStatus> {
+    return this.statuses.get(repoRoot, () => this.readStatus(repoRoot));
+  }
+
+  private async readStatus(repoRoot: string): Promise<WorkingTreeStatus> {
     const [raw, rawGitDir, rebaseBackups] = await Promise.all([
       this.runGit(repoRoot, ['--no-optional-locks', 'status', '--porcelain=2', '--branch', '--find-renames']),
       this.runGit(repoRoot, ['rev-parse', '--git-dir']),

@@ -104,6 +104,8 @@ The GitHub badge counts direct review requests on the current History repository
 
 Search filters loaded PRs immediately. After a 350 ms pause, the extension can load one more page automatically. Choose **Search more** to continue. Discussion, files and checks load when you open their tabs. If GitHub rejects a **Viewed** change, the previous state returns.
 
+Git commands taking at least one second appear in **Output → Git Graph Explorer** as `[slow git]` with the operation and duration. These timing entries omit command arguments and paths.
+
 Git auto-fetch follows its own settings. To inspect GitHub request counts, cache hits and shared requests, open **Output** and select **Git Graph Explorer**. Look for entries marked `[performance]`.
 
 The webview reuses recent PR lists and statistics for 30 seconds. It keeps first pages in memory for up to five minutes while refreshing them in the background. Use **Refresh** to request fresh data immediately. Disconnecting or switching accounts clears cached pages and unread indicators. Pin preferences are stored separately by account and repository in the webview state.

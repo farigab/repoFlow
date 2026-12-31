@@ -1,3 +1,4 @@
+import { SharedGitReads } from '../infrastructure/git/SharedGitReads';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -118,4 +119,39 @@ test('PR audits receive full available patches and reject obsolete branch pairs'
   assert.equal((await pullFiles(api, 2, 'head', 'base')).files[0].patch?.length, 12000);
   assert.equal((await pullFiles(api, 2, 'head', 'base', true)).files[0].patch, patch);
   await assert.rejects(pullFiles(api, 2, 'head', 'changed', true), /Pull request changed/);
+});
+
+test('shared Git reads stay alive for a second view and cancel after the last subscriber', async () => {
+  const reads = new SharedGitReads<string>(1000);
+  const a = new AbortController(), b = new AbortController();
+  let calls = 0;
+  let stopped = false;
+  const load = (signal: AbortSignal) => {
+    calls++;
+    return new Promise<string>((_, reject) => signal.addEventListener('abort', () => {
+      stopped = true;
+      reject(signal.reason);
+    }));
+  };
+  const first = reads.get('root', load, a.signal);
+  const other = reads.get('root', load, b.signal);
+  a.abort();
+  await assert.rejects(first, { name: 'AbortError' });
+  assert.equal(stopped, false);
+  b.abort();
+  await assert.rejects(other, { name: 'AbortError' });
+  assert.equal(stopped, true);
+  assert.equal(calls, 1);
+  assert.equal(await reads.get('root', async () => 'fresh'), 'fresh');
+});
+
+test('Git read invalidation isolates late results, failures and different repositories', async () => {
+  const reads = new SharedGitReads<string>(1000);
+  const old = reads.get('one', async () => 'old');
+  reads.clear();
+  assert.equal(await reads.get('one', async () => 'new'), 'new');
+  await old;
+  assert.equal(await reads.get('one', async () => 'unexpected'), 'new');
+  await assert.rejects(reads.get('two', async () => { throw new Error('failed'); }));
+  assert.equal(await reads.get('two', async () => 'retry'), 'retry');
 });

@@ -6,7 +6,6 @@ import { PullListSkeleton } from './Skeleton';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ExtensionToWebviewMessage, GitHubAuth, GitHubPage, GitHubRemote, PullStats, PullState } from '../../../src/shared/protocol';
 import { vscode } from '../vscode';
-import './github.css';
 import { PullDetails, Stats, usePullQuery } from './PullTools';
 import { GitHubComposer } from './GitHubComposer';
 

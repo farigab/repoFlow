@@ -77,6 +77,7 @@ export class GitCommandRunner {
       this.output.appendLine(formatGitCommandForLog(repoRoot, args));
     }
 
+    const started = performance.now();
     try {
       const result = await execFileAsync(this.executable, ['-C', repoRoot, ...args], {
         encoding: 'utf8',
@@ -94,6 +95,13 @@ export class GitCommandRunner {
         this.output.appendLine(`[error] ${message}`);
       }
       throw new Error(message);
+    } finally {
+      const elapsed = Math.round(performance.now() - started);
+      if (elapsed >= 1000 && !options?.signal?.aborted) {
+        const operation = args[0] === '--no-optional-locks' ? args[1] : args[0];
+        const name = /^[a-z][a-z-]*$/.test(operation) ? operation : 'command';
+        this.output.appendLine('[slow git] ' + name + ' took ' + elapsed + ' ms');
+      }
     }
   }
 }

@@ -274,6 +274,7 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
 
     panel.onDidDispose(() => {
       this.currentPanel = undefined;
+      if (!this.currentView?.visible) this.graphRequest?.abort();
       for (const disposable of this.panelDisposables) { disposable.dispose(); }
       this.panelDisposables = [];
     }, undefined, this.panelDisposables);
@@ -371,8 +372,9 @@ export class GitGraphViewProvider implements vscode.WebviewViewProvider {
       }
 
       if (this.selectedCommitHash) {
-        const detail = await this.repository.getCommitDetail(snapshot.repoRoot, this.selectedCommitHash);
-        if (!isCurrentRefresh()) return;
+        const selected = this.selectedCommitHash;
+        const detail = await this.repository.getCommitDetail(snapshot.repoRoot, selected, controller.signal);
+        if (!isCurrentRefresh() || selected !== this.selectedCommitHash) return;
         await this.postMessage({ type: 'commitDetail', payload: detail });
       }
     } catch (error) {

@@ -100,6 +100,7 @@ export type WebviewToExtensionMessage =
   | { type: 'warmCommit'; payload: { repoRoot: string; commitHash: string } }
   | { type: 'saveDraft'; payload: { account: string; key: string; value?: unknown } }
   | { type: 'ready' }
+  | { type: 'listCommitAnalysisModels' }
   | { type: 'setCommitAnalysisModelSelection'; payload: { selection: string } }
   | { type: 'loadMore'; payload: { limit: number } }
   | { type: 'applyFilters'; payload: Partial<GraphFilters> }
@@ -190,6 +191,7 @@ export type ExtensionToWebviewMessage =
   | { type: 'rebaseReviewDetail'; payload: { repoRoot: string; detail: CommitDetail } }
   | { type: 'commitAnalysis'; payload: CommitAnalysisResult }
   | { type: 'commitAnalysisError'; payload: { commitHash: string; mode: CommitAnalysisMode; modelSelection: string; message: string } }
+  | { type: 'commitModelSelection'; payload: { selection: string } }
   | { type: 'commitAnalysisModels'; payload: { selection: string; options: CommitAnalysisModelOption[] } }
   | { type: 'pullRequestTemplates'; payload: { repoRoot: string; templates: PullRequestTemplate[]; error?: string } }
   | { type: 'pullActivity'; payload: { slug: string; activity: PullActivity[] } }

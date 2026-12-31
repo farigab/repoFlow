@@ -51,6 +51,14 @@
 - **Added:** Ask Copilot to suggest resolutions for multiple text conflicts during a merge or rebase. Review each diff, apply selected changes, mark files resolved, and continue the operation. Binary conflicts remain manual.
 - **Fixed:** Restored progress reporting for standalone rebases.
 
+### Performance
+
+- History reuses graph connections when loading more commits or adding new commits in a straight line.
+- Views share cached history and commit details, combine concurrent branch and status reads, and cancel obsolete requests when no other view needs them.
+- Local Changes renders only nearby rows in file groups with more than 100 entries.
+- The webview loads GitHub, Smart Commit and the model picker on demand. Copilot model discovery starts when you open the picker.
+- **Output > Git Graph Explorer** flags Git commands taking at least one second with `[slow git]` and their duration.
+
 ### Interface and maintenance
 
 - **Removed:** The redundant Mini Graph view and its extra Git history queries. **Branches** and the built-in VS Code **Graph** remain available in Source Control.

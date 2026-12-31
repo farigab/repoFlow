@@ -1,3 +1,4 @@
+import { useFileWindow } from '../hooks/useFileWindow';
 import { vscode } from '../vscode';
 import { useState } from 'react';
 import { FileIcon } from './FileIcon';
@@ -40,6 +41,7 @@ interface FileSectionProps extends FileLinks {
 function FileSection({ root, title, sectionType, files, onPrimaryAction, primaryLabel, onDiscard, query, icons, onOpen }: FileSectionProps) {
     const [collapsed, setCollapsed] = useState(false);
     const visible = files.filter(file => file.path.toLowerCase().includes(query));
+    const { list, start, end, before, after } = useFileWindow(collapsed ? 0 : visible.length);
     if (!visible.length) return null;
     const staged = sectionType === 'staged';
     return <section className={'changes__section changes__section--' + sectionType}>
@@ -47,12 +49,13 @@ function FileSection({ root, title, sectionType, files, onPrimaryAction, primary
             <i className={'codicon codicon-chevron-' + (collapsed ? 'right' : 'down')} />
             {title} <span className="changes__section-count">{visible.length}</span>
         </button>
-        {!collapsed && <div className="changes__list">
-            {visible.map(file => {
+        {!collapsed && <div ref={list} className="changes__list" role="list">
+            {before > 0 && <div aria-hidden="true" style={{ height: before }} />}
+            {visible.slice(start, end).map((file, index) => {
                 const code = sectionType === 'conflicts' ? 'U' : (staged ? file.indexStatus : file.workTreeStatus).trim() || '?';
                 const { dir, name } = splitPath(file.path);
                 const deleted = file.workTreeStatus === 'D' || (staged && code === 'D');
-                return <div key={file.path} className="change-item">
+                return <div key={file.path} role="listitem" aria-posinset={start + index + 1} aria-setsize={visible.length} className="change-item">
                     <button className="change-item__info" disabled={deleted} title={file.path} onClick={() => onOpen(file.path)}>
                         <FileIcon path={file.path} icons={icons} />
                         <strong>{name}</strong>
@@ -71,6 +74,7 @@ function FileSection({ root, title, sectionType, files, onPrimaryAction, primary
                     <strong className="change-code" data-code={code} title={statuses[code] ?? code}>{code}</strong>
                 </div>;
             })}
+            {after > 0 && <div aria-hidden="true" style={{ height: after }} />}
         </div>}
     </section>;
 }
